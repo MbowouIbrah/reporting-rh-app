@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Info } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { BulleCases, useBulleCase, type Carte, type Part, type Section } from '../components/BulleCases'
 import { getAnnuel } from '../api/rapports'
 import type { Annuel, Cell, SerieMois, Val } from '../api/types'
@@ -11,24 +12,12 @@ import { Variation } from '../components/Tuile'
 import { useAttente } from '../hooks/useAttente'
 import { useGabarit } from '../lib/gabarit'
 import { useFiltres } from '../hooks/useFiltres'
-import { cls, compact, fcfa, MOIS, MOIS_COURTS, pct, SEP, valeurBrute } from '../lib/format'
+import { cls, compact, fcfa, MOIS, MOIS_COURTS, pct, SEP } from '../lib/format'
 import { ordreMois, type Calendrier } from '../lib/exercice'
 import { anneeDe, indice, libelleTexte, lireMois, moisDe } from '../lib/periode'
 import { TitreRapport } from '../components/ExportPdf'
+import { baseAnnuel, dec, exact, taux, vide } from '../lib/annuel'
 
-const NF2 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
-/** Bulles : une division par zéro est dite en clair, la case reste « — ». */
-const NC = 'Non calculable'
-const vide = (v: Val | undefined): v is null | undefined | 'n/a' => v == null || v === 'n/a'
-/** Montant exact de l'API (3 décimales au plus), sans passer par un flottant. */
-const exact = (v: Val | undefined) => {
-  if (vide(v)) return v === 'n/a' ? NC : '—'
-  const [e, d] = v.split('.')
-  return `${valeurBrute(d ? `${e}.${d.slice(0, 3)}` : e)}${SEP}FCFA`
-}
-/** Effectifs moyens et taux : affichage seulement, deux décimales. */
-const dec = (v: Val | undefined) => (vide(v) ? (v === 'n/a' ? NC : '—') : NF2.format(Number(v)).replace(/ /g, SEP))
-const taux = (v: Val | undefined) => (vide(v) ? (v === 'n/a' ? NC : '—') : `${dec(String(Number(v) * 100))}${SEP}%`)
 /** Évolution en pourcentage avec sa flèche ; vert / rouge seulement quand `couleur` (CA, marge, CA par salarié), sinon neutre. */
 const evolution = (v: Val | undefined, couleur: boolean): ReactNode => {
   if (vide(v)) return taux(v)
@@ -75,6 +64,8 @@ function Case({
   libelle2,
   carte,
   partiel,
+  lien,
+  evol,
   children,
 }: {
   titre: string
@@ -86,11 +77,16 @@ function Case({
   carte?: Carte
   /** Total incomplet : une case attendue n'est pas renseignée. */
   partiel?: boolean
+  /** Indicateur de la page de détail (`/budget-realise/<lien>`) : la carte devient un lien qui garde les filtres. */
+  lien?: string
+  /** Évolution du serveur, lue dans le nom court du lien. */
+  evol?: Val
   children?: ReactNode
 }) {
   const bulle = useBulleCase(titre, carte)
-  return (
-    <div className="tuile case" tabIndex={carte ? 0 : undefined} {...bulle}>
+  const { pathname, search } = useLocation()
+  const contenu = (
+    <>
       <span className="micro">
         {titre}
         {partiel && <span className="partiel-mention" title="Total incomplet : une case attendue n’est pas renseignée">partiel</span>}
@@ -101,8 +97,13 @@ function Case({
       </strong>
       {libelle2 && <span className="second-libelle">{libelle2}</span>}
       {children}
-    </div>
+    </>
   )
+  if (lien && valeur !== '—') {
+    const nom = `${titre} : ${valeur}${devise ? ' FCFA' : ''}${vide(evol) ? '' : `, ${Number(evol) > 0 ? '+' : ''}${pct(evol)}`}. Voir le détail`
+    return <Link className="tuile case case-lien" to={{ pathname: `${pathname.replace(/\/$/, '')}/${lien}`, search }} aria-label={nom} {...bulle}>{contenu}</Link>
+  }
+  return <div className="tuile case" tabIndex={carte ? 0 : undefined} {...bulle}>{contenu}</div>
 }
 
 /** Réponse sans valeurs, dessinée par le rendu normal au tout premier chargement (pas encore de gabarit) :
@@ -123,26 +124,7 @@ function reponseVide(avecCa: boolean, calendrier: Calendrier | undefined): Annue
 export default function Resume() {
   const f = useFiltres({ avecMois: false, comparaison: 'annee', avecCalendrier: true, selections: true })
   // Résumé annuel : cumul de l'année jusqu'au dernier mois saisi. L'employé ne s'applique pas ici.
-  const base = f.filtres && {
-    annee: f.filtres.annee,
-    mois: f.filtres.mois,
-    du: f.filtres.du,
-    au: f.filtres.au,
-    cmp_du: f.filtres.cmp_du,
-    cmp_au: f.filtres.cmp_au,
-    departement: f.filtres.departement,
-    service: f.filtres.service,
-    site: f.filtres.site,
-    type_site: f.filtres.type_site,
-    activite: f.filtres.activite,
-    type_contrat: f.filtres.type_contrat,
-    poste: f.filtres.poste,
-    sexe: f.filtres.sexe,
-    age: f.filtres.age,
-    anciennete: f.filtres.anciennete,
-    cmp_dim: f.filtres.cmp_dim,
-    cmp_val: f.filtres.cmp_val,
-  }
+  const base = f.filtres && baseAnnuel(f.filtres)
   // Sous filtre, le serveur renvoie le CA et la marge s'ils existent à ce niveau (site, service, employés) ; sinon null.
   const filtre = !!(base && (base.departement || base.service || base.site || base.type_site || base.activite || base.type_contrat || base.poste
     || base.sexe || base.age || base.anciennete))
@@ -293,7 +275,7 @@ export default function Resume() {
           <div className="cases">
             {sansCa && indispo('Chiffre d’affaires')}
             {aCa && !sansCa && (
-              <Case titre="Chiffre d’affaires" partiel={a.lignes_ca_marge?.ca.partiel} valeur={compact(a.ca_ytd)} libelle2={parRapport(n1)}
+              <Case lien="ca" evol={a.ca_cumul?.var_pct} titre="Chiffre d’affaires" partiel={a.lignes_ca_marge?.ca.partiel} valeur={compact(a.ca_ytd)} libelle2={parRapport(n1)}
                 carte={{
                   titre: 'Chiffre d’affaires',
                   periodes,
@@ -313,7 +295,7 @@ export default function Resume() {
                 {ligneFront(a.ca_par_front)}
               </Case>
             )}
-            <Case titre="Commissions" valeur={compact(a.commissions_ytd)} libelle2={parRapport(n1)}
+            <Case lien="commissions" evol={a.commissions_cumul.var_pct} titre="Commissions" valeur={compact(a.commissions_ytd)} libelle2={parRapport(n1)}
               carte={{
                 titre: 'Commissions',
                 periodes,
@@ -327,6 +309,8 @@ export default function Resume() {
               <Variation v={a.commissions_cumul.var_pct} vs="" neutre={!!sel} />
             </Case>
             <Case
+              lien="ms"
+              evol={a.cumul_ytd.var_pct}
               titre="Masse salariale"
               valeur={compact(a.cumul_ytd.m)}
               libelle2={parRapport(n1)}
@@ -348,7 +332,7 @@ export default function Resume() {
               <Variation v={a.cumul_ytd.var_pct} vs="" neutre={!!sel} />
               {msFb && partageUtile(msFb.front_pct) && <span className="ratio-fb">Front office {pct(msFb.front_pct)} · Back office {pct(msFb.back_pct)}</span>}
             </Case>
-            <Case titre="Part des MAD" valeur={vide(a.part_mad.m) ? '—' : taux(a.part_mad.m)} devise={false}
+            <Case lien="part_mad" titre="Part des MAD" valeur={vide(a.part_mad.m) ? '—' : taux(a.part_mad.m)} devise={false}
               libelle2="Pourcentage MAD sites déportés"
               carte={{
                 titre: 'Part des MAD',
@@ -396,7 +380,7 @@ export default function Resume() {
             {sansMarge && indispo('Marge')}
             {aCa && !sansMarge && (
               // Pas d'évolution sur la marge : le taux prend sa place, en second plan.
-              <Case titre="Marge" partiel={a.lignes_ca_marge?.marge.partiel} valeur={compact(a.marge_ytd)} libelle2="Taux de marge"
+              <Case lien="marge" titre="Marge" partiel={a.lignes_ca_marge?.marge.partiel} valeur={compact(a.marge_ytd)} libelle2="Taux de marge"
                 carte={{
                   titre: 'Marge',
                   periodes,
@@ -429,7 +413,7 @@ export default function Resume() {
                 {ligneFront(a.marge_par_front)}
               </Case>
             )}
-            <Case titre="Primes de productivité" valeur={compact(a.primes_ytd)} libelle2={parRapport(n1)}
+            <Case lien="primes" evol={a.primes_cumul.var_pct} titre="Primes de productivité" valeur={compact(a.primes_ytd)} libelle2={parRapport(n1)}
               carte={{
                 titre: 'Primes de productivité',
                 periodes,
@@ -442,7 +426,7 @@ export default function Resume() {
             >
               <Variation v={a.primes_cumul.var_pct} vs="" neutre={!!sel} />
             </Case>
-            <Case titre="Effectif global" valeur={montrer(a.effectif_fin.m)} devise={false}
+            <Case lien="effectif" evol={a.effectif_fin.var_pct} titre="Effectif global" valeur={montrer(a.effectif_fin.m)} devise={false}
               libelle2={parRapport(finCmp)}
               carte={{
                 titre: 'Effectif global',
@@ -477,7 +461,7 @@ export default function Resume() {
             </Case>
             {sansCaEff && indispo('CA par salarié')}
             {aCa && !sansCaEff && (
-              <Case titre="CA par salarié" valeur={compact(a.ca_par_effectif?.m)} libelle2={parRapport(n1)}
+              <Case lien="ca_salarie" evol={a.ca_par_effectif?.var_pct} titre="CA par salarié" valeur={compact(a.ca_par_effectif?.m)} libelle2={parRapport(n1)}
                 carte={{
                   titre: 'CA par salarié',
                   periodes,

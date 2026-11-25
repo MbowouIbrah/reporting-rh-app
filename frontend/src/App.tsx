@@ -18,6 +18,7 @@ import Referentiels from './pages/admin/Referentiels'
 import Saisie from './pages/admin/Saisie'
 import Utilisateurs from './pages/admin/Utilisateurs'
 import Resume from './pages/Resume'
+import DetailKpi from './pages/DetailKpi'
 import { chargerGraphes, chargerRapport } from './lib/pagesDifferees'
 
 const Graphes = lazy(chargerGraphes)
@@ -52,6 +53,8 @@ export default function App() {
       >
         <Route path="/resume" element={<Resume />} />
         <Route path="/budget-realise" element={<Resume />} />
+        <Route path="/resume/:kpi" element={<DetailKpi />} />
+        <Route path="/budget-realise/:kpi" element={<DetailKpi />} />
         <Route path="/charges" element={<Charges />} />
         <Route path="/mensuel" element={<VersCharges />} />
         <Route path="/annuel" element={<VersCharges />} />

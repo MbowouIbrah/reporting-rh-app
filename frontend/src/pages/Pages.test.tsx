@@ -8,6 +8,7 @@ import Charges from './Charges'
 import Graphes from './Graphes'
 import Individuel from './Individuel'
 import Resume from './Resume'
+import DetailKpi from './DetailKpi'
 
 // Série mensuelle avec CA et marge renseignés (droit marge).
 let serieCa = false
@@ -532,4 +533,42 @@ test('Résumé : au tout premier chargement, le squelette a les cases, les mois 
   expect(zone.querySelectorAll('.suivi tbody tr')).toHaveLength(12)
   expect(zone).toHaveTextContent('SUIVI MENSUEL')
   expect(zone.querySelector('.suivi tfoot')).toHaveTextContent('TOTAL')
+})
+
+test('Budget réalisé : une carte ouvre son détail en gardant les filtres', async () => {
+  rendu(<Resume />, '/budget-realise?type_site=agence', ['report:read'])
+  const lien = await screen.findByRole('link', { name: /^Masse salariale : .*Voir le détail$/ })
+  expect(lien).toHaveAttribute('href', '/budget-realise/ms?type_site=agence')
+  expect(screen.getByRole('link', { name: /^Effectif global : / })).toHaveAttribute('href', '/budget-realise/effectif?type_site=agence')
+})
+
+test('Détail masse salariale : chiffres clés, répartition, graphe, onglets et voisins', async () => {
+  rendu(<DetailKpi />, '/budget-realise/ms', ['report:read'])
+  expect(await screen.findByRole('heading', { name: 'Masse salariale', level: 2 })).toBeInTheDocument()
+  const cles = (await screen.findByRole('heading', { name: 'Chiffres clés' })).closest('section')!
+  expect(within(cles).getByRole('rowheader', { name: 'Masse salariale' }).closest('tr')).toHaveTextContent(/2\s000\sFCFA/)
+  const rep = screen.getByRole('heading', { name: 'Répartition' }).closest('section')!
+  expect(within(rep).getByRole('rowheader', { name: 'CDI' }).closest('tr')).toHaveTextContent('75')
+  expect(screen.getByRole('img', { name: /Masse salariale, mois par mois/ })).toBeInTheDocument()
+  // Sans droit marge : 5 onglets, pas de CA ; voisins circulaires.
+  const onglets = screen.getByRole('navigation', { name: 'Autres indicateurs' })
+  expect(within(onglets).getAllByRole('link')).toHaveLength(5)
+  expect(within(onglets).queryByText('Chiffre d’affaires')).toBeNull()
+  expect(within(onglets).getByRole('link', { name: 'Masse salariale' })).toHaveAttribute('aria-current', 'page')
+  const pied = screen.getByRole('navigation', { name: 'Indicateur voisin' })
+  expect(within(pied).getByRole('link', { name: /Part des MAD/ })).toHaveAttribute('href', '/budget-realise/part_mad')
+  expect(within(pied).getByRole('link', { name: /Commissions/ })).toHaveAttribute('href', '/budget-realise/commissions')
+})
+
+test('Détail : CA sans droit marge renvoie vers le premier indicateur autorisé', async () => {
+  rendu(<DetailKpi />, '/budget-realise/ca?type_site=agence', ['report:read'])
+  expect(await screen.findByRole('heading', { name: 'Masse salariale', level: 2 })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '← Budget réalisé' })).toHaveAttribute('href', '/budget-realise?type_site=agence')
+})
+
+test('Détail : valeur absente et série vide dites en clair', async () => {
+  rendu(<DetailKpi />, '/budget-realise/ca', ['report:read', 'marge:read'], true)
+  expect(await screen.findByText(/Non disponible pour ces filtres/)).toBeInTheDocument()
+  expect(screen.getByText('Pas de série mensuelle disponible pour ces filtres.')).toBeInTheDocument()
+  expect(within(screen.getByRole('navigation', { name: 'Autres indicateurs' })).getAllByRole('link')).toHaveLength(8)
 })
