@@ -339,13 +339,26 @@ test('Individuel : tous les salariés par défaut', async () => {
   expect(await screen.findByRole('region', { name: 'Reporting individuel' })).toBeInTheDocument()
   await screen.findAllByText('150')
   const entetes = screen.getAllByRole('columnheader').map((th) => th.textContent)
-  // colonnes exclues en tête, juste après le mois
-  expect(entetes.slice(1, 4)).toEqual(['Salaire brut garanti', 'Commission', 'Logement site déporté'])
+  // R8 : la rubrique hors total n'a plus de colonne
+  expect(entetes.slice(1, 3)).toEqual(['Commission', 'Logement site déporté'])
+  expect(entetes).not.toContain('Salaire brut garanti')
   const janvier = screen.getByRole('rowheader', { name: 'Janvier' }).closest('tr')!
-  // logement sans objet hors site déporté, colonne exclue hachurée, total servi par le serveur
-  expect(janvier.cells[1]).toHaveClass('exclu')
-  expect(janvier.cells[3]).toHaveTextContent('-')
-  expect(janvier.cells[4]).toHaveTextContent('150')
+  // logement sans objet hors site déporté, total servi par le serveur
+  expect(janvier.cells[2]).toHaveTextContent('-')
+  expect(janvier.cells[3]).toHaveTextContent('150')
+  // détail hors total : fermé, puis déplié sous le mois avec montant et staff
+  expect(screen.queryByText('Salaire brut garanti')).not.toBeInTheDocument()
+  const bouton = within(janvier).getByRole('button', { name: 'Janvier' })
+  expect(bouton).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(bouton)
+  expect(bouton).toHaveAttribute('aria-expanded', 'true')
+  const detail = janvier.nextElementSibling as HTMLTableRowElement
+  expect(detail).toHaveClass('detail-hors-total')
+  expect(detail).toHaveTextContent(/Salaire brut garanti\s*900\s*2 staff/)
+  // février sans données : rien à déplier
+  expect(within(screen.getByRole('rowheader', { name: 'Février' })).queryByRole('button')).toBeNull()
+  fireEvent.click(bouton)
+  expect(screen.queryByText('Salaire brut garanti')).not.toBeInTheDocument()
 })
 
 test('Individuel sans nominatif:read : renvoyé au Résumé, la page n’est pas révélée', async () => {

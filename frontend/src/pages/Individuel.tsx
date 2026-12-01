@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Fragment, memo, useLayoutEffect, useRef } from 'react'
+import { Fragment, memo, useLayoutEffect, useRef, useState } from 'react'
 import { useEnregistrerColonnes } from '../api/admin'
 import { getIndividuelTous } from '../api/rapports'
 import type { IndividuelTous, Val } from '../api/types'
@@ -48,13 +48,51 @@ const MODELE_VIDE: IndividuelTous = {
 }
 const modeleVide = (cal?: Calendrier): IndividuelTous => ({ ...MODELE_VIDE, mois: ordreMois(cal).map((m) => ({ mois: m, present: false })) })
 
+/** Clic ou Entrée sur l'en-tête de ligne : ouvre ou ferme le détail hors total. */
+function EnteteDepliable({ nom, ouvert, actif, onBascule }: { nom: string; ouvert: boolean; actif: boolean; onBascule: () => void }) {
+  if (!actif) return <>{nom}</>
+  return (
+    <button type="button" className="depli-ligne" aria-expanded={ouvert} onClick={onBascule} title="Voir les rubriques hors total">
+      <span className="chevron" aria-hidden="true">{ouvert ? '▾' : '▸'}</span> {nom}
+    </button>
+  )
+}
+
 /**
- * Lignes du tableau : refaites seulement quand les données ou les colonnes changent, jamais au simple
- * rendu de la page (glisser d'un en-tête, attente, filtres). `cle` résume l'ordre et la zone des colonnes.
+ * Lignes du tableau : refaites seulement quand les données, les colonnes ou les lignes dépliées changent,
+ * jamais au simple rendu de la page (glisser d'un en-tête, attente, filtres). `cle` résume l'ordre et la
+ * zone des colonnes. Les rubriques hors total (déjà dans le brut réel) n'ont plus de colonne : elles se
+ * lisent dans un détail dépliable sous le mois ou sous le total.
  */
 const CorpsIndividuel = memo(
-  function CorpsIndividuel({ d, rubriques, exclues, activite }: { d: IndividuelTous; rubriques: string[]; exclues: Set<string>; activite: ColActivite[]; cle: string }) {
-    const classe = (r: string) => (exclues.has(r) ? ' exclu' : '')
+  function CorpsIndividuel({ d, rubriques, horsTotal, activite }: { d: IndividuelTous; rubriques: string[]; horsTotal: string[]; activite: ColActivite[]; cle: string }) {
+    const [ouverts, setOuverts] = useState<ReadonlySet<string>>(new Set())
+    const basculer = (k: string) =>
+      setOuverts((o) => {
+        const n = new Set(o)
+        if (n.has(k)) n.delete(k)
+        else n.add(k)
+        return n
+      })
+    const depliable = horsTotal.length > 0
+    const largeur = rubriques.length + activite.length
+    const detail = (k: string, montant: (r: string) => string, staff: (r: string) => number) =>
+      ouverts.has(k) && (
+        <tr className="detail-hors-total">
+          <th scope="row" className="fige-g">Hors total</th>
+          <td colSpan={largeur}>
+            <ul className="hors-total">
+              {horsTotal.map((r) => (
+                <li key={r}>
+                  <span className="lib">{r}</span> <span className="num">{fcfa(montant(r))}</span>{' '}
+                  <span className="staff">{staff(r)} staff</span>
+                </li>
+              ))}
+            </ul>
+          </td>
+          <td className="fige-d1" />
+        </tr>
+      )
     const val = (v: Val | undefined) => v ?? '0'
     const totalMois = (m: IndividuelTous['mois'][number]) => m.total ?? '0'
     // Logement site déporté : sans objet (« - ») quand aucun site déporté ne figure dans le mois.
@@ -70,9 +108,11 @@ const CorpsIndividuel = memo(
         {d.mois.map((m) => (
           <Fragment key={m.mois}>
             <tr className="groupe">
-              <th scope="row" className="fige-g">{MOIS[m.mois - 1]}</th>
+              <th scope="row" className="fige-g">
+                <EnteteDepliable nom={MOIS[m.mois - 1]} ouvert={ouverts.has(String(m.mois))} actif={depliable && m.present} onBascule={() => basculer(String(m.mois))} />
+              </th>
               {rubriques.map((r) => (
-                <td className={(!m.present || sansObjet(r, m) ? 'num' : cls(val(m.montants?.[r]))) + classe(r)} key={r}>
+                <td className={!m.present || sansObjet(r, m) ? 'num' : cls(val(m.montants?.[r]))} key={r}>
                   {!m.present || sansObjet(r, m) ? '-' : fcfa(val(m.montants?.[r]))}
                 </td>
               ))}
@@ -81,10 +121,11 @@ const CorpsIndividuel = memo(
               ))}
               <td className="num fige-d1">{m.present ? fcfa(totalMois(m)) : '-'}</td>
             </tr>
+            {m.present && detail(String(m.mois), (r) => val(m.montants?.[r]), (r) => m.staff?.[r] ?? 0)}
             <tr className="sous">
               <th scope="row" className="fige-g">Staff</th>
               {rubriques.map((r) => (
-                <td className={'num' + classe(r)} key={r}>
+                <td className="num" key={r}>
                   {!m.present || sansObjet(r, m) ? '-' : (m.staff?.[r] ?? 0)}
                 </td>
               ))}
@@ -96,9 +137,11 @@ const CorpsIndividuel = memo(
       </tbody>
       <tbody className="pied-fige">
         <tr className="total">
-          <th scope="row" className="fige-g">Total MS</th>
+          <th scope="row" className="fige-g">
+            <EnteteDepliable nom="Total MS" ouvert={ouverts.has('total')} actif={depliable && !aucun} onBascule={() => basculer('total')} />
+          </th>
           {rubriques.map((r) => (
-            <td className={'num' + classe(r)} key={r}>
+            <td className="num" key={r}>
               {aucun || sansObjet(r) ? '-' : fcfa(totalRub(r))}
             </td>
           ))}
@@ -107,10 +150,11 @@ const CorpsIndividuel = memo(
           ))}
           <td className="num fige-d1">{aucun ? '-' : fcfa(somme(d.mois.filter((m) => m.present).map(totalMois)) ?? '0')}</td>
         </tr>
+        {!aucun && detail('total', totalRub, totalStaff)}
         <tr className="total staff">
           <th scope="row" className="fige-g">Total Staff</th>
           {rubriques.map((r) => (
-            <td className={'num' + classe(r)} key={r}>
+            <td className="num" key={r}>
               {aucun || sansObjet(r) ? '-' : totalStaff(r)}
             </td>
           ))}
@@ -157,9 +201,12 @@ export default function Individuel() {
     enregistrer: (l) =>
       ecrire.mutateAsync(l.flatMap((x) => (d?.sources?.[x.colonne] ?? [x.colonne]).map((r) => ({ rubrique: r, exclu: x.exclu })))),
   })
-  const { ordre: rubriques, exclues } = colonnes
-  const classe = (r: string) => (exclues.has(r) ? ' exclu' : '')
-  const cleColonnes = [...rubriques, '|', ...exclues].join('\u0000')
+  const { ordre, exclues } = colonnes
+  // R8 : seules les colonnes comptées dans le TOTAL MENSUEL s'affichent ; les rubriques hors total
+  // (déjà dans le brut réel) passent dans le détail dépliable. Leur zone se règle sur la page Données.
+  const rubriques = ordre.filter((r) => !exclues.has(r))
+  const horsTotal = ordre.filter((r) => exclues.has(r))
+  const cleColonnes = [...ordre, '|', ...exclues].join('\u0000')
 
   // Activité du périmètre : n'apparaît que si au moins un mois porte une valeur ; CA et marge individuels
   // seulement avec le droit marge (clés absentes sinon).
@@ -241,7 +288,7 @@ export default function Individuel() {
               <tr>
                 <th scope="col" className="fige-g">Mois</th>
                 {rubriques.map((r) => (
-                  <th scope="col" key={r} {...colonnes.entete(r)} className={classe(r).trim() || undefined}>
+                  <th scope="col" key={r} {...colonnes.entete(r)}>
                     {r}
                   </th>
                 ))}
@@ -251,15 +298,15 @@ export default function Individuel() {
                 <th scope="col" className="num fige-d1">Total mensuel</th>
               </tr>
             </thead>
-            <CorpsIndividuel d={d} rubriques={rubriques} exclues={exclues} activite={colsActivite.map((c) => c.cle)} cle={cleColonnes} />
+            <CorpsIndividuel d={d} rubriques={rubriques} horsTotal={horsTotal} activite={colsActivite.map((c) => c.cle)} cle={cleColonnes} />
           </table>
         </Panneau>
       )}
       {d && (
         <p className="note">
           Note : le TOTAL MENSUEL additionne les colonnes ci-dessus, hors{' '}
-          <span className="legende-exclu">colonnes hachurées</span> (exclues du total) et{' '}
           <span className="legende-activite">colonnes d’activité</span> (hors total, autre nature).
+          {horsTotal.length > 0 && <> Les rubriques hors total, déjà comprises dans le brut réel, se lisent en dépliant un mois ou le total (▸).</>}
         </p>
       )}
     </section>
