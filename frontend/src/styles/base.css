@@ -2172,7 +2172,7 @@ th[title] { cursor: help; }
 .indiv-bloc :is(button.plier, .depli):focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .indiv-bloc.hors .bloc-tete:has(button[aria-expanded='false']) { border-bottom: 0; }
 .indiv-defile { overflow-x: auto; }
-.indiv-table { --l-rub: 200px; --l-mois: 86px; --l-tot: 110px; --l-cmp: 100px; --l-var: 68px; min-width: calc(var(--l-rub) + var(--l-tot) + var(--l-cmp) + var(--l-var) + var(--nb-mois, 12) * var(--l-mois));
+.indiv-table { --l-rub: 200px; --l-mois: 112px; --l-tot: 132px; --l-cmp: 124px; --l-var: 72px; min-width: calc(var(--l-rub) + var(--l-tot) + var(--l-cmp) + var(--l-var) + var(--nb-mois, 12) * var(--l-mois));
   width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .indiv-table col.rub { width: var(--l-rub); } .indiv-table col.mois { width: var(--l-mois); } .indiv-table col.tot { width: var(--l-tot); }
 .indiv-table col.cmp { width: var(--l-cmp); } .indiv-table col.var { width: var(--l-var); }
@@ -2211,7 +2211,7 @@ th[title] { cursor: help; }
 .indiv-table tfoot th { text-align: left; position: sticky; left: 0; z-index: 1; }
 .indiv-bloc.hors .indiv-table tbody :is(th, td) { color: var(--rapport-hors-total-texte); }
 .indiv-table :is(.tot, .cmp, .var) { position: sticky; z-index: 1; }
-.indiv-table .var { right: 0; } .indiv-table .cmp { right: 68px; } .indiv-table .tot { right: 168px; }
+.indiv-table .var { right: 0; } .indiv-table .cmp { right: var(--l-var); } .indiv-table .tot { right: calc(var(--l-var) + var(--l-cmp)); }
 .indiv-table tbody :is(.cmp, .var) { background: var(--paper); }
 .indiv-table thead :is(.cmp, .var) { background: var(--navy); z-index: 2; } .indiv-table thead .tot { z-index: 2; }
 .indiv-table tfoot :is(.tot, .cmp, .var) { background: var(--rapport-total); }
