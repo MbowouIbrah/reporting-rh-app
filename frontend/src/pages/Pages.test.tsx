@@ -389,7 +389,7 @@ test('Individuel : tous les salariés par défaut, mois en colonnes', async () =
   fireEvent.click(screen.getByRole('button', { name: /Hors total/ }))
   expect(screen.getByRole('rowheader', { name: 'Primes de productivité' })).toBeInTheDocument()
   // personnes concernées : effectifs par rubrique, moyenne, pied « EFFECTIF PAYÉ »
-  fireEvent.click(screen.getByRole('button', { name: 'Personnes concernées' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Effectif' }))
   expect(ligneBrut.cells[1]).toHaveTextContent(/^2$/)
   expect(screen.getAllByRole('columnheader', { name: 'Moyenne' }).length).toBeGreaterThan(0)
   const pied = screen.getByRole('rowheader', { name: 'EFFECTIF PAYÉ' }).closest('tr')!

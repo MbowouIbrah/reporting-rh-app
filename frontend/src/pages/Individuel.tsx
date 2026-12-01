@@ -278,7 +278,7 @@ export default function Individuel() {
             {!seul && (
               <div className="indiv-seg" role="group" aria-label="Valeurs affichées">
                 <button type="button" aria-pressed={mode === 'montants'} onClick={() => setMode('montants')}>Montants</button>
-                <button type="button" aria-pressed={mode === 'personnes'} onClick={() => setMode('personnes')}>Personnes concernées</button>
+                <button type="button" aria-pressed={mode === 'personnes'} onClick={() => setMode('personnes')}>Effectif</button>
               </div>
             )}
           </div>
