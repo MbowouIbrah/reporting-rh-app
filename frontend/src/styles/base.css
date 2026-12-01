@@ -2181,7 +2181,7 @@ th[title] { cursor: help; }
 .indiv-table thead th:first-child { text-align: left; position: sticky; left: 0; z-index: 2; }
 .indiv-table thead th.tot { background: var(--ink); }
 .indiv-table tbody th { text-align: left; position: sticky; left: 0; z-index: 1; background: var(--paper); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
-.indiv-table td.tot { font-weight: 700; border-left: 1px solid var(--rule-strong); }
+.indiv-table td.tot { font-weight: 700; background: var(--paper); border-left: 1px solid var(--rule-strong); }
 .indiv-table td.cmp { color: var(--muted); }
 .indiv-table td:is(.zero, .vide) { color: var(--muted-2); }
 /* Zèbre et bordures : mêmes règles que les tableaux de Répartition des charges. */
