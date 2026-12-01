@@ -52,3 +52,12 @@ Ces parcours remplissent juillet et août et ajoutent comptes et employés de te
 
 À savoir pour la démo : les filtres sont partagés entre les pages. Un service choisi sur Répartition des charges reste actif
 sur Individuel (« Matricule introuvable » si l'employé n'en fait pas partie) : « Réinitialiser les filtres ».
+
+## Parcours complet : dépôt, vérification, publication
+
+Depuis `frontend/` : `node ../tools/recette/parcours-complet.mjs [--sans-fenetre]` (ports 8012 et 5175, base `backend/recette-parcours.db`).
+Génère deux fichiers de paie (`fichiers_paie.py` : septembre propre, octobre avec 7 défauts connus, manifeste des attendus), les dépose dans
+un dossier surveillé, relève les chiffres avant, parcourt chaque écran sans publier, corrige et publie par l'interface, puis compare.
+Sortie dans `C:/tmp/parcours-complet` : `rapport.md`, `rapport.json`, `captures/`, `api.log`. Code de sortie 1 si un écart chiffré est trouvé.
+Sécurité : les e-mails ne peuvent viser que `ibmbowou-ext@cfao.com` (`MAIL_DESTINATAIRES_AUTORISES`) ; sans SMTP, aucun envoi.
+Passage réel sur le réseau CFAO : `PARCOURS_SMTP=1 SMTP_HOST=smtp.cfao.corp SMTP_PORT=25 SMTP_TLS=false SMTP_FROM=helpdeskcm@cfao.com node ../tools/recette/parcours-complet.mjs`.
