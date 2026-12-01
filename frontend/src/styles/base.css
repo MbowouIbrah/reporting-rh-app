@@ -2164,7 +2164,7 @@ th[title] { cursor: help; }
 .indiv-seg button { border: 0; background: var(--paper); color: var(--ink); padding: 6px 12px; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .indiv-seg button + button { border-left: 1px solid var(--rule-strong); }
 .indiv-seg button[aria-pressed='true'] { background: var(--navy); color: #fff; }
-.indiv-bloc { background: var(--paper); border: 1px solid var(--rule-strong); flex: 0 0 auto; }
+.indiv-bloc { background: var(--paper); border: 1px solid var(--rule); flex: 0 0 auto; }
 .indiv-bloc .bloc-tete { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); min-height: 50px; padding: 7px 14px; border-bottom: 1px solid var(--rule); }
 .indiv-bloc .bloc-tete h2 { margin: 0; font-size: var(--fs-base); color: var(--navy); }
 .indiv-bloc .resume { color: var(--muted); font-weight: 400; font-size: var(--fs-sm); }
@@ -2176,16 +2176,15 @@ th[title] { cursor: help; }
   width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .indiv-table col.rub { width: var(--l-rub); } .indiv-table col.mois { width: var(--l-mois); } .indiv-table col.tot { width: var(--l-tot); }
 .indiv-table col.cmp { width: var(--l-cmp); } .indiv-table col.var { width: var(--l-var); }
-.indiv-table :is(th, td) { padding: 6px 8px; line-height: 1.4; border-bottom: 1px solid var(--rule); white-space: nowrap; text-align: right; }
-.indiv-table thead th { background: var(--rapport-entete); color: var(--navy); font-weight: 700; text-transform: uppercase; font-size: var(--fs-xs); letter-spacing: .02em; padding-block: 8px; border-bottom: 2px solid var(--navy); }
+.indiv-table :is(th, td) { padding: 7px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; text-align: right; }
+.indiv-table thead th { background: var(--navy); color: #fff; font-weight: 700; text-transform: uppercase; font-size: var(--fs-xs); letter-spacing: .02em; }
 .indiv-table thead th:first-child { text-align: left; position: sticky; left: 0; z-index: 2; }
+.indiv-table thead th.tot { background: var(--ink); }
 .indiv-table tbody th { text-align: left; position: sticky; left: 0; z-index: 1; background: var(--paper); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
-.indiv-table td.tot { font-weight: 700; border-left: 1px solid var(--rule-strong); }
+.indiv-table td.tot { font-weight: 700; background: var(--paper-2); border-left: 1px solid var(--rule-strong); }
 .indiv-table td.cmp { color: var(--muted); }
 .indiv-table td:is(.zero, .vide) { color: var(--muted-2); }
-/* Zèbre, survol et total : mêmes règles que les tableaux de Répartition des charges. */
-.indiv-table tbody tr:nth-child(even) > * { background: var(--rapport-zebre); }
-.indiv-table tbody tr:hover > * { background: var(--info-soft); }
+.indiv-table tbody tr:hover > * { background: var(--surface-hover); }
 .indiv-table .var.defavorable { color: var(--red-deep); font-weight: 700; }
 .indiv-table .var.favorable { color: var(--success); font-weight: 700; }
 .indiv-carte .var.defavorable { color: var(--red-deep); } .indiv-carte .var.favorable { color: var(--success); }
@@ -2206,13 +2205,13 @@ th[title] { cursor: help; }
 .indiv-table tbody th[draggable] { cursor: grab; }
 .indiv-table tbody th[data-glisse] { opacity: .5; }
 .indiv-table tbody th[data-cible] { box-shadow: inset 0 -3px 0 var(--peche); }
-.indiv-table tfoot :is(th, td) { background: var(--rapport-total); color: var(--navy); font-weight: 700; border-top: 2px solid var(--navy); border-bottom: 2px solid var(--navy); }
+.indiv-table tfoot :is(th, td) { background: var(--rapport-total); font-weight: 700; border-top: 2px solid var(--navy); border-bottom: 0; }
 .indiv-table tfoot th { text-align: left; position: sticky; left: 0; z-index: 1; }
 .indiv-bloc.hors .indiv-table tbody :is(th, td) { color: var(--rapport-hors-total-texte); }
 .indiv-table :is(.tot, .cmp, .var) { position: sticky; z-index: 1; }
 .indiv-table .var { right: 0; } .indiv-table .cmp { right: 68px; } .indiv-table .tot { right: 168px; }
 .indiv-table tbody :is(.cmp, .var) { background: var(--paper); }
-.indiv-table thead :is(.cmp, .var) { z-index: 2; } .indiv-table thead .tot { z-index: 2; }
+.indiv-table thead :is(.cmp, .var) { background: var(--navy); z-index: 2; } .indiv-table thead .tot { z-index: 2; }
 .indiv-table tfoot :is(.tot, .cmp, .var) { background: var(--rapport-total); }
 .indiv-corps > .note { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
 .indiv.maj .indiv-table { opacity: .45; }
