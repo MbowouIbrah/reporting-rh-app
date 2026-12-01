@@ -197,7 +197,11 @@ def filtre_profil(
 Comparaison = Literal["", "prec", "aucune"]
 # R9 : filtre dont une seconde valeur (sélection B) est comparée à la sélection A
 DimComparee = Literal["departement", "service", "site", "type_site", "activite", "type_contrat",
-                      "poste"]
+                      "poste", "sexe", "age", "anciennete"]
+# Filtres de profil comparables (R9) et leurs valeurs permises (« nr » : non renseigné)
+VALEURS_PROFIL = {"sexe": ("H", "F", "nr"),
+                  "age": (*(c for _, c in moteur.TRANCHES_AGE), "nr"),
+                  "anciennete": (*(c for _, c in moteur.TRANCHES_ANCIENNETE), "nr")}
 # Période choisie au calendrier : mois « AAAA-MM » de début et de fin, et de la comparaison
 MOIS_AAAA_MM = r"^\d{4}-(0[1-9]|1[0-2])$"
 # Plus longue période acceptée (docs/etude-periode-libre.md) : borne le nombre de mois chargés
@@ -421,6 +425,8 @@ def _calcul_annuel(db, p, annee, mois, service, site, ref_annee=None, type_site=
         raise HTTPException(422, "cmp_dim et cmp_val vont ensemble")
     if cmp_val is not None and (not cmp_val.strip() or "|" in cmp_val):
         raise HTTPException(422, "La sélection B est une seule valeur")
+    if cmp_dim in VALEURS_PROFIL and cmp_val not in VALEURS_PROFIL[cmp_dim]:
+        raise HTTPException(422, "Valeur de profil inconnue")
     if cmp_dim is not None and du is None:
         raise HTTPException(422, "La comparaison de deux sélections demande une période (du, au)")
     plage = None
@@ -433,9 +439,9 @@ def _calcul_annuel(db, p, annee, mois, service, site, ref_annee=None, type_site=
     filtres = {"service": service, "site": site, "type_site": type_site, "poste": poste,
                "activite": activite, "type_contrat": type_contrat, "departement": departement}
 
-    def criteres(f: dict):
+    def criteres(f: dict, prof: dict | None = profil):
         return _criteres(db, p, f["service"], f["site"], f["type_site"], f["poste"], matricule,
-                         f["activite"], f["type_contrat"], f["departement"], profil)
+                         f["activite"], f["type_contrat"], f["departement"], prof)
 
     scope, service, site, type_site, crit = criteres(filtres)
 
@@ -444,7 +450,10 @@ def _calcul_annuel(db, p, annee, mois, service, site, ref_annee=None, type_site=
 
     def pds_b(mois_reels) -> dict[int, moteur.PeriodeData]:
         # sélection B : même périmètre (filtre de dépôt), le filtre comparé remplacé
-        sc, sv, st, _, cr = criteres(filtres | {cmp_dim: cmp_val})
+        if cmp_dim in VALEURS_PROFIL:
+            sc, sv, st, _, cr = criteres(filtres, (profil or {}) | {cmp_dim: cmp_val})
+        else:
+            sc, sv, st, _, cr = criteres(filtres | {cmp_dim: cmp_val})
         return _charger_mois(db, sc, sv, st, cr, mois_reels)
 
     def annee_pds(a: int) -> dict[int, moteur.PeriodeData]:
@@ -505,6 +514,14 @@ LIBELLE_TYPE_SITE = {"principal": "Principal", "agence": "Agence", "deporte": "D
 
 def _nom_selection(dim: str, val: str) -> str:
     """Nom d'une sélection comparée (R9), comme à l'écran."""
+    if val == "nr" and dim in VALEURS_PROFIL:
+        return "Non renseigné"
+    if dim == "sexe":
+        return {"H": "Hommes", "F": "Femmes"}.get(val, val)
+    if dim == "age":
+        return f"{val} ans"
+    if dim == "anciennete":
+        return f"Ancienneté {val} ans"
     return LIBELLE_TYPE_SITE.get(val, val) if dim == "type_site" else val
 
 
@@ -607,7 +624,7 @@ def annuel_export(
         if cmp_dim is not None:
             a = {"service": service, "site": site, "type_site": type_site, "poste": poste,
                  "activite": activite, "type_contrat": type_contrat,
-                 "departement": departement}.get(cmp_dim) or "Tout le périmètre"
+                 "departement": departement, **profil}.get(cmp_dim) or "Tout le périmètre"
             nom_n, nom_ref = (f"{_nom_selection(cmp_dim, a)} ({nom_n})",
                               f"{_nom_selection(cmp_dim, cmp_val)} ({nom_n})")
         fichier = f"{res['du']}_{res['au']}"
@@ -773,7 +790,7 @@ def charges_personnes(
 
 @router.get("/individuel/tous")
 def individuel_tous(
-    annee: int = Query(ge=2000, le=2100),
+    annee: int | None = Query(None, ge=2000, le=2100),
     matricule: str | None = Query(None, max_length=30),
     service: str | None = Query(None, max_length=MAX_MULTI),
     site: str | None = Query(None, max_length=MAX_MULTI),
@@ -783,6 +800,10 @@ def individuel_tous(
     type_contrat: str | None = Query(None, max_length=MAX_MULTI),
     departement: str | None = Query(None, max_length=MAX_MULTI),
     calendrier: Calendrier = "civil",
+    du: str | None = Query(None, pattern=MOIS_AAAA_MM),
+    au: str | None = Query(None, pattern=MOIS_AAAA_MM),
+    cmp_du: str | None = Query(None, pattern=MOIS_AAAA_MM),
+    cmp_au: str | None = Query(None, pattern=MOIS_AAAA_MM),
     profil: dict = Depends(filtre_profil),
     p: Principal = Depends(current_principal),
     db: Session = Depends(get_db),
@@ -791,8 +812,20 @@ def individuel_tous(
     salariés retenus (tous par défaut), effectif concerné par colonne et total.
     Comme dans DONNEES, une colonne dont les rubriques sont exclues du total de ligne est signalée
     (`exclues`) et le TOTAL MENSUEL ne somme que les colonnes comptées à la date du mois.
-    `deporte` indique si un site déporté figure dans le mois (logement sinon sans objet)."""
+    `deporte` indique si un site déporté figure dans le mois (logement sinon sans objet).
+    Avec une période (`du`, `au`, règles de `_plage`) : les mois de la période seulement, et ceux de
+    la période comparée (`mois_cmp`, `activite_total_cmp`) ; sinon l'exercice `annee`.
+    Un employé retenu porte son identité (poste, site, contrat, embauche) du dernier mois connu."""
     authorize(p, "nominatif:read")
+    if du is not None or au is not None:
+        _, _, a, b, c, _, _ = _plage(du, au, cmp_du, cmp_au)
+        reels = [(i // 12, i % 12 + 1) for i in range(a, b + 1)]
+        reels_cmp = [(i // 12, i % 12 + 1) for i in range(c, c + b - a + 1)]
+        annee = a // 12
+    elif annee is None:
+        raise HTTPException(422, "L'année ou la période (du, au) est obligatoire")
+    else:
+        reels, reels_cmp = ex.mois_exercice(annee, calendrier), None
     # Mêmes filtres que les autres rapports (périmètre restreint au département compris).
     scope, service, site, _, crit = _criteres(
         db, p, service, site, type_site, poste, None, activite, type_contrat, departement, profil)
@@ -813,37 +846,57 @@ def individuel_tous(
 
     def comptee(pd, col: str) -> bool:
         return not all(r in pd.exclues for r in COLONNES_INDIVIDUEL[col])
-    mois = []
-    for a, m in ex.mois_exercice(annee, calendrier):
-        pd = ch.filtrer(ch.charger_periode(db, scope, a, m), service, site,
-                        **{**crit, "salarie_id": sal.id if sal else None})
-        lignes = [] if pd is None else list(pd.lignes)
-        if pd is None or not lignes:
-            mois.append({"annee": a, "mois": m, "present": False})
-            continue
-        mois.append({
-            "annee": a, "mois": m, "present": True, "effectif": len(lignes),
-            "montants": {c: sum((montant(L, c) for L in lignes), zero) for c in rubriques},
-            "staff": {c: sum(1 for L in lignes if montant(L, c) != 0) for c in rubriques},
-            "total": sum((montant(L, c) for L in lignes for c in rubriques if comptee(pd, c)),
-                         zero),
-            "deporte": any(L.type_site == "deporte" for L in lignes),
-            "activite": _activite_tous(lignes),
-        })
-    if sal is not None and not any(x["present"] for x in mois):
+
+    def serie(liste):
+        """Mois servis, identifiants des salariés vus et dernière ligne de l'employé retenu."""
+        mois, vus, derniere = [], set(), None
+        for a, m in liste:
+            pd = ch.filtrer(ch.charger_periode(db, scope, a, m), service, site,
+                            **{**crit, "salarie_id": sal.id if sal else None})
+            lignes = [] if pd is None else list(pd.lignes)
+            if pd is None or not lignes:
+                mois.append({"annee": a, "mois": m, "present": False})
+                continue
+            vus.update(L.salarie_id for L in lignes)
+            derniere = lignes[-1]
+            mois.append({
+                "annee": a, "mois": m, "present": True, "effectif": len(lignes),
+                "montants": {c: sum((montant(L, c) for L in lignes), zero) for c in rubriques},
+                "staff": {c: sum(1 for L in lignes if montant(L, c) != 0) for c in rubriques},
+                "total": sum((montant(L, c) for L in lignes for c in rubriques
+                              if comptee(pd, c)), zero),
+                "deporte": any(L.type_site == "deporte" for L in lignes),
+                "activite": _activite_tous(lignes),
+            })
+        return mois, vus, derniere
+
+    mois, vus, derniere = serie(reels)
+    cmp = serie(reels_cmp) if reels_cmp is not None else None
+    if sal is not None and derniere is None and (cmp is None or cmp[2] is None):
         raise HTTPException(404, "Matricule introuvable")  # hors périmètre : rien ne fuit
     audit.record(db, p.user_id, "lecture_fiche", "salarie", sal.id if sal else None, None,
-                 {"annee": annee, "tous": sal is None, "calendrier": calendrier})
+                 {"annee": annee, "tous": sal is None, "calendrier": calendrier,
+                  "du": du, "au": au, "cmp_du": cmp_du, "cmp_au": cmp_au})
     db.commit()
-    return _sortie(p, {"annee": annee, "calendrier": calendrier,
-                       "matricule": sal.matricule if sal else None,
-                       "nom": sal.nom if sal else None, "rubriques": rubriques,
-                       "exclues": [c for c in rubriques
-                                   if all(r in exclues for r in COLONNES_INDIVIDUEL[c])],
-                       "sources": {c: list(COLONNES_INDIVIDUEL[c]) for c in rubriques},
-                       "mois": mois,
-                       "activite_total": moteur.activite_total(
-                           [x.get("activite") for x in mois])})
+    out = {"annee": annee, "calendrier": calendrier,
+           "matricule": sal.matricule if sal else None,
+           "nom": sal.nom if sal else None, "rubriques": rubriques,
+           "exclues": [c for c in rubriques
+                       if all(r in exclues for r in COLONNES_INDIVIDUEL[c])],
+           "sources": {c: list(COLONNES_INDIVIDUEL[c]) for c in rubriques},
+           "mois": mois, "nb_salaries": len(vus),
+           "activite_total": moteur.activite_total([x.get("activite") for x in mois])}
+    if cmp is not None:
+        out.update({"du": ex.texte(a), "au": ex.texte(b),
+                    "cmp_du": ex.texte(c), "cmp_au": ex.texte(c + b - a),
+                    "mois_cmp": cmp[0], "nb_salaries_cmp": len(cmp[1]),
+                    "activite_total_cmp": moteur.activite_total(
+                        [x.get("activite") for x in cmp[0]])})
+    if sal is not None:
+        L = derniere or cmp[2]
+        out["identite"] = {"poste": L.poste, "site": L.site, "contrat": L.contrat,
+                           "date_embauche": L.date_embauche}
+    return _sortie(p, out)
 
 
 @router.get("/individuel")

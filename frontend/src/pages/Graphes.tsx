@@ -7,7 +7,7 @@ import { exporterGraphes, getAnnuel } from '../api/rapports'
 import { Bouton } from '../components/Kit'
 import type { SerieMois } from '../api/types'
 import Etat, { etatErreur } from '../components/Etat'
-import FiltresPeriode, { LIBELLE_TYPE_SITE } from '../components/FiltresPeriode'
+import FiltresPeriode, { nomValeur } from '../components/FiltresPeriode'
 import { useAttente } from '../hooks/useAttente'
 import { useMontageDiffere } from '../hooks/useMontageDiffere'
 import { useFiltres } from '../hooks/useFiltres'
@@ -264,7 +264,7 @@ export default function Graphes() {
   const lectObj = (k: 'objMs' | 'objFrais' | 'objRemu' | 'objVentes' | 'objClients') => (aObj(k) ? ' ; en pointillés rouges, l’objectif' : '')
   // R9 : deux sélections comparées sur la même période ; A et B nomment les deux séries.
   const sel = f.selection
-  const nomSel = (v: string) => (sel?.dim === 'type_site' ? LIBELLE_TYPE_SITE[v] ?? v : v)
+  const nomSel = (v: string) => (sel ? nomValeur(sel.dim, v) : v)
   const serieN = sel ? nomSel(sel.a) : f.periode ? libelleExercicePeriode(f.periode.sel) : ''
   const serieN1 = sel ? nomSel(sel.b) : f.periode ? libelleExercicePeriode(f.periode.sel, -1) : ''
   const enN = sel ? `pour ${serieN}` : `en ${serieN}`

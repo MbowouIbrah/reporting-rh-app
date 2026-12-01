@@ -3,7 +3,7 @@ import { api, telecharger } from './client'
 import type { Annuel, AxeCharge, Charges, ChargesPersonne, Filtres, Individuel, IndividuelTous, Me, Mensuel, Periode, Salarie } from './types'
 
 /** Filtres où l'on peut comparer deux valeurs (R9). */
-export const DIMS_COMPAREES = ['departement', 'service', 'site', 'type_site', 'activite', 'type_contrat', 'poste'] as const
+export const DIMS_COMPAREES = ['departement', 'service', 'site', 'type_site', 'activite', 'type_contrat', 'poste', 'sexe', 'age', 'anciennete'] as const
 export type DimComparee = (typeof DIMS_COMPAREES)[number]
 
 export interface FiltresPage {
@@ -86,14 +86,7 @@ export const exporterGraphes = (f: FiltresPage, ids: string[]) =>
 export const getIndividuel = (annee: number, matricule: string, calendrier?: Calendrier) =>
   api<Individuel>(`/rapports/individuel${qs({ annee, matricule, calendrier })}`)
 
-export const getIndividuelTous = (p: {
-  annee: number
-  matricule?: string
-  service?: string
-  site?: string
-  type_site?: string
-  poste?: string
-  calendrier?: Calendrier
-}) =>
-  api<IndividuelTous>(`/rapports/individuel/tous${qs(p)}`)
+/** Reporting individuel sur la période choisie (`du`, `au`) et la période comparée ; tous les salariés sans matricule. */
+export const getIndividuelTous = (f: FiltresPage) =>
+  api<IndividuelTous>(`/rapports/individuel/tous${qs(paramsAnnuel(f))}`)
 

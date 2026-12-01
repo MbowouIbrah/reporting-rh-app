@@ -223,7 +223,8 @@ export function useFiltres({ avecMois = true, comparaison, avecCalendrier = fals
   // R9 : une liste en mode « Comparer » (pages annuelles). Avec deux valeurs cochées, la 1re est A
   // (filtre appliqué), la 2e est B (sélection comparée, même période) ; sinon la comparaison de période reste.
   const cmpDim = selections && periode ? DIMS_COMPAREES.find((d) => d === p.cmp_dim) ?? null : null
-  const ab = cmpDim ? valeurs(choix[cmpDim]) : []
+  // Les filtres de profil (sexe, âge, ancienneté) ne sont pas liés aux combinaisons : lus tels quels.
+  const ab = cmpDim ? valeurs(cmpDim === 'sexe' || cmpDim === 'age' || cmpDim === 'anciennete' ? p[cmpDim] : choix[cmpDim]) : []
   const selection = cmpDim && ab.length === 2 ? { dim: cmpDim, a: ab[0], b: ab[1] } : null
 
   const filtres: FiltresPage | null = annee === undefined ? null : {

@@ -58,11 +58,12 @@ interface Props {
 const LIBELLE_DIM: Record<DimComparee, string> = {
   departement: 'Département', service: 'Service', site: 'Site', type_site: 'Type de site',
   activite: 'Activité', type_contrat: 'Contrat', poste: 'Poste',
+  sexe: 'Sexe', age: "Tranche d'âge", anciennete: "Tranche d'ancienneté",
 }
 
 type DimProfil = 'sexe' | 'age' | 'anciennete'
 
-/** Filtres de profil : valeurs fixes (« nr » : non renseigné), sans mode Comparer. */
+/** Filtres de profil : valeurs fixes (« nr » : non renseigné). */
 const PROFIL: { id: DimProfil; libelle: string; court?: string; pluriel: string; valeurs: [string, string][] }[] = [
   { id: 'sexe', libelle: 'Sexe', pluriel: 'sexes', valeurs: [['H', 'Hommes'], ['F', 'Femmes'], ['nr', 'Non renseigné']] },
   { id: 'age', libelle: "Tranche d'âge", court: 'Âge', pluriel: 'tranches', valeurs: [
@@ -74,6 +75,12 @@ const PROFIL: { id: DimProfil; libelle: string; court?: string; pluriel: string;
     ['10+', '10 ans et plus'], ['nr', 'Non renseigné'],
   ] },
 ]
+
+/** Nom affiché d'une valeur de filtre comparée (type de site, sexe, tranche) ; sinon la valeur elle-même. */
+export function nomValeur(dim: DimComparee, v: string) {
+  if (dim === 'type_site') return LIBELLE_TYPE_SITE[v] ?? v
+  return PROFIL.find((p) => p.id === dim)?.valeurs.find(([c]) => c === v)?.[1] ?? v
+}
 
 /** Groupes du menu des filtres, dans l'ordre de la barre : de l'organisation à la personne. */
 const GROUPE: Record<DimComparee | DimProfil, string> = {
@@ -319,7 +326,7 @@ export default function FiltresPeriode({
   const noms = (d: DimComparee) => val(d).split('|').filter(Boolean).map(d === 'type_site' ? nomType : (x: string) => x)
   const nomsProfil = (d: DimProfil) => {
     const f = PROFIL.find((p) => p.id === d)!
-    return (filtres[d] ?? '').split('|').filter(Boolean).map((v) => f.valeurs.find(([c]) => c === v)?.[1] ?? v)
+    return val(d).split('|').filter(Boolean).map((v) => f.valeurs.find(([c]) => c === v)?.[1] ?? v)
   }
   // Liste restreinte par son parent : Département → Service, Type de site → Site.
   const limite = (parent: DimComparee) => (puces && noms(parent).length ? noms(parent).join(', ') : undefined)
@@ -335,7 +342,7 @@ export default function FiltresPeriode({
     : noms(k as DimComparee)
   const actifs = DIMS_PERIMETRE.filter(([k]) => cles.includes(k) && valeursPerimetre(k).length > 0)
   const selectionB = cmpDim && filtres.cmp_val
-    ? (cmpDim === 'type_site' ? LIBELLE_TYPE_SITE[filtres.cmp_val] ?? filtres.cmp_val : filtres.cmp_val)
+    ? nomValeur(cmpDim, filtres.cmp_val)
     : undefined
   const choixFiltres = dispo.length > 0 && (
     <div className="filtres-choix">
@@ -403,7 +410,7 @@ export default function FiltresPeriode({
         <MultiChoix
           key={f.id} libelle={(puces && f.court) || f.libelle} pluriel={f.pluriel} options={f.valeurs.map(([v]) => v)}
           nomOption={(v) => f.valeurs.find(([c]) => c === v)?.[1] ?? v}
-          valeur={filtres[f.id] ?? ''} onChange={(v) => onChange({ [f.id]: v })} souple={false} puce={puces}
+          valeur={val(f.id)} onChange={(v) => onChange({ [f.id]: v })} souple={false} comparer={comparer(f.id)} puce={puces}
         />
       ))}
       {salaries && (

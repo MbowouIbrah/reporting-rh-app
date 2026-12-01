@@ -547,6 +547,36 @@ def test_export_graphes_comparaison_de_deux_selections(charge):
         assert any("SAV PL" in t for t in textes), graphiques
 
 
+def test_annuel_comparaison_par_profil(charge):
+    # R9 sur un filtre de profil : A (valeur du filtre) contre B (cmp_val), même période ;
+    # chaque côté vaut le rapport filtré sur sa seule valeur
+    from itertools import permutations
+    base = {"du": "2026-01", "au": "2026-02"}
+    vus = []
+    for dim, vals in (("sexe", ("H", "F", "nr")), ("age", ("<25", "35-44", "nr")),
+                      ("anciennete", ("<1", "5-10", "nr"))):
+        for a, b in permutations(vals, 2):
+            ra, rb = (get(charge, "annuel", **base, **{dim: v}) for v in (a, b))
+            r = get(charge, "annuel", **base, **{dim: a}, cmp_dim=dim, cmp_val=b)
+            assert r.status_code == ra.status_code, (dim, a, b)
+            if ra.status_code != 200:
+                continue
+            vus.append((dim, a, b))
+            r = r.json()
+            assert r["cmp_sel"] == {"dim": dim, "val": b}
+            assert r["cumul_ytd"]["m"] == ra.json()["cumul_ytd"]["m"], (dim, a)
+            mb = rb.json()["cumul_ytd"]["m"] if rb.status_code == 200 else None
+            assert (r["cumul_ytd"]["m1"] or None) == (mb or None), (dim, b)
+    assert len(vus) >= 2, vus  # au moins deux comparaisons avec des données
+    for p in ({"cmp_dim": "sexe", "cmp_val": "X"}, {"cmp_dim": "age", "cmp_val": "20-30"},
+              {"cmp_dim": "anciennete", "cmp_val": "H"}):
+        assert get(charge, "annuel", **base, **p).status_code == 422, p
+    dim, a, b = vus[0]
+    ex = charge.get(f"{API}/rapports/annuel/export",
+                    params={**base, dim: a, "cmp_dim": dim, "cmp_val": b})
+    assert ex.status_code == 200
+
+
 def test_annuel_comparaison_de_selections_perimetre(make_client, charge):
     r = get(make_client(EQUIP), "annuel", du="2026-01", au="2026-02",
             cmp_dim="service", cmp_val="Administration").json()
@@ -572,3 +602,21 @@ def test_individuel_tous_memes_filtres_que_les_rapports(charge):
     sexes = [get(charge, "individuel/tous", annee=2026, sexe=s).json()["mois"][0] for s in ("H", "F", "nr")]
     assert sum(m.get("effectif", 0) for m in sexes) == total
     assert get(charge, "individuel/tous", annee=2026, sexe="X").status_code == 422
+
+
+def test_individuel_tous_periode_et_comparaison(charge, make_client):
+    """Période libre : seuls ses mois, plus la période comparée et l'identité de l'employé."""
+    c = make_client(DRH)
+    j = get(c, "individuel/tous", du="2026-01", au="2026-03").json()
+    assert [(x["annee"], x["mois"]) for x in j["mois"]] == [(2026, 1), (2026, 2), (2026, 3)]
+    assert [(x["annee"], x["mois"]) for x in j["mois_cmp"]] == [(2025, 1), (2025, 2), (2025, 3)]
+    assert j["du"] == "2026-01" and j["cmp_au"] == "2025-03"
+    assert j["nb_salaries"] == 4 and "identite" not in j
+    choisi = get(c, "individuel/tous", du="2026-02", au="2026-02", cmp_du="2026-01",
+                 cmp_au="2026-01").json()
+    assert len(choisi["mois"]) == 1 and choisi["mois_cmp"][0]["present"]
+    un = get(c, "individuel/tous", du="2026-01", au="2026-03", matricule="e1").json()
+    assert un["identite"]["site"] and un["nb_salaries"] == 1
+    assert get(c, "individuel/tous").status_code == 422
+    assert get(c, "individuel/tous", du="2026-03", au="2026-01").status_code == 422
+    assert get(c, "individuel/tous", du="2020-01", au="2026-01").status_code == 422

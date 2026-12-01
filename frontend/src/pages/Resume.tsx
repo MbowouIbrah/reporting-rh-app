@@ -6,7 +6,7 @@ import { getAnnuel } from '../api/rapports'
 import type { Annuel, Cell, SerieMois, Val } from '../api/types'
 import { usePeut } from '../auth/AuthContext'
 import Etat, { etatErreur } from '../components/Etat'
-import FiltresPeriode, { LIBELLE_TYPE_SITE, libelleComparaison, libelleCourant } from '../components/FiltresPeriode'
+import FiltresPeriode, { nomValeur, libelleComparaison, libelleCourant } from '../components/FiltresPeriode'
 import { Variation } from '../components/Tuile'
 import { useAttente } from '../hooks/useAttente'
 import { useGabarit } from '../lib/gabarit'
@@ -157,7 +157,7 @@ export default function Resume() {
   const gab = useGabarit('annuel', ann.data, !ann.isPlaceholderData)
   // R9 : deux sélections comparées sur la même période : A et B remplacent les deux périodes.
   const sel = f.selection
-  const nomSel = (v: string) => (sel?.dim === 'type_site' ? LIBELLE_TYPE_SITE[v] ?? v : v)
+  const nomSel = (v: string) => (sel ? nomValeur(sel.dim, v) : v)
   const periodeSel = f.filtres ? libelleCourant(f.filtres) : ''
   const an = sel ? nomSel(sel.a) : periodeSel
   const n1 = sel ? nomSel(sel.b) : f.filtres ? libelleComparaison(f.filtres, 'annee') : ''
