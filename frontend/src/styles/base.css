@@ -2164,7 +2164,7 @@ th[title] { cursor: help; }
 .indiv-seg button { border: 0; background: var(--paper); color: var(--ink); padding: 6px 12px; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .indiv-seg button + button { border-left: 1px solid var(--rule-strong); }
 .indiv-seg button[aria-pressed='true'] { background: var(--navy); color: #fff; }
-.indiv-bloc { background: var(--paper); border: 1px solid var(--rule); flex: 0 0 auto; }
+.indiv-bloc { background: var(--paper); border: 1px solid var(--rule-strong); flex: 0 0 auto; }
 .indiv-bloc .bloc-tete { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); min-height: 50px; padding: 7px 14px; border-bottom: 1px solid var(--rule); }
 .indiv-bloc .bloc-tete h2 { margin: 0; font-size: var(--fs-base); color: var(--navy); }
 .indiv-bloc .resume { color: var(--muted); font-weight: 400; font-size: var(--fs-sm); }
@@ -2181,9 +2181,11 @@ th[title] { cursor: help; }
 .indiv-table thead th:first-child { text-align: left; position: sticky; left: 0; z-index: 2; }
 .indiv-table thead th.tot { background: var(--ink); }
 .indiv-table tbody th { text-align: left; position: sticky; left: 0; z-index: 1; background: var(--paper); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
-.indiv-table td.tot { font-weight: 700; background: var(--paper-2); border-left: 1px solid var(--rule-strong); }
+.indiv-table td.tot { font-weight: 700; border-left: 1px solid var(--rule-strong); }
 .indiv-table td.cmp { color: var(--muted); }
 .indiv-table td:is(.zero, .vide) { color: var(--muted-2); }
+/* Zèbre et bordures : mêmes règles que les tableaux de Répartition des charges. */
+.indiv-table tbody tr:nth-child(even) > * { background: var(--rapport-zebre); }
 .indiv-table tbody tr:hover > * { background: var(--surface-hover); }
 .indiv-table .var.defavorable { color: var(--red-deep); font-weight: 700; }
 .indiv-table .var.favorable { color: var(--success); font-weight: 700; }
@@ -2205,7 +2207,7 @@ th[title] { cursor: help; }
 .indiv-table tbody th[draggable] { cursor: grab; }
 .indiv-table tbody th[data-glisse] { opacity: .5; }
 .indiv-table tbody th[data-cible] { box-shadow: inset 0 -3px 0 var(--peche); }
-.indiv-table tfoot :is(th, td) { background: var(--rapport-total); font-weight: 700; border-top: 2px solid var(--navy); border-bottom: 0; }
+.indiv-table tfoot :is(th, td) { background: var(--rapport-total); font-weight: 700; border-top: 2px solid var(--navy); border-bottom: 2px solid var(--navy); }
 .indiv-table tfoot th { text-align: left; position: sticky; left: 0; z-index: 1; }
 .indiv-bloc.hors .indiv-table tbody :is(th, td) { color: var(--rapport-hors-total-texte); }
 .indiv-table :is(.tot, .cmp, .var) { position: sticky; z-index: 1; }
