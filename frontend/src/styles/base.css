@@ -2191,8 +2191,15 @@ th[title] { cursor: help; }
 .indiv-table .depli { all: unset; cursor: pointer; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
 .indiv .chev { color: var(--navy); font-size: 10px; display: inline-block; transition: transform var(--dur-fast) var(--ease); }
 .indiv [aria-expanded='true'] > .chev { transform: rotate(90deg); }
-.indiv-table tr.compo th { padding-left: 34px; color: var(--muted); }
-.indiv-table tr.compo td { color: var(--muted); }
+/* Détail du brut réel : même présentation que l'arbre de Répartition des charges
+   (ligne ouverte en bleu clair, détail en retrait, filet bleu à gauche, trait de fermeture). */
+.indiv-table tbody tr.ouverte > * { background: var(--info-soft); }
+.indiv-table tbody tr.compo > * { background: color-mix(in srgb, var(--info-soft) 45%, var(--surface)); }
+.indiv-table tbody tr.compo > td.tot { background: color-mix(in srgb, var(--info-soft) 70%, var(--surface)); font-weight: 400; }
+.indiv-table tbody tr:is(.ouverte, .compo) > th { box-shadow: inset 3px 0 0 var(--navy); }
+.indiv-table tbody tr.compo > th { padding-left: 34px; }
+.indiv-table tbody tr.compo.dernier > * { border-bottom: 2px solid var(--navy); }
+.indiv-table tbody tr.compo > td.cmp { color: var(--muted); }
 .indiv-table .poignee { visibility: hidden; color: var(--muted-2); cursor: grab; margin-right: 6px; }
 .indiv-table tr:hover .poignee, .indiv-table th:focus-visible .poignee { visibility: visible; }
 .indiv-table tbody th[draggable] { cursor: grab; }

@@ -303,12 +303,12 @@ export default function Individuel() {
             {comptees.map((r) =>
               r === BRUT_REEL && compo.length ? (
                 <Fragment key={r}>
-                  {ligne(r, 'brut', (
+                  {ligne(r, ouvert ? 'brut ouverte' : 'brut', (
                     <button type="button" className="depli" aria-expanded={ouvert} onClick={() => setOuvert((o) => !o)} title="Voir ce que contient le brut réel">
                       <span className="chev" aria-hidden="true">▶</span>{r}
                     </button>
                   ))}
-                  {ouvert && compo.map((c) => ligne(c, 'compo', c, false))}
+                  {ouvert && compo.map((c, i) => ligne(c, i === compo.length - 1 ? 'compo dernier' : 'compo', c, false))}
                 </Fragment>
               ) : (
                 ligne(r, '', r)
