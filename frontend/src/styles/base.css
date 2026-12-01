@@ -2166,8 +2166,12 @@ th[title] { cursor: help; }
 .indiv-seg button[aria-pressed='true'] { background: var(--navy); color: #fff; }
 .indiv-bloc { background: var(--paper); border: 1px solid var(--rule-strong); flex: 0 0 auto; }
 .indiv-bloc .bloc-tete { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); min-height: 50px; padding: 7px 14px; border-bottom: 1px solid var(--rule); }
-.indiv-bloc .bloc-tete h2 { margin: 0; font-size: var(--fs-base); color: var(--navy); }
-.indiv-bloc .resume { color: var(--muted); font-weight: 400; font-size: var(--fs-sm); }
+.indiv-bloc .bloc-tete h2 { margin: 0; font-size: var(--fs-md); font-weight: 700; color: var(--paper); text-transform: uppercase; letter-spacing: .02em; }
+.indiv-bloc .resume { color: color-mix(in srgb, var(--paper) 75%, transparent); font-weight: 400; font-size: var(--fs-sm); text-transform: none; letter-spacing: 0; }
+/* Titre de bloc en bandeau gris foncé, comme les titres de Répartition des charges. */
+.indiv-bloc .bloc-tete { background: var(--rapport-section); color: var(--paper); border-bottom: 0; }
+.indiv-bloc .bloc-tete .chev { color: var(--paper); }
+.indiv-bloc .bloc-tete button.plier:focus-visible { outline-color: var(--paper); }
 .indiv-bloc button.plier { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; border-radius: var(--radius); }
 .indiv-bloc :is(button.plier, .depli):focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .indiv-bloc.hors .bloc-tete:has(button[aria-expanded='false']) { border-bottom: 0; }
