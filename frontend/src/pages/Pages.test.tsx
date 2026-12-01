@@ -339,7 +339,7 @@ test('Individuel : tous les salariés par défaut, mois en colonnes', async () =
   expect(await screen.findByRole('region', { name: 'Reporting individuel' })).toBeInTheDocument()
   await screen.findAllByText(/1\s?150/)
   // R8 : mois en colonnes, total de l'année à droite
-  expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Rubrique', 'Janv.', 'Févr.', 'Total'])
+  expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Rubrique', 'Janv.', 'Févr.', 'Total 2026'])
   // rubriques comptées, TOTAL MENSUEL, puis hors total ; composantes du brut réel repliées
   const lignes = () => screen.getAllByRole('rowheader').map((th) => th.textContent?.replace(/[▸▾]\s*/, ''))
   expect(lignes()).toEqual(['Brut réel', 'Logement site déporté', 'TOTAL MENSUEL', 'Hors total (non compté)', 'Primes de productivité'])

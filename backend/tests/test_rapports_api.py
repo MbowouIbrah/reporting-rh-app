@@ -558,3 +558,17 @@ def test_annuel_comparaison_de_selections_refus(charge):
               {"cmp_dim": "service", "cmp_val": "SAV PL|Commerce VN"}):
         assert get(charge, "annuel", du="2026-01", au="2026-02", **p).status_code == 422, p
     assert get(charge, "annuel", annee=2026, mois=2, cmp_dim="service", cmp_val="SAV PL").status_code == 422
+
+
+def test_individuel_tous_memes_filtres_que_les_rapports(charge):
+    """Individuel : activité, contrat, département et profil filtrent comme sur les autres rapports."""
+    f = get(charge, "filtres", annee=2026).json()
+    total = get(charge, "individuel/tous", annee=2026).json()["mois"][0]["effectif"]
+    for cle, valeurs in (("activite", f["activites"]), ("type_contrat", f["types_contrat"])):
+        assert valeurs
+        effs = [get(charge, "individuel/tous", annee=2026, **{cle: v}).json()["mois"][0]
+                for v in valeurs]
+        assert sum(m.get("effectif", 0) for m in effs) == total  # une seule valeur par salarié
+    sexes = [get(charge, "individuel/tous", annee=2026, sexe=s).json()["mois"][0] for s in ("H", "F", "nr")]
+    assert sum(m.get("effectif", 0) for m in sexes) == total
+    assert get(charge, "individuel/tous", annee=2026, sexe="X").status_code == 422

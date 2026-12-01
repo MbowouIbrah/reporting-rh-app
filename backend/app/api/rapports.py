@@ -779,7 +779,11 @@ def individuel_tous(
     site: str | None = Query(None, max_length=MAX_MULTI),
     type_site: str | None = Query(None, max_length=200, pattern=TYPES_SITE),
     poste: str | None = Query(None, max_length=MAX_MULTI),
+    activite: str | None = Query(None, max_length=MAX_MULTI),
+    type_contrat: str | None = Query(None, max_length=MAX_MULTI),
+    departement: str | None = Query(None, max_length=MAX_MULTI),
     calendrier: Calendrier = "civil",
+    profil: dict = Depends(filtre_profil),
     p: Principal = Depends(current_principal),
     db: Session = Depends(get_db),
 ):
@@ -789,8 +793,9 @@ def individuel_tous(
     (`exclues`) et le TOTAL MENSUEL ne somme que les colonnes comptées à la date du mois.
     `deporte` indique si un site déporté figure dans le mois (logement sinon sans objet)."""
     authorize(p, "nominatif:read")
-    service, site, type_site, poste = map(_liste, (service, site, type_site, poste))
-    scope = scope_for(db, p)
+    # Mêmes filtres que les autres rapports (périmètre restreint au département compris).
+    scope, service, site, _, crit = _criteres(
+        db, p, service, site, type_site, poste, None, activite, type_contrat, departement, profil)
     sal = None
     if matricule:
         sal = db.scalar(select(Salarie).where(Salarie.matricule_norm == norm(matricule)))
@@ -810,12 +815,9 @@ def individuel_tous(
         return not all(r in pd.exclues for r in COLONNES_INDIVIDUEL[col])
     mois = []
     for a, m in ex.mois_exercice(annee, calendrier):
-        pd = ch.charger_periode(db, scope, a, m)
-        lignes = [] if pd is None else [
-            L for L in pd.lignes
-            if (sal is None or L.salarie_id == sal.id)
-            and (not service or L.service in service) and (not site or L.site in site)
-            and (not type_site or L.type_site in type_site) and (not poste or L.poste in poste)]
+        pd = ch.filtrer(ch.charger_periode(db, scope, a, m), service, site,
+                        **{**crit, "salarie_id": sal.id if sal else None})
+        lignes = [] if pd is None else list(pd.lignes)
         if pd is None or not lignes:
             mois.append({"annee": a, "mois": m, "present": False})
             continue

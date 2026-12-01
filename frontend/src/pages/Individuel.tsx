@@ -5,11 +5,9 @@ import { getIndividuelTous } from '../api/rapports'
 import type { IndividuelTous, Val } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Panneau } from '../components/BlocsRapport'
-import BoutonReinitialiser from '../components/BoutonReinitialiser'
 import ConfirmerColonne from '../components/ConfirmerColonne'
 import Etat, { etatErreur } from '../components/Etat'
-import MultiChoix from '../components/MultiChoix'
-import { ChoixAnnee, ChoixCalendrier, ChoixEmploye, ChoixPoste, ChoixTypeSite, TitreFiltres } from '../components/FiltresPeriode'
+import FiltresPeriode from '../components/FiltresPeriode'
 import { useAttente } from '../hooks/useAttente'
 import { useFiltres } from '../hooks/useFiltres'
 import { useOrdreColonnes } from '../hooks/useOrdreColonnes'
@@ -38,8 +36,14 @@ const COLONNES = [
 const LOGEMENT = 'Logement site déporté'
 
 type ColActivite = 'ventes' | 'clients' | 'productivite' | 'ca_individuel' | 'marge_individuelle'
-/** Montants (CA, marge) : partie entière, sans arrondi ; nombres de ventes ou de clients et indice : deux décimales au plus. */
-const texteActivite = (cle: ColActivite, v: string | null | undefined) => (cle === 'ca_individuel' || cle === 'marge_individuelle' ? montantEntier(v) : decimal2(v))
+/** Deux décimales fixes (indice de productivité) : « 1,5 » devient « 1,50 », « 2 » devient « 2,00 ». */
+const deuxDecimales = (s: string) => (!/d/.test(s) ? s : !s.includes(',') ? `${s},00` : s.length - s.indexOf(',') === 2 ? `${s}0` : s)
+/** Montants (CA, marge) : partie entière, sans arrondi ; ventes, clients : deux décimales au plus ; indice : deux décimales.
+ *  Valeur absente : « - », comme les mois sans données. */
+const texteActivite = (cle: ColActivite, v: string | null | undefined) => {
+  const t = cle === 'ca_individuel' || cle === 'marge_individuelle' ? montantEntier(v) : decimal2(v)
+  return t === '—' ? '-' : cle === 'productivite' ? deuxDecimales(t) : t
+}
 
 const MODELE_VIDE: IndividuelTous = {
   annee: 0, matricule: null, nom: null, rubriques: COLONNES,
@@ -81,10 +85,13 @@ const CorpsIndividuel = memo(
         {d.mois.map((m) => {
           if (!m.present || sansObjet(r, m)) return <td className="num" key={m.mois}>-</td>
           const v = val(m.montants?.[r])
+          const n = m.staff?.[r] ?? 0
+          // Zéro sans personne concernée : atténué, sans mention du staff (lecture plus calme).
+          if (Number(v) === 0 && !n) return <td className="num zero" key={m.mois}>0</td>
           return (
             <td className={cls(v)} key={m.mois}>
               {fcfa(v)}
-              <span className="staff">{m.staff?.[r] ?? 0} staff</span>
+              {n > 0 && <span className="staff">{n} staff</span>}
             </td>
           )
         })}
@@ -138,18 +145,19 @@ const CorpsIndividuel = memo(
 /** Reporting individuel, calqué sur l'onglet REPORTING_RH_INDIVIDUEL : tous les employés par défaut. */
 export default function Individuel() {
   const f = useFiltres({ avecMois: false, avecCalendrier: true })
-  const matricule = f.filtres?.matricule ?? ''
-  const setMatricule = (m: string) => f.set({ matricule: m })
-  const annee = f.filtres?.annee
-  const service = f.filtres?.service
-  const site = f.filtres?.site
-  const typeSite = f.filtres?.type_site
-  const poste = f.filtres?.poste
-  const calendrier = f.filtres?.calendrier
+  const ff = f.filtres
+  const matricule = ff?.matricule ?? ''
+  const annee = ff?.annee
+  const calendrier = ff?.calendrier
   const salaries = useSalaries(annee, calendrier)
+  // Mêmes filtres que les autres rapports (périmètre, activité, contrat, profil), appliqués par le serveur.
+  const crit = {
+    matricule, service: ff?.service, site: ff?.site, type_site: ff?.type_site, poste: ff?.poste, departement: ff?.departement,
+    activite: ff?.activite, type_contrat: ff?.type_contrat, sexe: ff?.sexe, age: ff?.age, anciennete: ff?.anciennete, calendrier,
+  }
   const q = useQuery({
-    queryKey: ['individuel-tous', annee, matricule, service, site, typeSite, poste, calendrier],
-    queryFn: () => getIndividuelTous({ annee: annee!, matricule, service, site, type_site: typeSite, poste, calendrier }),
+    queryKey: ['individuel-tous', annee, crit],
+    queryFn: () => getIndividuelTous({ annee: annee!, ...crit }),
     enabled: annee !== undefined,
     placeholderData: keepPreviousData,
   })
@@ -212,34 +220,13 @@ export default function Individuel() {
     <section ref={zone} className={`page-ecran page-etroite rapport-excel individuel-excel${maj ? ' maj' : ''}${relais ? ' relais' : ''}`} aria-busy={maj || undefined}>
       <TitreRapport titre="REPORTING INDIVIDUEL" />
       {f.filtres && (
-        <div className="filtres filtres-rapport" role="group" aria-label="Filtres">
-          <TitreFiltres />
-          <ChoixCalendrier filtres={f.filtres} onChange={f.set} />
-          <ChoixAnnee filtres={f.filtres} annees={f.annees} onChange={f.set} />
-          <MultiChoix libelle="Service" pluriel="services" options={f.services} valeur={service ?? ''} onChange={(v) => f.set({ service: v })} />
-          {f.typesSite.length > 0 && (
-            <ChoixTypeSite valeur={typeSite ?? ''} types={f.typesSite} onChange={(v) => f.set({ type_site: v })} />
-          )}
-          <MultiChoix libelle="Site" pluriel="sites" options={f.sites} valeur={site ?? ''} onChange={(v) => f.set({ site: v })} />
-          {f.postes.length > 0 && (
-            <ChoixPoste valeur={poste ?? ''} postes={f.postes} onChange={(v) => f.set({ poste: v })} />
-          )}
-          <ChoixEmploye salaries={f.garderSalaries(salaries) ?? []} valeur={matricule} onChange={setMatricule} />
-          <div className="filtres-actions">
-            <BoutonReinitialiser
-              actif={(['matricule', 'site', 'service', 'type_site', 'poste', 'annee', 'calendrier', 'exercice'] as const).some((k) => f.partage[k])}
-              onClick={() =>
-                f.set({ matricule: undefined, site: undefined, service: undefined, type_site: undefined, poste: undefined, annee: undefined, exercice: undefined, calendrier: undefined })
-              }
-            />
-          </div>
-        </div>
+        <FiltresPeriode avecMois={false} avecCalendrier avecProfil annees={f.annees} filtres={f.filtres} departements={f.departements} services={f.services} sites={f.sites} typesSite={f.typesSite} postes={f.postes} activites={f.activites} typesContrat={f.typesContrat} salaries={f.garderSalaries(salaries)} partage={f.partage} onChange={f.set} puces />
       )}
       {d && (
         <p className="note note-entete">
           {d.matricule
             ? <>Employé retenu : <span className="val">{d.nom}{matriculeAffiche(d.matricule) ? ` (${matriculeAffiche(d.matricule)})` : ''}</span></>
-            : q.isLoading ? <span className="val">—</span> : 'Aucun employé sélectionné : cumul de tous les employés du périmètre.'}
+            : q.isLoading ? <span className="val">-</span> : 'Aucun employé sélectionné : cumul de tous les employés du périmètre.'}
         </p>
       )}
       {f.erreur ? <Etat type={etatErreur(f.erreur)} onRetry={f.relancer} /> : f.vide && <Etat type="vide" />}
@@ -259,7 +246,7 @@ export default function Individuel() {
                 {d.mois.map((m) => (
                   <th scope="col" className="num" key={m.mois}>{MOIS_COURTS[m.mois - 1]}</th>
                 ))}
-                <th scope="col" className="num fige-d1">Total</th>
+                <th scope="col" className="num fige-d1">Total {d.annee || annee}</th>
               </tr>
             </thead>
             <CorpsIndividuel d={d} comptees={comptees} compo={compo} horsTotal={horsTotal} activite={colsActivite} entete={colonnes.entete} cle={cleColonnes} />
