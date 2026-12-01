@@ -500,6 +500,14 @@ def _calcul_annuel(db, p, annee, mois, service, site, ref_annee=None, type_site=
     return res
 
 
+LIBELLE_TYPE_SITE = {"principal": "Principal", "agence": "Agence", "deporte": "Déporté"}
+
+
+def _nom_selection(dim: str, val: str) -> str:
+    """Nom d'une sélection comparée (R9), comme à l'écran."""
+    return LIBELLE_TYPE_SITE.get(val, val) if dim == "type_site" else val
+
+
 def _masquer_profil(p: Principal, res: dict) -> dict:
     """Profil d'un groupe de moins de 3 personnes : réservé à l'accès nominatif (il désignerait
     quelqu'un). Chaque période (m, m1) est jugée seule, après le calcul."""
@@ -566,6 +574,8 @@ def annuel_export(
     au: str | None = Query(None, pattern=MOIS_AAAA_MM),
     cmp_du: str | None = Query(None, pattern=MOIS_AAAA_MM),
     cmp_au: str | None = Query(None, pattern=MOIS_AAAA_MM),
+    cmp_dim: DimComparee | None = None,
+    cmp_val: str | None = Query(None, max_length=200),
     graphiques: bool = False,
     graphes: str | None = Query(None, max_length=400, pattern="^[a-z_,]*$"),
     profil: dict = Depends(filtre_profil),
@@ -576,7 +586,7 @@ def annuel_export(
     (`graphes` : identifiants, séparés par des virgules, des graphes cochés ; absent = tous)."""
     res = _annuel(db, p, annee, mois, service, site, ref_annee, type_site, poste, matricule,
                   activite, type_contrat, calendrier, departement, debut, cmp,
-                  du, au, cmp_du, cmp_au, profil=profil)
+                  du, au, cmp_du, cmp_au, cmp_dim, cmp_val, profil=profil)
     choisie = du is not None
     an_fin, mois_fin = (int(res["au"][:4]), int(res["au"][5:])) if choisie else ex.fin_cumul(
         annee, mois, calendrier)
@@ -586,12 +596,20 @@ def annuel_export(
                   "matricule": matricule, "activite": activite,
                   "type_contrat": type_contrat, "calendrier": calendrier,
                   "departement": departement, "debut": debut, "cmp": cmp,
-                  "du": du, "au": au, "cmp_du": cmp_du, "cmp_au": cmp_au, **profil})
+                  "du": du, "au": au, "cmp_du": cmp_du, "cmp_au": cmp_au,
+                  "cmp_dim": cmp_dim, "cmp_val": cmp_val, **profil})
     db.commit()
     if choisie:
-        # libellés des deux périodes, nom de fichier à l'image de la période choisie
+        # libellés des deux périodes, nom de fichier à l'image de la période choisie ; R9 : les deux
+        # sélections comparées (A, valeur du filtre comparé, et B) sur la même période
         nom_n = xlsx.libelle_periode(res["du"], res["au"])
         nom_ref = xlsx.libelle_periode(res["cmp_du"], res["cmp_au"])
+        if cmp_dim is not None:
+            a = {"service": service, "site": site, "type_site": type_site, "poste": poste,
+                 "activite": activite, "type_contrat": type_contrat,
+                 "departement": departement}.get(cmp_dim) or "Tout le périmètre"
+            nom_n, nom_ref = (f"{_nom_selection(cmp_dim, a)} ({nom_n})",
+                              f"{_nom_selection(cmp_dim, cmp_val)} ({nom_n})")
         fichier = f"{res['du']}_{res['au']}"
         if graphiques:
             ids = graphes.split(",") if graphes else None

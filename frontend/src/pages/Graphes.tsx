@@ -7,7 +7,7 @@ import { exporterGraphes, getAnnuel } from '../api/rapports'
 import { Bouton } from '../components/Kit'
 import type { SerieMois } from '../api/types'
 import Etat, { etatErreur } from '../components/Etat'
-import FiltresPeriode from '../components/FiltresPeriode'
+import FiltresPeriode, { LIBELLE_TYPE_SITE } from '../components/FiltresPeriode'
 import { useAttente } from '../hooks/useAttente'
 import { useMontageDiffere } from '../hooks/useMontageDiffere'
 import { useFiltres } from '../hooks/useFiltres'
@@ -167,7 +167,7 @@ export default function Graphes() {
     if (t && titreActif.current) titreActif.current.textContent = t
   }, [])
   // Tout vient du rapport annuel : un mois sans données dans le périmètre n'efface pas les graphes
-  const f = useFiltres({ avecMois: false, comparaison: 'annee', avecCalendrier: true })
+  const f = useFiltres({ avecMois: false, comparaison: 'annee', avecCalendrier: true, selections: true })
   const salaries = useSalaries(f.filtres?.annee, f.filtres?.calendrier)
   const ann = useQuery({
     queryKey: ['annuel', f.filtres],
@@ -262,8 +262,12 @@ export default function Graphes() {
   // Objectif tracé seulement s'il est défini sur au moins un mois
   const aObj = (k: 'objMs' | 'objFrais' | 'objRemu' | 'objVentes' | 'objClients') => !!serie?.some((m) => m[k] != null)
   const lectObj = (k: 'objMs' | 'objFrais' | 'objRemu' | 'objVentes' | 'objClients') => (aObj(k) ? ' ; en pointillés rouges, l’objectif' : '')
-  const serieN = f.periode ? libelleExercicePeriode(f.periode.sel) : ''
-  const serieN1 = f.periode ? libelleExercicePeriode(f.periode.sel, -1) : ''
+  // R9 : deux sélections comparées sur la même période ; A et B nomment les deux séries.
+  const sel = f.selection
+  const nomSel = (v: string) => (sel?.dim === 'type_site' ? LIBELLE_TYPE_SITE[v] ?? v : v)
+  const serieN = sel ? nomSel(sel.a) : f.periode ? libelleExercicePeriode(f.periode.sel) : ''
+  const serieN1 = sel ? nomSel(sel.b) : f.periode ? libelleExercicePeriode(f.periode.sel, -1) : ''
+  const enN = sel ? `pour ${serieN}` : `en ${serieN}`
   const comparaison = avecN1 ? ` ; en gris, ${serieN1} pour comparer` : ''
   const commun = { serie: (serie ?? []) as Record<string, unknown>[], anim: ANIM, serieN, serieN1 }
   // Graphiques qui ont des données (les trois d'activité et ceux à clé : seulement si la série a une valeur)
@@ -291,7 +295,7 @@ export default function Graphes() {
   // Retour du 16/10 : même présentation que la rémunération globale (aire N, pointillés N-1) ;
   // l'effectif a son propre graphe.
   const rendu: Record<string, () => ReactNode> = {
-    ms: () => <Carte titre={T.ms} lecture={`Masse salariale de chaque mois en ${serieN}${comparaison}${lectObj('objMs')}.`}>
+    ms: () => <Carte titre={T.ms} lecture={`Masse salariale de chaque mois ${enN}${comparaison}${lectObj('objMs')}.`}>
       <AreaChart data={serie}>
         <CartesianGrid stroke={GRILLE} vertical={false} />
         <XAxis {...AXE_X} />
@@ -321,7 +325,7 @@ export default function Graphes() {
         })}
       </LineChart>
     </Carte>,
-    frais: () => <Carte titre={T.frais} lecture={`Frais de mission payés chaque mois en ${serieN}${comparaison}${lectObj('objFrais')}.`}>
+    frais: () => <Carte titre={T.frais} lecture={`Frais de mission payés chaque mois ${enN}${comparaison}${lectObj('objFrais')}.`}>
       <ComposedChart data={serie}>
         <CartesianGrid stroke={GRILLE} vertical={false} />
         <XAxis {...AXE_X} />
@@ -333,7 +337,7 @@ export default function Graphes() {
         {aObj('objFrais') && <Line dataKey="objFrais" {...OBJECTIF} {...ANIM} />}
       </ComposedChart>
     </Carte>,
-    remu: () => <Carte titre={T.remu} lecture={`Salaire, prime, rémunération et charges : total de chaque mois en ${serieN}${comparaison}${lectObj('objRemu')}.`} note="L’objectif de rémunération globale n’apparaît pas quand un filtre (service, site, poste…) est appliqué.">
+    remu: () => <Carte titre={T.remu} lecture={`Salaire, prime, rémunération et charges : total de chaque mois ${enN}${comparaison}${lectObj('objRemu')}.`} note="L’objectif de rémunération globale n’apparaît pas quand un filtre (service, site, poste…) est appliqué.">
       <AreaChart data={serie}>
         <CartesianGrid stroke={GRILLE} vertical={false} />
         <XAxis {...AXE_X} />
@@ -345,10 +349,10 @@ export default function Graphes() {
         {aObj('objRemu') && <Area dataKey="objRemu" fill="none" {...OBJECTIF} {...ANIM} />}
       </AreaChart>
     </Carte>,
-    salaire: () => <GrapheMois {...commun} titre={T.salaire} lecture={`Salaire brut garantie de chaque mois en ${serieN}`} cle="sal" couleur={C_SALAIRE} />,
-    primes: () => <GrapheMois {...commun} titre={T.primes} lecture={`Bonus, primes exceptionnelles, primes sur ventes, sur résultats, productivité ateliers et commissions de chaque mois en ${serieN}, y compris celles hors total`} cle="prim" couleur={C_PRIMES} />,
+    salaire: () => <GrapheMois {...commun} titre={T.salaire} lecture={`Salaire brut garantie de chaque mois ${enN}`} cle="sal" couleur={C_SALAIRE} />,
+    primes: () => <GrapheMois {...commun} titre={T.primes} lecture={`Bonus, primes exceptionnelles, primes sur ventes, sur résultats, productivité ateliers et commissions de chaque mois ${enN}, y compris celles hors total`} cle="prim" couleur={C_PRIMES} />,
     ventes: () => (
-      <Carte titre={T.ventes} lecture={`Nombre de ventes de chaque mois en ${serieN}${ventesN1 ? ` ; en gris, ${serieN1} pour comparer` : ''}${lectObj('objVentes')}.`}>
+      <Carte titre={T.ventes} lecture={`Nombre de ventes de chaque mois ${enN}${ventesN1 ? ` ; en gris, ${serieN1} pour comparer` : ''}${lectObj('objVentes')}.`}>
         <ComposedChart data={serie}>
           <CartesianGrid stroke={GRILLE} vertical={false} />
           <XAxis {...AXE_X} />
@@ -362,7 +366,7 @@ export default function Graphes() {
       </Carte>
     ),
     clients: () => (
-      <Carte titre={T.clients} lecture={`Nombre de clients de chaque mois en ${serieN}${clientsN1 ? ` ; en gris, ${serieN1} pour comparer` : ''}${lectObj('objClients')}.`}>
+      <Carte titre={T.clients} lecture={`Nombre de clients de chaque mois ${enN}${clientsN1 ? ` ; en gris, ${serieN1} pour comparer` : ''}${lectObj('objClients')}.`}>
         <LineChart data={serie}>
           <CartesianGrid stroke={GRILLE} vertical={false} />
           <XAxis {...AXE_X} />
@@ -376,7 +380,7 @@ export default function Graphes() {
       </Carte>
     ),
     or: () => (
-      <Carte titre={T.or} lecture={`OR de chaque mois divisé par le nombre de productifs en ${serieN}${orN1 ? ` ; en gris, ${serieN1} pour comparer` : ''}.`}>
+      <Carte titre={T.or} lecture={`OR de chaque mois divisé par le nombre de productifs ${enN}${orN1 ? ` ; en gris, ${serieN1} pour comparer` : ''}.`}>
         <AreaChart data={serie}>
           <CartesianGrid stroke={GRILLE} vertical={false} />
           <XAxis {...AXE_X} />
@@ -389,17 +393,17 @@ export default function Graphes() {
       </Carte>
     ),
     // CA et marge : présents dans la série seulement avec le droit marge ; sinon aucun graphe. 
-    ca: () => <GrapheMois {...commun} titre={T.ca} lecture={`Chiffre d’affaires de chaque mois en ${serieN}`} cle="ca" objectif="objCa" couleur={C_CA} />,
-    marge: () => <GrapheMois {...commun} titre={T.marge} lecture={`Marge de chaque mois en ${serieN}`} cle="marge" objectif="objMarge" couleur={C_MARGE} />,
-    commissions: () => <GrapheMois {...commun} titre={T.commissions} lecture={`Commissions de chaque mois en ${serieN}`} cle="comm" objectif="objComm" couleur={C_COMMISSIONS} />,
-    productivite: () => <GrapheMois {...commun} titre={T.productivite} lecture={`Indice de productivité de chaque mois en ${serieN}`} cle="prod" objectif="objProd" couleur={C_PRODUCTIVITE} unite="decimal" courbe />,
-    factures: () => <GrapheMois {...commun} titre={T.factures} lecture={`Nombre de factures de chaque mois en ${serieN}`} cle="fact" objectif="objFact" couleur={C_FACTURES} unite="entier" suffixe=" factures" />,
-    absences: () => <GrapheMois {...commun} titre={T.absences} lecture={`Jours d’absence de chaque mois en ${serieN}`} cle="absences" couleur={C_ABSENCES} unite="decimal" suffixe=" j" />,
-    assurance: () => <GrapheMois {...commun} titre={T.assurance} lecture={`Assurance payée chaque mois en ${serieN}`} cle="assurance" couleur={C_CHARGE} />,
-    formation: () => <GrapheMois {...commun} titre={T.formation} lecture={`Formation payée chaque mois en ${serieN}`} cle="formation" couleur={C_CHARGE} />,
-    logement: () => <GrapheMois {...commun} titre={T.logement} lecture={`Logement des sites déportés payé chaque mois en ${serieN}`} cle="logement" couleur={C_CHARGE} />,
-    credit: () => <GrapheMois {...commun} titre={T.credit} lecture={`Crédit téléphonique payé chaque mois en ${serieN}`} cle="credit" couleur={C_CHARGE} />,
-    carburant: () => <GrapheMois {...commun} titre={T.carburant} lecture={`Carburant payé chaque mois en ${serieN}`} cle="carburant" couleur={C_CHARGE} />,
+    ca: () => <GrapheMois {...commun} titre={T.ca} lecture={`Chiffre d’affaires de chaque mois ${enN}`} cle="ca" objectif="objCa" couleur={C_CA} />,
+    marge: () => <GrapheMois {...commun} titre={T.marge} lecture={`Marge de chaque mois ${enN}`} cle="marge" objectif="objMarge" couleur={C_MARGE} />,
+    commissions: () => <GrapheMois {...commun} titre={T.commissions} lecture={`Commissions de chaque mois ${enN}`} cle="comm" objectif="objComm" couleur={C_COMMISSIONS} />,
+    productivite: () => <GrapheMois {...commun} titre={T.productivite} lecture={`Indice de productivité de chaque mois ${enN}`} cle="prod" objectif="objProd" couleur={C_PRODUCTIVITE} unite="decimal" courbe />,
+    factures: () => <GrapheMois {...commun} titre={T.factures} lecture={`Nombre de factures de chaque mois ${enN}`} cle="fact" objectif="objFact" couleur={C_FACTURES} unite="entier" suffixe=" factures" />,
+    absences: () => <GrapheMois {...commun} titre={T.absences} lecture={`Jours d’absence de chaque mois ${enN}`} cle="absences" couleur={C_ABSENCES} unite="decimal" suffixe=" j" />,
+    assurance: () => <GrapheMois {...commun} titre={T.assurance} lecture={`Assurance payée chaque mois ${enN}`} cle="assurance" couleur={C_CHARGE} />,
+    formation: () => <GrapheMois {...commun} titre={T.formation} lecture={`Formation payée chaque mois ${enN}`} cle="formation" couleur={C_CHARGE} />,
+    logement: () => <GrapheMois {...commun} titre={T.logement} lecture={`Logement des sites déportés payé chaque mois ${enN}`} cle="logement" couleur={C_CHARGE} />,
+    credit: () => <GrapheMois {...commun} titre={T.credit} lecture={`Crédit téléphonique payé chaque mois ${enN}`} cle="credit" couleur={C_CHARGE} />,
+    carburant: () => <GrapheMois {...commun} titre={T.carburant} lecture={`Carburant payé chaque mois ${enN}`} cle="carburant" couleur={C_CHARGE} />,
   }
   const grille = (g: Groupe, arrivee = false) => (
     <div key={arrivee ? g.id : undefined} className={`graphes n${g.graphes.length}${arrivee ? ' graphes-arrivee' : ''}`}>
@@ -426,7 +430,7 @@ export default function Graphes() {
     <section className={`page-ecran page-etroite rapport-excel graphes-excel${relais ? ' relais' : ''}${!rapport && rendus.length > 1 ? ' graphes-tout' : ''}`}>
       <TitreRapport titre="GRAPHES D’ÉVOLUTION" onGraphiques={rapport ? undefined : () => { setCoches([]); setExportEtat('') }} />
       {f.filtres && (
-        <FiltresPeriode avecMois={false} avecProfil comparaison="annee" filtres={f.filtres} departements={f.departements} services={f.services} sites={f.sites} typesSite={f.typesSite} postes={f.postes} activites={f.activites} typesContrat={f.typesContrat} salaries={f.garderSalaries(salaries)} partage={f.partage} periode={f.periode} onChange={f.set} puces />
+        <FiltresPeriode avecMois={false} avecProfil comparaison="annee" filtres={f.filtres} departements={f.departements} services={f.services} sites={f.sites} typesSite={f.typesSite} postes={f.postes} activites={f.activites} typesContrat={f.typesContrat} salaries={f.garderSalaries(salaries)} partage={f.partage} periode={f.periode} cmpDim={f.cmpDim} onChange={f.set} puces />
       )}
       {/* Le menu fait partie de la structure : présent dès le squelette, avec le groupe d'ouverture.
           Plusieurs groupes : le titre du groupe visible est sur la même ligne que le menu. */}

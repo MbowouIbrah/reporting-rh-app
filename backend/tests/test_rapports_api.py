@@ -530,6 +530,23 @@ def test_annuel_comparaison_de_deux_selections(charge):
     assert get(charge, "annuel", du="2026-01", au="2026-02").json()["cmp_sel"] is None
 
 
+def test_export_graphes_comparaison_de_deux_selections(charge):
+    # R9 sur Graphes : le classeur compare A et B comme l'écran, séries nommées par les sélections
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+    for graphiques in ("true", "false"):
+        r = charge.get(f"{API}/rapports/annuel/export",
+                       params={"du": "2026-01", "au": "2026-02", "service": "SAV PL",
+                               "cmp_dim": "service", "cmp_val": "Commerce VN",
+                               "graphiques": graphiques})
+        assert r.status_code == 200, graphiques
+        textes = {str(c.value) for ws in load_workbook(BytesIO(r.content)).worksheets
+                  for row in ws.iter_rows() for c in row if c.value is not None}
+        assert any("Commerce VN" in t for t in textes), graphiques
+        assert any("SAV PL" in t for t in textes), graphiques
+
+
 def test_annuel_comparaison_de_selections_perimetre(make_client, charge):
     r = get(make_client(EQUIP), "annuel", du="2026-01", au="2026-02",
             cmp_dim="service", cmp_val="Administration").json()
