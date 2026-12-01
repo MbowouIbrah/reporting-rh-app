@@ -309,6 +309,17 @@ def rapport(n: Sequence[PeriodeData | None], n1: Sequence[PeriodeData | None],
     }
 
 
+def sans_mouvements(x):
+    """Retire entrées et sorties (R9) : entre deux sélections sur la même période, elles n'ont
+    pas de sens. Compteurs à None, étiquettes de personne à False, à toute profondeur."""
+    if isinstance(x, list):
+        return [sans_mouvements(v) for v in x]
+    if isinstance(x, dict):
+        return {k: (None if k in ("entrees", "sorties") else False if k in ("entree", "sortie")
+                    else sans_mouvements(v)) for k, v in x.items()}
+    return x
+
+
 def personnes(n: Sequence[PeriodeData | None], n1: Sequence[PeriodeData | None],
               paie: Sequence[str], axe: str, valeur: str,
               activite: str | None = None,

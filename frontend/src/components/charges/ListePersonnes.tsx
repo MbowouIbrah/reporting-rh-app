@@ -129,7 +129,7 @@ export default function ListePersonnes({ nom, nc, eff, axe, valeur, ligneActivit
                 <>
                   <td className="num">{m1 > 0 ? '1' : '—'}</td>
                   <td className="num">{m > 0 ? '1' : '—'}</td>
-                  <td className="num">{signeEnt(p.entree ? 1 : p.sortie ? -1 : 0)}</td>
+                  <td className="num">{signeEnt((m > 0 ? 1 : 0) - (m1 > 0 ? 1 : 0))}</td>
                   <td className="num">—</td>
                   <td className="num">{p.entree && <span className="etiq entree">Entrée</span>}</td>
                   <td className="num">{p.sortie && <span className="etiq sortie">Sortie</span>}</td>

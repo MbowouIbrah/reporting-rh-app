@@ -8,7 +8,7 @@ import {
 import type { AxeVue } from '../../lib/charges'
 import { libelleTexte } from '../../lib/periode'
 import { CBud, CEff, CVar } from './Cellules'
-import type { Libelles } from './Cartes'
+import { colonnes, evolution, type Libelles } from './Cartes'
 import ListePersonnes from './ListePersonnes'
 import { NotePartielle } from './Petits'
 
@@ -181,7 +181,7 @@ export default function VueAxe({ d, axe, filtres, lib, peutNominatif }: Props) {
   const raison = raisonDe(d, axe)
   const hors = num(d.hors_total.montant) ?? 0
   const notes = [
-    eff ? 'Effectif : personnes payées sur la période. Entrée = absente de la période comparée ; sortie = absente de la période choisie.' : '',
+    eff && !lib.sel ? 'Effectif : personnes payées sur la période. Entrée = absente de la période comparée ; sortie = absente de la période choisie.' : '',
     !eff && raison ? raison : '',
     axe === 'type' && d.hors_total.nb_rubriques
       ? `+ ${abr(hors)} FCFA non compris dans le total (${d.hors_total.nb_rubriques} rubriques).`
@@ -197,11 +197,12 @@ export default function VueAxe({ d, axe, filtres, lib, peutNominatif }: Props) {
   const premier = PREMIER_LIBELLE[axe]
   // En-têtes explicites : ce que montre la colonne, la période en petit dessous, le détail au survol.
   const quoi = eff ? 'Effectif' : 'Charges'
+  const col = colonnes(lib)
   const entetes: Entete[] = [
     { h: premier },
-    { h: 'Période comparée', sous: lib.prec, aide: `${quoi} sur la période à comparer : ${lib.prec}` },
-    { h: 'Période sélectionnée', sous: lib.cour, aide: `${quoi} sur la période sélectionnée : ${lib.cour}` },
-    { h: 'Variation', aide: `Écart entre la période sélectionnée (${lib.cour}) et la période comparée (${lib.prec})` },
+    { h: col.b, sous: lib.prec, aide: `${quoi} sur ${lib.sel ? 'la sélection' : 'la période'} B : ${lib.prec}` },
+    { h: col.a, sous: lib.cour, aide: `${quoi} sur ${lib.sel ? 'la sélection' : 'la période'} A : ${lib.cour}` },
+    { h: 'Variation', aide: `Écart entre ${lib.cour} et ${lib.prec}` },
     { h: 'Part', aide: eff ? 'Part de l’effectif total sur la période sélectionnée' : 'Part du total des charges sur la période sélectionnée' },
     ...(eff
       ? [{ h: 'Entrées', aide: 'Arrivées sur la période sélectionnée' }, { h: 'Sorties', aide: 'Départs sur la période sélectionnée' }]
@@ -213,7 +214,7 @@ export default function VueAxe({ d, axe, filtres, lib, peutNominatif }: Props) {
   return (
     <>
       <h2 className="sr-only" id="axe-titre" tabIndex={-1}>{nom}</h2>
-      <p className="periode-titre">Chiffres de <strong>{lib.cour}</strong>, évolution par rapport à <strong>{lib.prec}</strong></p>
+      <p className="periode-titre">Chiffres de <strong>{lib.cour}</strong>, {evolution(lib)} <strong>{lib.prec}</strong></p>
       <div className="charges-corps">
         <section className="panneau" aria-label={nom} ref={racine}>
           <div className="panneau-corps">

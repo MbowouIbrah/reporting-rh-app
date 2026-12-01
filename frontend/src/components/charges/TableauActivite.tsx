@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { EnteteCol } from './VueAxe'
 import type { Charges } from '../../api/types'
 import { NB, bas, coutParVente, ent, fp, mt, num, pcServeur, sa, sensVar, signeEnt } from '../../lib/charges'
-import type { Libelles } from './Cartes'
+import { colonnes, evolution, type Libelles } from './Cartes'
 import { Fl, NotePartielle } from './Petits'
 
 interface Indic {
@@ -76,16 +76,16 @@ export default function TableauActivite({ d, lib, periode }: { d: Charges; lib: 
   return (
     <>
       <h2 className="axe-titre" id="axe-titre" tabIndex={-1}>Activité · {periode}</h2>
-      <p className="periode-titre">Chiffres de <strong>{periode}</strong>, évolution par rapport à <strong>{lib.prec}</strong></p>
+      <p className="periode-titre">Chiffres de <strong>{lib.sel ? lib.cour : periode}</strong>, {evolution(lib)} <strong>{lib.prec}</strong></p>
       <div className="table-scroll">
         <table className="dense axe-table">
           <thead>
             <tr>
               {[
                 { h: 'Indicateur' },
-                { h: 'Période sélectionnée', sous: periode, aide: `Valeur sur la période sélectionnée : ${periode}` },
-                { h: 'Période comparée', sous: bas(lib.prec), aide: `Valeur sur la période à comparer : ${bas(lib.prec)}` },
-                { h: 'Écart', aide: 'Écart entre la période sélectionnée et la période comparée' },
+                { h: colonnes(lib).a, sous: lib.sel ? lib.cour : periode, aide: `Valeur sur A : ${lib.sel ? lib.cour : periode}` },
+                { h: colonnes(lib).b, sous: lib.sel ? lib.prec : bas(lib.prec), aide: `Valeur sur B : ${lib.sel ? lib.prec : bas(lib.prec)}` },
+                { h: 'Écart', aide: 'Écart entre A et B' },
                 { h: 'Objectif' },
                 { h: 'Réalisé', aide: 'Part de l’objectif atteinte sur la période sélectionnée' },
               ].map((e) => <EnteteCol key={e.h} e={e} num={false} />)}

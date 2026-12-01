@@ -9,7 +9,14 @@ import {
 import { libelleTexte } from '../../lib/periode'
 import { ListeRangs, NotePartielle, SansDonnees, Sous, EvoCase } from './Petits'
 
-export interface Libelles { prec: string; cour: string }
+/** Libellés de A (choix) et B (comparaison) : deux périodes, ou deux sélections (R9, `sel`). */
+export interface Libelles { prec: string; cour: string; sel?: boolean }
+
+/** « évolution par rapport à » entre deux périodes, « écart avec » entre deux sélections. */
+export const evolution = (lib: Libelles) => (lib.sel ? 'écart avec' : 'évolution par rapport à')
+/** En-têtes des colonnes A et B des tableaux. */
+export const colonnes = (lib: Libelles) =>
+  lib.sel ? { a: 'Sélection A', b: 'Sélection B' } : { a: 'Période sélectionnée', b: 'Période comparée' }
 
 interface TuileProps {
   k: string
@@ -110,7 +117,7 @@ export default function Cartes({ d, f, lib, search }: { d: Charges; f: FiltresPa
       <section className="groupe resume-excel" aria-label="Indicateurs par groupe">
         <div className="cases six">
           <Tuile k="type" nom={NOM_AXE.type} valeur={t3type.tot} devise=" FCFA" search={search} bulle={bulleType}>
-            <Sous g={`Évolution par rapport à ${lib.prec}`}>{t3type.droite ? <EvoCase e={t3type.droite} /> : <SansDonnees />}</Sous>
+            <Sous g={`${lib.sel ? 'Écart avec' : 'Évolution par rapport à'} ${lib.prec}`}>{t3type.droite ? <EvoCase e={t3type.droite} /> : <SansDonnees />}</Sous>
             <ListeRangs rows={t3type.rows} />
           </Tuile>
 
@@ -159,9 +166,9 @@ export default function Cartes({ d, f, lib, search }: { d: Charges; f: FiltresPa
             valeur={ent(e)}
             devise=" pers."
             search={search}
-            bulle={`${e} personnes payées sur la période\nEntrée : payée sur la période, pas sur la période comparée ; sortie : l'inverse`}
+            bulle={`${e} personnes payées sur la période${lib.sel ? '' : "\nEntrée : payée sur la période, pas sur la période comparée ; sortie : l'inverse"}`}
           >
-            <Sous g={ce ? `${d.entrees ?? 0} entrées · ${d.sorties ?? 0} sorties` : ''}>
+            <Sous g={ce && d.entrees != null ? `${d.entrees} entrées · ${d.sorties ?? 0} sorties` : ''}>
               {evoEff ? <EvoCase e={evoEff} /> : <SansDonnees />}
             </Sous>
             <ListeRangs rows={rangsContrat(d.effectifs_contrat, ce)} />
@@ -170,7 +177,7 @@ export default function Cartes({ d, f, lib, search }: { d: Charges; f: FiltresPa
       </section>
       <div className="charges-note">
         <p>
-          ▲▼ comparé{comparee ? ` à ${bas(comparee)}` : ''}. Couleur seulement pour les écarts forts (≥ 20{NB}%).
+          ▲▼ comparé{lib.sel ? ` à ${lib.prec}` : comparee ? ` à ${bas(comparee)}` : ''}. Couleur seulement pour les écarts forts (≥ 20{NB}%).
           Survoler une ligne pour le détail. K = milliers, M = millions de FCFA.
         </p>
         {d.partiel && <NotePartielle />}

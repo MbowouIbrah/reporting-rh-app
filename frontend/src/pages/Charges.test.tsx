@@ -328,3 +328,10 @@ test('axe Effectifs : écart d’effectif donné par le serveur', async () => {
   const total = await screen.findByRole('row', { name: /TOTAL/ })
   expect(total).toHaveTextContent('+2')
 })
+
+test('Comparer deux services : A et B nommés, « Écart avec »', async () => {
+  ouvrir(['report:read'], '/charges?service=SAV%20PL%7CCommerce%20VN&cmp_dim=service#site')
+  expect(await screen.findByText(/écart avec/)).toBeInTheDocument()
+  expect(screen.getByRole('columnheader', { name: /Sélection A/ })).toBeInTheDocument()
+  expect(screen.getByRole('columnheader', { name: /Sélection B/ })).toBeInTheDocument()
+})

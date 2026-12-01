@@ -375,6 +375,58 @@ def _charger_mois(db, scope, service, site, crit, mois_reels) -> dict[int, moteu
     return out
 
 
+def _valider_selection(cmp_dim: str | None, cmp_val: str | None, du: str | None) -> None:
+    """R9 : `cmp_dim` et `cmp_val` vont ensemble ; B est une seule valeur permise, sur une
+    période."""
+    if (cmp_dim is None) != (cmp_val is None):
+        raise HTTPException(422, "cmp_dim et cmp_val vont ensemble")
+    if cmp_val is not None and (not cmp_val.strip() or "|" in cmp_val):
+        raise HTTPException(422, "La sélection B est une seule valeur")
+    if cmp_dim in VALEURS_PROFIL and cmp_val not in VALEURS_PROFIL[cmp_dim]:
+        raise HTTPException(422, "Valeur de profil inconnue")
+    if cmp_dim is not None and du is None:
+        raise HTTPException(422, "La comparaison de deux sélections demande une période (du, au)")
+
+
+def _criteres_filtres(db, p, f: dict, matricule, profil: dict | None):
+    """`_criteres` pour des filtres rangés par nom (service, site, ..., departement)."""
+    return _criteres(db, p, f["service"], f["site"], f["type_site"], f["poste"], matricule,
+                     f["activite"], f["type_contrat"], f["departement"], profil)
+
+
+def _charger_b(db, p, filtres: dict, matricule, profil: dict | None, cmp_dim: str, cmp_val: str,
+               mois_reels) -> dict[int, moteur.PeriodeData]:
+    """Mois de la sélection B (R9) : mêmes filtres que A, le filtre `cmp_dim` valant `cmp_val`,
+    dans le même périmètre du compte (filtre de dépôt de `_criteres`)."""
+    if cmp_dim in VALEURS_PROFIL:
+        sc, sv, st, _, cr = _criteres_filtres(db, p, filtres, matricule,
+                                              (profil or {}) | {cmp_dim: cmp_val})
+    else:
+        sc, sv, st, _, cr = _criteres_filtres(db, p, filtres | {cmp_dim: cmp_val}, matricule,
+                                              profil)
+    return _charger_mois(db, sc, sv, st, cr, mois_reels)
+
+
+def _mois_compares(db, p, filtres: dict, matricule, profil: dict, du, au, cmp_du, cmp_au,
+                   cmp_dim, cmp_val):
+    """`_mois_comptes` ; avec une sélection B (R9), ses mois (ceux de la période choisie)
+    remplacent la période comparée et les primes ne se comparent plus un an plus tôt. Rend aussi
+    les mois de la période comparée, pour les contrôles de cohérence."""
+    _valider_selection(cmp_dim, cmp_val, du)
+    n, n1, periode, n1_primes = _mois_comptes(
+        db, p, filtres["service"], filtres["site"], filtres["type_site"], filtres["poste"],
+        matricule, filtres["activite"], filtres["type_contrat"], filtres["departement"],
+        du, au, cmp_du, cmp_au, profil)
+    if cmp_dim is None:
+        return n, n1, {**periode, "cmp_sel": None}, n1_primes, n1
+    a = ex.indice(du)
+    pds = _charger_b(db, p, filtres, matricule, profil, cmp_dim, cmp_val,
+                     ((i, ((a + i) // 12, (a + i) % 12 + 1)) for i in range(len(n))))
+    periode |= {"cmp_du": du, "cmp_au": au, "cmp_primes_du": None, "cmp_primes_au": None,
+                "cmp_sel": {"dim": cmp_dim, "val": cmp_val}}
+    return n, [pds.get(i) for i in range(len(n))], periode, None, n1
+
+
 def _mois_comptes(db, p, service, site, type_site, poste, matricule, activite, type_contrat,
                   departement, du, au, cmp_du, cmp_au, profil: dict | None = None):
     """Mois de la période choisie (`du`, `au`), de sa comparaison et, pour un mois seul comparé au
@@ -421,14 +473,7 @@ def _calcul_annuel(db, p, annee, mois, service, site, ref_annee=None, type_site=
     rangs que de mois. `cmp_dim` et `cmp_val` (R9) : la comparaison devient la sélection B, mêmes
     mois et mêmes filtres que A, le filtre `cmp_dim` valant `cmp_val`."""
     authorize(p, "report:read")
-    if (cmp_dim is None) != (cmp_val is None):
-        raise HTTPException(422, "cmp_dim et cmp_val vont ensemble")
-    if cmp_val is not None and (not cmp_val.strip() or "|" in cmp_val):
-        raise HTTPException(422, "La sélection B est une seule valeur")
-    if cmp_dim in VALEURS_PROFIL and cmp_val not in VALEURS_PROFIL[cmp_dim]:
-        raise HTTPException(422, "Valeur de profil inconnue")
-    if cmp_dim is not None and du is None:
-        raise HTTPException(422, "La comparaison de deux sélections demande une période (du, au)")
+    _valider_selection(cmp_dim, cmp_val, du)
     plage = None
     nb_rangs, ans = 12, 1
     if du is not None or au is not None:
@@ -439,22 +484,13 @@ def _calcul_annuel(db, p, annee, mois, service, site, ref_annee=None, type_site=
     filtres = {"service": service, "site": site, "type_site": type_site, "poste": poste,
                "activite": activite, "type_contrat": type_contrat, "departement": departement}
 
-    def criteres(f: dict, prof: dict | None = profil):
-        return _criteres(db, p, f["service"], f["site"], f["type_site"], f["poste"], matricule,
-                         f["activite"], f["type_contrat"], f["departement"], prof)
-
-    scope, service, site, type_site, crit = criteres(filtres)
+    scope, service, site, type_site, crit = _criteres_filtres(db, p, filtres, matricule, profil)
 
     def pds(mois_reels) -> dict[int, moteur.PeriodeData]:
         return _charger_mois(db, scope, service, site, crit, mois_reels)
 
     def pds_b(mois_reels) -> dict[int, moteur.PeriodeData]:
-        # sélection B : même périmètre (filtre de dépôt), le filtre comparé remplacé
-        if cmp_dim in VALEURS_PROFIL:
-            sc, sv, st, _, cr = criteres(filtres, (profil or {}) | {cmp_dim: cmp_val})
-        else:
-            sc, sv, st, _, cr = criteres(filtres | {cmp_dim: cmp_val})
-        return _charger_mois(db, sc, sv, st, cr, mois_reels)
+        return _charger_b(db, p, filtres, matricule, profil, cmp_dim, cmp_val, mois_reels)
 
     def annee_pds(a: int) -> dict[int, moteur.PeriodeData]:
         return pds(enumerate(ex.mois_exercice(a, calendrier, nb_rangs), 1))
@@ -660,15 +696,23 @@ def _contexte_charges(db, p, service, site, type_site, crit, debut: int, departe
         departement=bool(_liste(departement)))
 
 
-def _bloc_activite_charges(res: dict, total: dict, masque: bool, debut: int) -> dict:
+def _bloc_activite_charges(res: dict, total: dict, masque: bool, debut: int,
+                           sans_b: bool = False) -> dict:
     """Carte Activité : lignes d'activité du moteur (réel N, N-1, objectif), coût par vente
     (charges / ventes) et nombre d'objectifs atteints. Les objectifs sont masqués avec un filtre
-    Service ou Site ou un compte à périmètre (ils sont saisis pour toute l'entreprise)."""
+    Service ou Site ou un compte à périmètre (ils sont saisis pour toute l'entreprise). `sans_b` :
+    sélection B (R9) sur un filtre que la carte ne suit pas, colonne comparée vide."""
     lignes = res.get("activite")
+    ca_marge = res.get("lignes_ca_marge")
+    vide = {"m1": None, "var": None, "var_pct": None}
     if lignes is not None and masque:
         lignes = [{**{k: v for k, v in x.items() if k != "budget_partiel"},
                    **{k: None for k in ("budget", "ecart", "ecart_pct", "realisation")
                       if k in x}} for x in lignes]
+    if sans_b:
+        lignes = None if lignes is None else [x | vide for x in lignes]
+        ca_marge = None if ca_marge is None else {
+            k: (None if c is None else c | vide) for k, c in ca_marge.items()}
     ventes = next((x for x in lignes or [] if x["cle"] == "ventes"), None)
 
     def par_vente(charges: Decimal | None, nb: Decimal | None) -> Decimal | None:
@@ -684,7 +728,7 @@ def _bloc_activite_charges(res: dict, total: dict, masque: bool, debut: int) -> 
     cout1 = par_vente(total["m1"], ventes["m1"] if ventes else None)
     return {
         "activite": lignes,
-        "lignes_ca_marge": res.get("lignes_ca_marge"),
+        "lignes_ca_marge": ca_marge,
         "cout_par_vente": {"n": cout, "n1": cout1, "var": formules.variation(cout, cout1),
                            "var_pct": formules.variation_pct(cout, cout1)},
         "objectifs_atteints": atteints,
@@ -705,6 +749,8 @@ def charges(
     activite: str | None = Query(None, max_length=MAX_MULTI),
     type_contrat: str | None = Query(None, max_length=MAX_MULTI),
     departement: str | None = Query(None, max_length=MAX_MULTI),
+    cmp_dim: DimComparee | None = None,
+    cmp_val: str | None = Query(None, max_length=200),
     profil: dict = Depends(filtre_profil),
     p: Principal = Depends(current_principal),
     db: Session = Depends(get_db),
@@ -712,13 +758,13 @@ def charges(
     """Répartition des charges de la période choisie, comparée à la période de comparaison :
     total, axes (type de charge, site, service, activité, contrat) avec effectifs, entrées,
     sorties, budget et réalisation, carte Activité et effectifs par contrat. Un mois seul comparé
-    au mois d'avant compare ses primes au même mois un an plus tôt."""
-    n, n1, periode, n1_primes = _mois_comptes(
-        db, p, service, site, type_site, poste, matricule, activite, type_contrat, departement,
-        du, au, cmp_du, cmp_au, profil)
-    scope, svc, st, ts, crit = _criteres(
-        db, p, service, site, type_site, poste, matricule, activite, type_contrat, departement,
-        profil)
+    au mois d'avant compare ses primes au même mois un an plus tôt. `cmp_dim` et `cmp_val` (R9) :
+    la sélection B, sur la même période, remplace la période comparée (sans entrées ni sorties)."""
+    filtres = {"service": service, "site": site, "type_site": type_site, "poste": poste,
+               "activite": activite, "type_contrat": type_contrat, "departement": departement}
+    n, n1, periode, n1_primes, n1_periode = _mois_compares(
+        db, p, filtres, matricule, profil, du, au, cmp_du, cmp_au, cmp_dim, cmp_val)
+    scope, svc, st, ts, crit = _criteres_filtres(db, p, filtres, matricule, profil)
     debut = ex.indice(du)
     ctx = _contexte_charges(db, p, svc, st, ts, crit, debut, departement)
     # budgets de chaque mois de la période qui a des données (rien avant leur saisie)
@@ -726,16 +772,25 @@ def charges(
                                   **crit)
                if pd is not None and pd.lignes and debut + i >= charges_kpi.BUD_DEBUT else None
                for i, pd in enumerate(n)]
-    out = {**periode,
-           **charges_kpi.rapport(n, n1, ch.rubriques_paie(db), budgets, ctx, n1_primes)}
-    # carte Activité : seuls le périmètre, le service, le site et le type de site s'appliquent
+    rapport = charges_kpi.rapport(n, n1, ch.rubriques_paie(db), budgets, ctx, n1_primes)
+    if cmp_dim is not None:
+        # entre deux sélections, entrées et sorties n'ont pas de sens
+        rapport = charges_kpi.sans_mouvements(rapport)
+    out = {**periode, **rapport}
+    # carte Activité : seuls le périmètre, le département, le service, le site et le type de site
+    # s'appliquent ; une sélection B sur un autre filtre n'y change rien, sa colonne reste vide
+    b_activite = cmp_dim in ("departement", "service", "site", "type_site")
     res = _calcul_annuel(db, p, None, None, service, site, None, type_site, None, None, None, None,
-                         "civil", departement, None, "", du, au, cmp_du, cmp_au)
+                         "civil", departement, None, "", du, au, cmp_du, cmp_au,
+                         cmp_dim if b_activite else None, cmp_val if b_activite else None)
     masque = bool(svc or st or ts or ctx.perimetre or ctx.departement)
-    out |= _bloc_activite_charges(res, out["total"], masque, debut)
+    out |= _bloc_activite_charges(res, out["total"], masque, debut,
+                                  sans_b=cmp_dim is not None and not b_activite)
     if du == au:
-        # un seul mois : les mêmes contrôles de cohérence que le rapport mensuel
-        res = _calcul_mensuel(db, scope, n[0], n1[0], int(du[:4]), int(du[5:]), svc, st, ts, crit)
+        # un seul mois : les mêmes contrôles de cohérence que le rapport mensuel (contre le mois
+        # comparé, même quand une sélection B est affichée)
+        res = _calcul_mensuel(db, scope, n[0], n1_periode[0], int(du[:4]), int(du[5:]), svc, st,
+                              ts, crit)
         out["controles"] = res["controles"]
     return _sortie(p, out)
 
@@ -757,22 +812,28 @@ def charges_personnes(
     activite: str | None = Query(None, max_length=MAX_MULTI),
     type_contrat: str | None = Query(None, max_length=MAX_MULTI),
     departement: str | None = Query(None, max_length=MAX_MULTI),
+    cmp_dim: DimComparee | None = None,
+    cmp_val: str | None = Query(None, max_length=200),
     profil: dict = Depends(filtre_profil),
     p: Principal = Depends(current_principal),
     db: Session = Depends(get_db),
 ):
     """Salariés du périmètre ayant un montant compté sur la ligne `valeur` de l'axe (N ou N-1),
     et sur son activité `ligne_activite` si elle est donnée : noms et montants individuels, donc
-    droit nominatif et lecture journalisée. `activite` reste le filtre de la barre."""
+    droit nominatif et lecture journalisée. `activite` reste le filtre de la barre. `cmp_dim` et
+    `cmp_val` : sélection B à la place de la période comparée (sans entrée ni sortie)."""
     authorize(p, "nominatif:read")
-    n, n1, periode, n1_primes = _mois_comptes(
-        db, p, service, site, type_site, poste, matricule, activite, type_contrat, departement,
-        du, au, cmp_du, cmp_au, profil)
+    filtres = {"service": service, "site": site, "type_site": type_site, "poste": poste,
+               "activite": activite, "type_contrat": type_contrat, "departement": departement}
+    n, n1, periode, n1_primes, _ = _mois_compares(
+        db, p, filtres, matricule, profil, du, au, cmp_du, cmp_au, cmp_dim, cmp_val)
     # rubriques de paie du référentiel (actives ou non) et celles que les données portent
     lignes = charges_kpi.personnes(n, n1, ch.rubriques_paie(db), axe, valeur, ligne_activite,
                                    n1_primes)
     if lignes is None:
         raise HTTPException(422, "Rubrique inconnue")
+    if cmp_dim is not None:
+        lignes = charges_kpi.sans_mouvements(lignes)
     ids = {x["salarie_id"] for x in lignes}
     identite = {i: (mat, nom) for i, mat, nom in db.execute(
         select(Salarie.id, Salarie.matricule, Salarie.nom).where(Salarie.id.in_(ids)))} \

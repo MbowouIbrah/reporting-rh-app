@@ -740,3 +740,44 @@ def test_raison_budget_sous_filtre_de_profil():
     ctx = kc.Contexte(2025 * 12, profil=True)
     assert kc.raison_budget(ctx, "type") == "Budget non suivi par sexe, âge ni ancienneté."
     assert kc.raison_budget(ctx, "activite") == "Budget non suivi par activité."
+
+
+SEL = {"service": "SAV PL", "cmp_dim": "service", "cmp_val": "Commerce VN"}
+
+
+def test_comparer_deux_selections(charge):
+    """R9 : B (Commerce VN) remplace la période comparée, sur les mêmes mois que A (SAV PL)."""
+    r = get(charge, "charges", **FEV, **SEL).json()
+    assert r["cmp_sel"] == {"dim": "service", "val": "Commerce VN"}
+    assert (r["cmp_du"], r["cmp_au"]) == ("2026-02", "2026-02")
+    assert D(r["total"]["m"]) == 1100 + 110 + 500 and D(r["total"]["m1"]) == 2100
+    assert r["entrees"] is None and r["sorties"] is None
+    assert all(x["entrees"] is None and x["sorties"] is None
+               for x in r["axes"]["service"]["lignes"])
+    assert (r["effectif"]["n"], r["effectif"]["n1"]) == (2, 1)
+    # filtre que la carte Activité ne suit pas : colonne B vide
+    c = get(charge, "charges", **FEV, type_contrat="CDI", cmp_dim="type_contrat",
+            cmp_val="CDD").json()
+    assert all(x["m1"] is None for x in c["activite"] or [])
+    assert get(charge, "charges", **FEV).json()["cmp_sel"] is None
+
+
+def test_comparer_selections_perimetre_et_refus(charge, make_client):
+    r = get(make_client(EQUIP), "charges", **JAN, cmp_dim="service",
+            cmp_val="Administration").json()
+    assert D(r["total"]["m"]) == D("1130.5") and r["total"]["m1"] is None
+    for p in ({"cmp_dim": "service"}, {"cmp_val": "SAV PL"},
+              {"cmp_dim": "matricule", "cmp_val": "E1"},
+              {"cmp_dim": "service", "cmp_val": "SAV PL|Commerce VN"}):
+        assert get(charge, "charges", **JAN, **p).status_code == 422, p
+        assert pers(charge, "type", BR, **JAN, **p).status_code == 422, p
+
+
+def test_comparer_selections_personnes(charge, make_client, db):
+    lignes = pers(make_client(DRH), "type", BR, **FEV, **SEL).json()
+    m = {x["matricule"]: (D(x["m"]), D(x["m1"])) for x in lignes}
+    assert m == {"E1": (1100, 0), "E4": (500, 0), "E2": (0, 2100)}
+    assert not any(x["entree"] or x["sortie"] for x in lignes)
+    ev = db.scalars(select(AuditEvent).where(
+        AuditEvent.action == "lecture_charges_personnes")).all()
+    assert ev[-1].apres["cmp_sel"] == {"dim": "service", "val": "Commerce VN"}
