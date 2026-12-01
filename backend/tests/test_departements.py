@@ -68,7 +68,7 @@ def test_0028_departements_rattachement_et_descente(tmp_path, monkeypatch):
 # ---- référentiel ----
 
 def test_graine_rattache_les_services(db):
-    assert {d.libelle for d in db.scalars(select(Departement))} == {"Equipment", "Winpart"}
+    assert {d.libelle for d in db.scalars(select(Departement))} == {"Equipment", "Winpart", "Supply Chain"}
     win, equip = dep_id(db, "Winpart"), dep_id(db, "Equipment")
     assert {srv(db, x).departement_id for x in ("Winpart", "Motul", "Autofast")} == {win}
     assert srv(db, "SAV PL").departement_id == equip
@@ -77,7 +77,7 @@ def test_graine_rattache_les_services(db):
 def test_referentiel_departement_crud(db, make_client):
     c = make_client(ADMIN)
     liste = c.get(f"{API}/referentiels/departement").json()["valeurs"]
-    assert {v["libelle"] for v in liste} == {"Equipment", "Winpart"}
+    assert {v["libelle"] for v in liste} == {"Equipment", "Winpart", "Supply Chain"}
     r = c.post(f"{API}/referentiels/departement", json={"libelle": "Lubrifiants"})
     assert r.status_code == 201, r.text
     nid = r.json()["id"]
