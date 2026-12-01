@@ -880,7 +880,8 @@ def annuel(
     `params_mois` : budgets et paramètres de chaque mois de N (série des objectifs ; `params` à
     défaut). `comparaison` : données comparées au cumul, rangées sur les mois de N (période
     précédente ; vide : aucune comparaison) ; absent : les mêmes mois de N-1. Les séries mensuelles
-    restent les deux cadres entiers (`nb_rangs` mois : 12, ou la période si elle est plus longue)."""
+    restent les deux cadres entiers (`nb_rangs` mois : 12, ou la période si elle est
+    plus longue)."""
     refs = _contrats_vus(refs, *n.values(), *n1.values(), *(comparaison or {}).values())
     n_tout, n1_tout = n, n1
     n = {m: pd for m, pd in n_tout.items() if m >= debut}
