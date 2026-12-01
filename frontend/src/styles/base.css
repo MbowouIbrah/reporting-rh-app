@@ -829,12 +829,22 @@ table.dense.tab-global th:not(:first-child), table.dense.tab-global td:not(:firs
 .individuel-excel table.individuel .fige-d1 { right: 0; width: var(--d1); min-width: var(--d1); max-width: var(--d1); box-shadow: inset 1px 0 0 var(--rule-strong); }
 .rapport-excel.individuel-excel .panneau table.individuel thead th.fige-d1 { z-index: 3; background: var(--navy); }
 .rapport-excel.individuel-excel .panneau table.individuel tr.groupe .fige-d1 { background: var(--rapport-groupe); }
-/* R8 : rubriques hors total (déjà dans le brut réel), dépliées sous le mois ou le total */
+/* R8 : mois en colonnes, rubriques en lignes ; staff en petit sous chaque montant ; ▸ Brut réel déplie ses composantes */
+.individuel-excel table.individuel .depli-ligne { all: unset; cursor: pointer; font-weight: var(--fw-bold); }
+.individuel-excel table.individuel .depli-ligne:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .individuel-excel table.individuel .depli-ligne .chevron { display: inline-block; width: 1em; color: var(--navy); }
-.rapport-excel.individuel-excel .panneau table.individuel tr.detail-hors-total :is(th, td) { background: var(--paper); color: var(--muted); font-style: italic; border-top: 1px dashed var(--rule-strong); }
-.individuel-excel table.individuel ul.hors-total { position: sticky; left: 84px; display: flex; flex-wrap: wrap; gap: 2px var(--sp-4); max-width: min(100%, 70vw); margin: 0; padding: 2px 0; list-style: none; }
-.individuel-excel table.individuel ul.hors-total li { white-space: nowrap; }
-.individuel-excel table.individuel ul.hors-total .num { color: var(--ink, inherit); font-style: normal; font-variant-numeric: tabular-nums; }
+.rapport-excel.individuel-excel .panneau table.individuel tbody th[scope="row"] { white-space: nowrap; text-align: left; box-shadow: inset -1px 0 0 var(--rule-strong); }
+.individuel-excel table.individuel td .staff { display: block; font-size: 10.5px; line-height: 1.1; color: var(--muted); font-style: normal; font-weight: 400; }
+.individuel-excel table.individuel tbody td { min-width: 72px; }
+.individuel-excel table.individuel tbody tr { background: var(--paper); }
+.rapport-excel.individuel-excel .panneau table.individuel tr.brut { background: var(--rapport-groupe); }
+.rapport-excel.individuel-excel .panneau table.individuel tr.brut > * { font-weight: var(--fw-bold); }
+.rapport-excel.individuel-excel .panneau table.individuel tr.compo > * { color: var(--muted); font-style: italic; }
+.rapport-excel.individuel-excel .panneau table.individuel tr.compo th { padding-left: 1.8em; font-weight: 400; }
+.rapport-excel.individuel-excel .panneau table.individuel tr.compo.dernier > * { border-bottom: 1px solid var(--rule-strong); }
+.rapport-excel.individuel-excel .panneau table.individuel tr.section > * { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; padding-top: 10px; }
+.rapport-excel.individuel-excel .panneau table.individuel tr.hors > * { color: var(--red-deep); }
+.rapport-excel.individuel-excel .panneau table.individuel tr.act { background: var(--info-soft); }
 .rapport-excel.individuel-excel .panneau table.individuel tr.sous .fige-d1 { background: var(--paper); }
 .rapport-excel.individuel-excel .panneau table.individuel tr.total .fige-d1 { background: var(--peche); }
 .rapport-excel.individuel-excel .panneau table.individuel { border-collapse: separate; border-spacing: 0; }

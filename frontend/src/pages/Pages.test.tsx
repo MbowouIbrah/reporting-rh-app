@@ -26,12 +26,12 @@ function routes(avecMarge: boolean, perms: string[]) {
     if (url.includes('/rapports/filtres')) return { services: [], sites: [], types_site: ['principal', 'agence'], postes: ['Chef atelier'] }
     if (url.includes('/rapports/individuel/tous')) return {
         annee: 2026, matricule: null, nom: null,
-        rubriques: ['Salaire brut garanti', 'Commission', 'Logement site déporté'],
-        exclues: ['Salaire brut garanti'],
+        rubriques: ['Salaire brut garanti', 'Commission', 'Primes de productivité', 'Brut réel', 'Logement site déporté'],
+        exclues: ['Salaire brut garanti', 'Commission', 'Primes de productivité'],
         mois: [
-          { mois: 1, present: true, effectif: 2, deporte: false, total: '150',
-            montants: { 'Salaire brut garanti': '900', Commission: '150', 'Logement site déporté': '0' },
-            staff: { 'Salaire brut garanti': 2, Commission: 1, 'Logement site déporté': 0 } },
+          { mois: 1, present: true, effectif: 2, deporte: false, total: '1150',
+            montants: { 'Salaire brut garanti': '900', Commission: '250', 'Primes de productivité': '40', 'Brut réel': '1150', 'Logement site déporté': '0' },
+            staff: { 'Salaire brut garanti': 2, Commission: 1, 'Primes de productivité': 1, 'Brut réel': 2, 'Logement site déporté': 0 } },
           { mois: 2, present: false },
         ],
       }
@@ -334,31 +334,29 @@ test('Filtres : champs rangés par groupe, filtres de profil envoyés au serveur
   await waitFor(() => expect(screen.queryByRole('button', { name: /Réinitialiser/ })).toBeNull())
 })
 
-test('Individuel : tous les salariés par défaut', async () => {
+test('Individuel : tous les salariés par défaut, mois en colonnes', async () => {
   rendu(<Individuel />, '/individuel', ['report:read', 'nominatif:read'])
   expect(await screen.findByRole('region', { name: 'Reporting individuel' })).toBeInTheDocument()
-  await screen.findAllByText('150')
-  const entetes = screen.getAllByRole('columnheader').map((th) => th.textContent)
-  // R8 : la rubrique hors total n'a plus de colonne
-  expect(entetes.slice(1, 3)).toEqual(['Commission', 'Logement site déporté'])
-  expect(entetes).not.toContain('Salaire brut garanti')
-  const janvier = screen.getByRole('rowheader', { name: 'Janvier' }).closest('tr')!
-  // logement sans objet hors site déporté, total servi par le serveur
-  expect(janvier.cells[2]).toHaveTextContent('-')
-  expect(janvier.cells[3]).toHaveTextContent('150')
-  // détail hors total : fermé, puis déplié sous le mois avec montant et staff
-  expect(screen.queryByText('Salaire brut garanti')).not.toBeInTheDocument()
-  const bouton = within(janvier).getByRole('button', { name: 'Janvier' })
-  expect(bouton).toHaveAttribute('aria-expanded', 'false')
-  fireEvent.click(bouton)
-  expect(bouton).toHaveAttribute('aria-expanded', 'true')
-  const detail = janvier.nextElementSibling as HTMLTableRowElement
-  expect(detail).toHaveClass('detail-hors-total')
-  expect(detail).toHaveTextContent(/Salaire brut garanti\s*900\s*2 staff/)
-  // février sans données : rien à déplier
-  expect(within(screen.getByRole('rowheader', { name: 'Février' })).queryByRole('button')).toBeNull()
-  fireEvent.click(bouton)
-  expect(screen.queryByText('Salaire brut garanti')).not.toBeInTheDocument()
+  await screen.findAllByText(/1\s?150/)
+  // R8 : mois en colonnes, total de l'année à droite
+  expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Rubrique', 'Janv.', 'Févr.', 'Total'])
+  // rubriques comptées, TOTAL MENSUEL, puis hors total ; composantes du brut réel repliées
+  const lignes = () => screen.getAllByRole('rowheader').map((th) => th.textContent?.replace(/[▸▾]\s*/, ''))
+  expect(lignes()).toEqual(['Brut réel', 'Logement site déporté', 'TOTAL MENSUEL', 'Hors total (non compté)', 'Primes de productivité'])
+  const brut = screen.getByRole('button', { name: /Brut réel/ })
+  const ligneBrut = brut.closest('tr')!
+  // montant et staff dans la même case ; février sans données : « - »
+  expect(ligneBrut.cells[1]).toHaveTextContent(/1\s?150\s*2 staff/)
+  expect(ligneBrut.cells[2]).toHaveTextContent('-')
+  // logement sans objet hors site déporté
+  expect(screen.getByRole('rowheader', { name: 'Logement site déporté' }).closest('tr')!.cells[1]).toHaveTextContent('-')
+  expect(brut).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(brut)
+  expect(brut).toHaveAttribute('aria-expanded', 'true')
+  expect(lignes().slice(0, 3)).toEqual(['Brut réel', 'Salaire brut garanti', 'Commission'])
+  expect(screen.getByRole('rowheader', { name: 'Salaire brut garanti' }).closest('tr')!.cells[1]).toHaveTextContent(/900\s*2 staff/)
+  fireEvent.click(brut)
+  expect(screen.queryByRole('rowheader', { name: 'Salaire brut garanti' })).toBeNull()
 })
 
 test('Individuel sans nominatif:read : renvoyé au Résumé, la page n’est pas révélée', async () => {

@@ -20,7 +20,7 @@ Retours numérotés (R1 à R9, ordre des notes), regroupés par écran. Un retou
 
 ## Individuel
 
-- [x] R8 Rubriques exclues (déjà dans le brut réel) : plus de colonnes dédiées ; détail dépliable sous la ligne, comme dans Répartition des charges, pour voir tout ce que contient le brut réel. *Fait (37-e) : ▸ sur chaque mois et sur Total MS ; les rubriques hors total s'y lisent avec montant et staff. Faire entrer ou sortir une rubrique du total se règle désormais sur la page Données.*
+- [x] R8 Rubriques exclues (déjà dans le brut réel) : plus de colonnes dédiées ; détail dépliable sous la ligne, comme dans Répartition des charges, pour voir tout ce que contient le brut réel. *Fait (37-f, après refus de la v1 37-e) : tableau transposé, mois en colonnes et rubriques en lignes ; ▸ Brut réel déplie Salaire brut garanti, Commission, Bonus, Primes sur ventes ; rubriques hors total et activité sous le TOTAL MENSUEL ; nombre de staff sous chaque montant. Faire entrer ou sortir une rubrique du total se règle sur la page Données.*
 - [ ] R4 Filtres sexe, statut, âge, ancienneté.
 
 ## Graphiques
