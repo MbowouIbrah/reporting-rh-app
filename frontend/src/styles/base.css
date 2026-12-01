@@ -765,8 +765,8 @@ table.dense.tab-global th:not(:first-child), table.dense.tab-global td:not(:firs
 .cal-grille button.sel { background: var(--navy); color: #fff; font-weight: var(--fw-bold); }
 .cal-grille button:disabled { color: var(--muted); opacity: .45; cursor: default; }
 .cal-pied { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.cal-choix { flex: 1; margin: 0; min-height: 2.7em; display: flex; align-items: center; font-size: var(--fs-xs); line-height: 1.35; color: var(--muted); white-space: normal; }
-.cal-choix strong { color: var(--navy); }
+.cal-choix { flex: 1; margin: 0; min-height: 2.7em; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; font-size: var(--fs-xs); line-height: 1.35; color: var(--muted); white-space: normal; }
+.cal-choix strong { color: var(--navy); white-space: nowrap; }
 .cal-pied .bouton { height: 30px; padding: 0 14px; font-size: var(--fs-sm); }
 .fl { align-self: flex-end; height: 32px; display: flex; align-items: center; color: var(--muted); font-size: 18px; }
 .multi-compte { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
