@@ -25,6 +25,6 @@ Retours numérotés (R1 à R9, ordre des notes), regroupés par écran. Un retou
 
 ## Graphiques
 
-- [ ] R6 Variations par civilité, tranche d'âge, ancienneté et catégorie.
+- [x] R6 Variations par civilité, tranche d'âge, ancienneté et catégorie. *Couvert par l'existant : filtres sexe, âge, ancienneté (37-g) et « Comparer » sur ces valeurs (37-d, 37-i) ; catégorie attend E11. Vue « tous les groupes d'un coup » proposée au client (E14, `docs/etude-graphes-ventiles.md`).*
 - [ ] R4 Filtres sexe, statut, âge, ancienneté.
 - [ ] R9 Choix cumul / comparaison (deux courbes ou deux barres). *Partiel : à faire sur cet écran.*

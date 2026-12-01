@@ -66,6 +66,7 @@ Mise à jour : 2026-10-30. **Règle (30/10)** : la réponse « appliquée aujour
 | E11 | Filtres sexe, âge, ancienneté, catégorie (réunion du 23/11, R4) : l'export de paie contient-il bien les colonnes Civilité, Date de naissance, Date d'embauche et Catégorie ? Sous quels noms exacts et quel format de date ? Un extrait anonymisé de 2-3 lignes suffit. | **En attente.** Défaut : noms de `etude-import-paie.md`, dates JJ/MM/AAAA ; sans ces colonnes, les filtres affichent « Non renseigné » (`docs/etude-filtres-affichage-comparaison.md`). |
 | E12 | Tranches d'âge et d'ancienneté des filtres. | **Défaut** : âge < 25, 25-34, 35-44, 45-54, 55+ ; ancienneté < 1 an, 1-3, 3-5, 5-10, 10+. |
 | E13 | Confidentialité : une sélection très petite (ex. femmes de 55 ans et plus sur un site) peut révéler la paie d'une personne. Masquer les montants sous un seuil ? | **Défaut** : moins de 3 personnes = montants masqués, sauf pour les comptes qui voient déjà les données nominatives. |
+| E14 | Graphes (R6) : filtrer ou comparer deux groupes (ex. hommes / femmes) suffit-il, ou faut-il aussi voir tous les groupes d'un coup dans un même graphe (barres empilées par tranche d'âge, d'ancienneté, par sexe) ? | **En attente.** Défaut : filtres et « Comparer » existants ; vue empilée étudiée (`etude-graphes-ventiles.md`), non réalisée. |
 
 ## F. Exports et budgets
 
