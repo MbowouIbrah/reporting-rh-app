@@ -32,6 +32,7 @@ CLES_MARGE = {"ca", "marge", "taux_marge", "marge_ytd", "nb_mois_marge", "nb_moi
 # Colonnes du reporting individuel (RETOURS_PRESENTATION §4, docs/QUESTIONS_CLIENT.md A3, B1,
 # B2) et les rubriques de DONNEES qu'elles reprennent, une par colonne : « Autres primes » = primes
 # sur ventes et sur résultats, chacune dans sa colonne. « Primes exceptionnelles » = hors salaire.
+LOGEMENT_DEPORTE = "Logement site déporté"
 COLONNES_INDIVIDUEL: dict[str, tuple[str, ...]] = {
     "Salaire brut garanti": ("Salaire brut garantie",),
     "Commission": ("Commission",),
@@ -159,15 +160,30 @@ def filtres(
             "types_contrat": sorted({L.contrat for L in lignes})}
 
 
+MOIS_AAAA_MM = r"^\d{4}-(0[1-9]|1[0-2])$"
+
+
 @router.get("/salaries")
 def salaries(
-    annee: int = Query(ge=2000, le=2100),
+    annee: int | None = Query(None, ge=2000, le=2100),
     calendrier: Calendrier = "civil",
+    du: str | None = Query(None, pattern=MOIS_AAAA_MM),
+    au: str | None = Query(None, pattern=MOIS_AAAA_MM),
     p: Principal = Depends(current_principal),
     db: Session = Depends(get_db),
 ):
+    """Employés payés sur l'exercice `annee`, ou sur la période `du`..`au` (règles de `_plage`)."""
     authorize(p, "nominatif:read")
-    ids = {L.salarie_id for L in _lignes_annee(db, p, annee, calendrier)}
+    if du is not None or au is not None:
+        _, _, a, b, _, _, _ = _plage(du, au, None, None)
+        scope = scope_for(db, p)
+        ids = {L.salarie_id for i in range(a, b + 1)
+               if (pd := ch.charger_periode(db, scope, i // 12, i % 12 + 1)) is not None
+               for L in pd.lignes}
+    elif annee is None:
+        raise HTTPException(422, "L'année ou la période (du, au) est obligatoire")
+    else:
+        ids = {L.salarie_id for L in _lignes_annee(db, p, annee, calendrier)}
     rows = db.scalars(select(Salarie).where(Salarie.id.in_(ids))) if ids else []
     return sorted(({"matricule": r.matricule, "nom": r.nom} for r in rows),
                   key=lambda x: x["matricule"])
@@ -203,7 +219,6 @@ VALEURS_PROFIL = {"sexe": ("H", "F", "nr"),
                   "age": (*(c for _, c in moteur.TRANCHES_AGE), "nr"),
                   "anciennete": (*(c for _, c in moteur.TRANCHES_ANCIENNETE), "nr")}
 # Période choisie au calendrier : mois « AAAA-MM » de début et de fin, et de la comparaison
-MOIS_AAAA_MM = r"^\d{4}-(0[1-9]|1[0-2])$"
 # Plus longue période acceptée (docs/etude-periode-libre.md) : borne le nombre de mois chargés
 MAX_MOIS = 60
 
@@ -953,11 +968,24 @@ def individuel_tous(
                     "mois_cmp": cmp[0], "nb_salaries_cmp": len(cmp[1]),
                     "activite_total_cmp": moteur.activite_total(
                         [x.get("activite") for x in cmp[0]])})
+    out["synthese"] = moteur.synthese_individuel(
+        mois, cmp[0] if cmp is not None else None, rubriques, out["exclues"],
+        LOGEMENT_DEPORTE, "Brut réel", out["activite_total"], out.get("activite_total_cmp"))
     if sal is not None:
         L = derniere or cmp[2]
         out["identite"] = {"poste": L.poste, "site": L.site, "contrat": L.contrat,
-                           "date_embauche": L.date_embauche}
+                           "date_embauche": L.date_embauche,
+                           "anciennete_mois": _anciennete_mois(L.date_embauche, reels[-1])}
     return _sortie(p, out)
+
+
+def _anciennete_mois(embauche, fin: tuple[int, int]) -> int | None:
+    """Mois entiers entre l'embauche et le dernier mois de la période ; None si inconnue."""
+    if not embauche:
+        return None
+    a, m = (int(x) for x in str(embauche)[:7].split("-"))
+    n = fin[0] * 12 + fin[1] - (a * 12 + m)
+    return n if n >= 0 else None
 
 
 @router.get("/individuel")

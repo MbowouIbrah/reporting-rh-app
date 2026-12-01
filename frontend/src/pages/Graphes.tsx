@@ -168,7 +168,7 @@ export default function Graphes() {
   }, [])
   // Tout vient du rapport annuel : un mois sans données dans le périmètre n'efface pas les graphes
   const f = useFiltres({ avecMois: false, comparaison: 'annee', avecCalendrier: true, selections: true })
-  const salaries = useSalaries(f.filtres?.annee, f.filtres?.calendrier)
+  const salaries = useSalaries(f.filtres?.annee, f.filtres?.calendrier, f.filtres?.du, f.filtres?.au)
   const ann = useQuery({
     queryKey: ['annuel', f.filtres],
     queryFn: () => getAnnuel(f.filtres!),

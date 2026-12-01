@@ -620,3 +620,71 @@ def test_individuel_tous_periode_et_comparaison(charge, make_client):
     assert get(c, "individuel/tous").status_code == 422
     assert get(c, "individuel/tous", du="2026-03", au="2026-01").status_code == 422
     assert get(c, "individuel/tous", du="2020-01", au="2026-01").status_code == 422
+
+
+def test_individuel_tous_synthese_servie(charge, make_client):
+    """Totaux, moyennes et variations calculés au serveur, cohérents avec les mois servis."""
+    j = get(make_client(DRH), "individuel/tous", du="2026-01", au="2026-03").json()
+    s, pres = j["synthese"], [m for m in j["mois"] if m["present"]]
+    assert D(s["total"]["m"]) == sum(D(m["total"]) for m in pres)
+    assert D(s["effectif"]["m"]) == D(sum(m["effectif"] for m in pres)) / len(pres)
+    r = "Brut réel"
+    assert D(s["rubriques"][r]["montant"]["m"]) == sum(D(m["montants"][r]) for m in pres)
+    assert D(s["brut_part"]) == D(s["rubriques"][r]["montant"]["m"]) / D(s["total"]["m"])
+    if s["total"]["m1"] not in (None, "0"):
+        assert D(s["total"]["var_pct"]) == (D(s["total"]["m"]) - D(s["total"]["m1"])) / D(s["total"]["m1"])
+    sans_cmp = get(make_client(DRH), "individuel/tous", annee=2026).json()["synthese"]
+    assert sans_cmp["total"]["m1"] is None and sans_cmp["total"]["var_pct"] is None
+
+
+def test_individuel_tous_periode_compte_restreint(charge, make_client, db):
+    """Mode période, compte à périmètre : hors périmètre 404 sans fuite, comptes limités."""
+    from app.models.auth import Utilisateur, UtilisateurPermission
+
+    u = db.scalar(select(Utilisateur).where(Utilisateur.email == EQUIP))
+    u.permissions.append(UtilisateurPermission(permission="nominatif"))
+    db.commit()
+    c = make_client(EQUIP)
+    per = {"du": "2026-01", "au": "2026-02", "cmp_du": "2025-01", "cmp_au": "2025-02"}
+    r = get(c, "individuel/tous", matricule="E3", **per)
+    assert r.status_code == 404 and "nom" not in r.json()
+    tous = get(c, "individuel/tous", **per).json()
+    drh = get(make_client(DRH), "individuel/tous", **per).json()
+    assert tous["nb_salaries"] < drh["nb_salaries"]
+    assert tous["nb_salaries_cmp"] <= drh["nb_salaries_cmp"]
+    un = get(c, "individuel/tous", matricule="E1", **per).json()
+    assert un["nb_salaries"] == 1 and un["identite"]["site"]
+    assert get(c, "individuel/tous", du="2026-01", au="2026-02", cmp_du="2025-01").status_code == 422
+
+
+def test_synthese_individuel_regles():
+    """Logement sans objet sans site déporté, brut hors total sans part, mois absents ignorés."""
+    from app.kpi.moteur import synthese_individuel
+
+    mois = [{"present": True, "effectif": 2, "total": D(300), "deporte": False,
+             "montants": {"Brut réel": D(200), "Logement": D(0), "Bonus": D(50)},
+             "staff": {"Brut réel": 2, "Logement": 0, "Bonus": 1}},
+            {"present": False},
+            {"present": True, "effectif": 1, "total": D(100), "deporte": False,
+             "montants": {"Brut réel": D(100), "Logement": D(0), "Bonus": D(0)},
+             "staff": {"Brut réel": 1, "Logement": 0, "Bonus": 0}}]
+    cols = ["Brut réel", "Logement", "Bonus"]
+    s = synthese_individuel(mois, None, cols, ["Bonus"], "Logement", "Brut réel", {"ventes": D(4)}, None)
+    assert s["total"] == {"m": D(400), "m1": None, "var": None, "var_pct": None}
+    assert s["effectif"]["m"] == D("1.5")
+    assert s["rubriques"]["Logement"]["montant"]["m"] is None
+    assert s["rubriques"]["Bonus"]["personnes"]["m"] == D("0.5")
+    assert s["brut_part"] == D(300) / D(400) and s["hors"] == D(50)
+    assert s["activite"]["ventes"]["m"] == D(4)
+    s2 = synthese_individuel(mois, mois, cols, ["Brut réel"], "Logement", "Brut réel", {}, {})
+    assert s2["brut_part"] is None and s2["total"]["var_pct"] == 0
+
+
+def test_salaries_suit_la_periode(charge, make_client):
+    """La liste du filtre Employé suit la période choisie (du, au), pas seulement l'exercice."""
+    c = make_client(DRH)
+    annee = {s["matricule"] for s in get(c, "salaries", annee=2026).json()}
+    jan = {s["matricule"] for s in get(c, "salaries", du="2026-01", au="2026-01").json()}
+    assert jan and jan <= annee
+    assert get(c, "salaries", du="2026-01").status_code == 422
+    assert get(c, "salaries").status_code == 422

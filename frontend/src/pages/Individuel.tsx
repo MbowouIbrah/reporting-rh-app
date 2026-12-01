@@ -1,8 +1,8 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Fragment, type ReactNode, useState } from 'react'
+import { type CSSProperties, Fragment, type ReactNode, useState } from 'react'
 import { useEnregistrerColonnes } from '../api/admin'
 import { getIndividuelTous } from '../api/rapports'
-import type { IndividuelTous, MoisIndividuel, Val } from '../api/types'
+import type { Cell, IndividuelTous, MoisIndividuel, Val } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import ConfirmerColonne from '../components/ConfirmerColonne'
 import Etat, { etatErreur } from '../components/Etat'
@@ -12,8 +12,8 @@ import { useAttente } from '../hooks/useAttente'
 import { useFiltres } from '../hooks/useFiltres'
 import { useOrdreColonnes } from '../hooks/useOrdreColonnes'
 import { useSalaries } from '../hooks/useSalaries'
-import { abr, fp, NB, num, SEUIL_VAR } from '../lib/charges'
-import { decimal2, fcfa, matriculeAffiche, montantEntier, MOIS_COURTS, somme } from '../lib/format'
+import { abr, fp, NB, num, pcServeur, SEUIL_VAR } from '../lib/charges'
+import { decimal2, fcfa, matriculeAffiche, montantEntier, MOIS_COURTS } from '../lib/format'
 
 /** Rubriques du reporting individuel, dans l'ordre demandé (servies aussi par l'API). */
 const COLONNES = [
@@ -48,29 +48,29 @@ const texteActivite = (cle: ColActivite, v: string | null | undefined) => {
   return t === '—' ? '-' : cle === 'productivite' ? deuxDecimales(t) : t
 }
 
-/** Variation en % (affichage seulement) ; couleur pour les écarts forts. Activité : une hausse est favorable. */
-function variation(cour: number | null, prec: number | null, hausseFavorable = false) {
-  if (cour == null || !prec) return { txt: '-', classe: '' }
-  const v = ((cour - prec) / Math.abs(prec)) * 100
+/** Variation servie (ratio) en % ; couleur pour les écarts forts. Activité : une hausse est favorable. */
+function variation(c: Cell | undefined, hausseFavorable = false) {
+  const v = c?.m1 == null ? null : pcServeur(c.var_pct)
+  if (v == null) return { txt: '-', classe: '' }
   const fort = Math.abs(v) >= SEUIL_VAR
   return { txt: fp(v), classe: !fort ? '' : (v > 0) !== hausseFavorable ? 'defavorable' : 'favorable' }
 }
 
-/** Effectif moyen : entier, ou une décimale s'il ne tombe pas juste. */
-const effectif = (x: number | null) => (x == null ? '-' : Number.isInteger(x) ? String(x) : x.toFixed(1).replace('.', ','))
-const moyenneNb = (l: number[]) => (l.length ? l.reduce((s, x) => s + x, 0) / l.length : null)
+/** Effectif moyen servi : entier, ou une décimale s'il ne tombe pas juste. */
+const effectif = (v: Val | undefined) => {
+  const x = num(v)
+  return x == null ? '-' : Number.isInteger(x) ? String(x) : x.toFixed(1).replace('.', ',')
+}
 
-/** Ancienneté à la fin de la période : « 6 ans », « 1 an », « 8 mois ». */
-function anciennete(embauche: string | null | undefined, fin: string | undefined) {
-  if (!embauche || !fin) return '-'
-  const [ea, em] = embauche.split('-').map(Number)
-  const [fa, fm] = fin.split('-').map(Number)
-  const n = fa * 12 + fm - (ea * 12 + em)
-  if (n < 0) return '-'
+/** Ancienneté servie (mois révolus à la fin de la période) : « 6 ans », « 1 an », « 8 mois ». */
+function anciennete(n: number | null | undefined) {
+  if (n == null || n < 0) return '-'
   if (n < 12) return `${n}${NB}mois`
   const a = Math.floor(n / 12)
   return `${a}${NB}an${a > 1 ? 's' : ''}`
 }
+/** Montant servi, « - » s'il est sans objet. */
+const montant = (v: Val | undefined) => (num(v) == null ? '-' : fcfa(v!))
 
 /** Titre court de la colonne comparée : son année, « 2024-2025 » sur deux années, « Comparé » dans la même année. */
 function titreComparee(d: IndividuelTous) {
@@ -90,7 +90,7 @@ function Tableau({ d, titre, totalTitre, cmpTitre, cmpAide, children, pied }: {
   const annees = new Set(d.mois.map((m) => m.annee))
   return (
     <div className="indiv-defile">
-      <table className="indiv-table" style={{ minWidth: 478 + d.mois.length * 86 }}>
+      <table className="indiv-table" style={{ '--nb-mois': d.mois.length } as CSSProperties}>
         <colgroup>
           <col className="rub" />
           {d.mois.map((m) => <col className="mois" key={`${m.annee}-${m.mois}`} />)}
@@ -120,7 +120,7 @@ function Tableau({ d, titre, totalTitre, cmpTitre, cmpAide, children, pied }: {
 export default function Individuel() {
   const f = useFiltres({ avecMois: false, comparaison: 'annee', avecCalendrier: true })
   const ff = f.filtres
-  const salaries = useSalaries(ff?.annee, ff?.calendrier)
+  const salaries = useSalaries(ff?.annee, ff?.calendrier, ff?.du, ff?.au)
   const q = useQuery({
     queryKey: ['individuel-tous', ff],
     queryFn: () => getIndividuelTous(ff!),
@@ -178,30 +178,18 @@ export default function Individuel() {
 
   const seul = !!d.matricule
   const pers = mode === 'personnes' && !seul
-  const cmp = d.mois_cmp ?? []
   const cmpTitre = titreComparee(d)
   const cmpAide = lib?.prec ?? ''
 
-  // Logement site déporté : sans objet (« - ») dans un mois sans site déporté, et au total s'il n'y en a aucun.
-  const sansObjet = (r: string, m: MoisIndividuel) => r === LOGEMENT && m.present && !m.deporte
-  const sansObjetTotal = (r: string, l: MoisIndividuel[]) => r === LOGEMENT && !l.some((m) => m.deporte)
+  // Logement site déporté : sans objet (« - ») dans un mois sans site déporté (au total : le serveur).
   // Mois sans données (pas encore importé ou hors périmètre) : « - », jamais 0 ; 0 reste un vrai zéro.
-  const presents = (l: MoisIndividuel[]) => l.filter((m) => m.present)
-  const totalRub = (r: string, l: MoisIndividuel[]): Val | null =>
-    !presents(l).length || sansObjetTotal(r, l) ? null : (somme(presents(l).map((m) => m.montants?.[r] ?? null)) ?? '0')
-  const moyenneStaff = (r: string, l: MoisIndividuel[]) => moyenneNb(presents(l).map((m) => m.staff?.[r] ?? 0))
+  const sansObjet = (r: string, m: MoisIndividuel) => r === LOGEMENT && m.present && !m.deporte
+  const s = d.synthese
 
   const ligne = (r: string, classeLigne: string, contenu: ReactNode, glissable = true) => {
-    let tot: string, prec: string, va: { txt: string; classe: string }
-    if (pers) {
-      const a = moyenneStaff(r, d.mois)
-      const b = moyenneStaff(r, cmp)
-      ;[tot, prec, va] = [effectif(a), effectif(b), variation(a, b)]
-    } else {
-      const a = totalRub(r, d.mois)
-      const b = totalRub(r, cmp)
-      ;[tot, prec, va] = [a == null ? '-' : fcfa(a), b == null ? '-' : fcfa(b), variation(num(a ?? undefined), num(b ?? undefined))]
-    }
+    const c = pers ? s?.rubriques[r]?.personnes : s?.rubriques[r]?.montant
+    const fmt = pers ? effectif : montant
+    const [tot, prec, va] = [fmt(c?.m), fmt(c?.m1), variation(c)]
     return (
       <tr className={classeLigne} key={r}>
         <th scope="row" {...(glissable ? entete(r) : {})}>
@@ -222,19 +210,16 @@ export default function Individuel() {
     )
   }
 
-  // Charges de personnel : totaux mensuels servis par le serveur (rubriques comptées seulement).
-  const totalCharges = (l: MoisIndividuel[]) => (presents(l).length ? (somme(presents(l).map((m) => m.total ?? '0')) ?? '0') : null)
-  const tc = totalCharges(d.mois)
-  const tcPrec = totalCharges(cmp)
-  const brut = totalRub(BRUT_REEL, d.mois)
-  const brutPrec = totalRub(BRUT_REEL, cmp)
-  const hors = somme(horsTotal.map((r) => totalRub(r, d.mois)))
-  const effMoyen = (l: MoisIndividuel[]) => moyenneNb(presents(l).map((m) => m.effectif ?? 0))
+  // Charges de personnel : totaux, part du brut et hors total servis par le serveur (rubriques comptées seulement).
+  const tc = s?.total.m ?? null
+  const brut = s?.rubriques[BRUT_REEL]?.montant
+  const brutPart = pcServeur(s?.brut_part ?? undefined)
+  const hors = s?.hors ?? null
   const nb = d.nb_salaries ?? 0
   const qui = seul ? '1 salarié' : `${nb} salarié${nb > 1 ? 's' : ''}`
 
   // Activité : n'apparaît que si au moins un mois porte une valeur ; CA et marge individuels seulement avec le droit marge.
-  const activites = presents(d.mois).filter((m) => m.activite)
+  const activites = d.mois.filter((m) => m.present && m.activite)
   const aActivite = activites.some((m) => Object.values(m.activite ?? {}).some((v) => v != null))
   const avecCaInd = activites.some((m) => m.activite && 'ca_individuel' in m.activite)
   const colsActivite: { cle: ColActivite; titre: string }[] = !aActivite ? [] : [
@@ -247,15 +232,15 @@ export default function Individuel() {
   ]
   const at = d.activite_total
   const atPrec = d.activite_total_cmp
+  const vaAct = (cle: ColActivite) => variation(s?.activite[cle], true)
 
-  const carte = (titre: string, val: ReactNode, unite: string, sous: ReactNode, va?: { txt: string; classe: string }, info = false) => (
-    <div className={`indiv-carte${info ? ' info' : ''}`}>
+  const carte = (titre: string, val: ReactNode, unite: string, sous: ReactNode, va?: { txt: string; classe: string }, horsTot = false) => (
+    <div className={`indiv-carte${horsTot ? ' hors-total' : ''}`}>
       <h3>{titre}{va && <span className={`var ${va.classe}`}>{va.txt}</span>}</h3>
       <div className="val">{val}<small>{unite}</small></div>
       <div className="sous">{sous}</div>
     </div>
   )
-  const v = (x: Val | null | undefined) => num(x ?? undefined)
   const ident = d.identite
 
   return (
@@ -271,18 +256,20 @@ export default function Individuel() {
               <div><dt>Poste</dt><dd>{ident?.poste || '-'}</dd></div>
               <div><dt>Site</dt><dd>{ident?.site || '-'}</dd></div>
               <div><dt>Contrat</dt><dd>{ident?.contrat || '-'}</dd></div>
-              <div><dt>Ancienneté</dt><dd>{anciennete(ident?.date_embauche, d.au)}</dd></div>
+              <div><dt>Ancienneté</dt><dd>{anciennete(ident?.anciennete_mois)}</dd></div>
             </dl>
           </div>
         )}
         <div className="indiv-cartes">
-          {carte('Charges de personnel', tc == null ? '-' : abr(Number(tc)), 'FCFA', qui, variation(v(tc), v(tcPrec)))}
-          {carte('Brut réel', brut == null ? '-' : abr(Number(brut)), 'FCFA',
-            brut != null && v(tc) ? `${Math.round((Number(brut) / Number(tc)) * 100)}${NB}% des charges` : '-', variation(v(brut), v(brutPrec)))}
-          {carte('Hors total', hors == null ? '-' : abr(Number(hors)), 'FCFA', 'pour information, non compté', undefined, true)}
+          {carte('Charges de personnel', tc == null ? '-' : abr(Number(tc)), 'FCFA', qui, variation(s?.total))}
+          {carte('Brut réel', brut?.m == null ? '-' : abr(Number(brut.m)), 'FCFA',
+            brutPart == null ? (exclues.has(BRUT_REEL) ? 'hors total' : '-') : `${Math.round(brutPart)}${NB}% des charges`, variation(brut))}
+          {carte('Hors total', hors == null ? '-' : abr(Number(hors)), 'FCFA',
+            hors == null ? 'aucune rubrique hors total' : 'pour information, non compté', undefined, true)}
           {carte('Ventes', at?.ventes == null ? '-' : texteActivite('ventes', at.ventes), 'ventes',
-            at?.productivite == null ? '-' : `indice de productivité moyen ${texteActivite('productivite', at.productivite)}`,
-            at?.ventes == null ? undefined : variation(v(at.ventes), v(atPrec?.ventes), true))}
+            at?.productivite == null ? (at?.ventes == null ? 'aucune vente sur la période' : 'sur la période')
+              : `indice de productivité moyen ${texteActivite('productivite', at.productivite)}`,
+            at?.ventes == null ? undefined : vaAct('ventes'))}
         </div>
 
         <section className="indiv-bloc" aria-label="Charges de personnel">
@@ -300,17 +287,17 @@ export default function Individuel() {
               <tr>
                 <th scope="row">EFFECTIF PAYÉ</th>
                 {d.mois.map((m) => <td key={`${m.annee}-${m.mois}`}>{m.present ? (m.effectif ?? 0) : '-'}</td>)}
-                <td className="tot">{effectif(effMoyen(d.mois))}</td>
-                <td className="cmp">{effectif(effMoyen(cmp))}</td>
-                {(() => { const va = variation(effMoyen(d.mois), effMoyen(cmp)); return <td className={`var ${va.classe}`}>{va.txt}</td> })()}
+                <td className="tot">{effectif(s?.effectif.m)}</td>
+                <td className="cmp">{effectif(s?.effectif.m1)}</td>
+                {(() => { const va = variation(s?.effectif); return <td className={`var ${va.classe}`}>{va.txt}</td> })()}
               </tr>
             ) : (
               <tr>
                 <th scope="row">TOTAL</th>
                 {d.mois.map((m) => <td key={`${m.annee}-${m.mois}`}>{m.present ? fcfa(m.total ?? '0') : '-'}</td>)}
-                <td className="tot">{tc == null ? '-' : fcfa(tc)}</td>
-                <td className="cmp">{tcPrec == null ? '-' : fcfa(tcPrec)}</td>
-                {(() => { const va = variation(v(tc), v(tcPrec)); return <td className={`var ${va.classe}`}>{va.txt}</td> })()}
+                <td className="tot">{montant(tc)}</td>
+                <td className="cmp">{montant(s?.total.m1)}</td>
+                {(() => { const va = variation(s?.total); return <td className={`var ${va.classe}`}>{va.txt}</td> })()}
               </tr>
             )}>
             {comptees.map((r) =>
@@ -354,7 +341,7 @@ export default function Individuel() {
             </div>
             <Tableau d={d} titre="Activité" totalTitre="Total" cmpTitre={cmpTitre} cmpAide={cmpAide}>
               {colsActivite.map(({ cle, titre }) => {
-                const va = variation(v(at?.[cle]), v(atPrec?.[cle]), true)
+                const va = vaAct(cle)
                 return (
                   <tr key={cle}>
                     <th scope="row">{titre}</th>

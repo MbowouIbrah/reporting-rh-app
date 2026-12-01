@@ -1160,3 +1160,49 @@ def activite_total(activites: list[dict | None]) -> dict:
         out[k] = (None if not vals else f.moyenne(sum(vals, ZERO), len(vals))
                   if k == "productivite" else sum(vals, ZERO))
     return out
+
+
+def synthese_individuel(mois: list[dict], mois_cmp: list[dict] | None, rubriques: list[str],
+                        exclues: list[str], logement: str, brut: str,
+                        activite: dict, activite_cmp: dict | None) -> dict:
+    """Totaux du reporting individuel, période et période comparée (`m`, `m1`, variation) :
+    montant et personnes concernées (moyenne mensuelle) par rubrique, total compté, effectif
+    payé moyen, activité ; part du brut réel dans le total (None s'il est hors total) et somme
+    des rubriques hors total. Mois sans données ignorés ; logement sans objet (None) si aucun
+    mois n'a de site déporté. Sans période comparée, `m1` est None."""
+    def presents(liste):
+        return [m for m in (liste or []) if m.get("present")]
+
+    def montant(c, liste):
+        p = presents(liste)
+        if not p or (c == logement and not any(m.get("deporte") for m in p)):
+            return None
+        return sum((m["montants"].get(c, ZERO) for m in p), ZERO)
+
+    def moyenne(cle, liste, c=None):
+        p = presents(liste)
+        vals = [Decimal((m[cle] or {}).get(c, 0) if c else m.get(cle) or 0) for m in p]
+        return f.moyenne(sum(vals, ZERO), len(vals))
+
+    def total(liste):
+        p = presents(liste)
+        return sum((m.get("total") or ZERO for m in p), ZERO) if p else None
+
+    def paire(fn):
+        return cell(fn(mois), fn(mois_cmp) if mois_cmp is not None else None)
+
+    tc = total(mois)
+    b = montant(brut, mois)
+    hors = [x for x in (montant(c, mois) for c in exclues) if x is not None]
+    cmp = activite_cmp or {}
+    return {
+        "rubriques": {c: {"montant": paire(lambda li, c=c: montant(c, li)),
+                          "personnes": paire(lambda li, c=c: moyenne("staff", li, c))}
+                      for c in rubriques},
+        "total": paire(total),
+        "effectif": paire(lambda li: moyenne("effectif", li)),
+        "brut_part": None if brut in exclues or b is None or not tc else b / tc,
+        "hors": sum(hors, ZERO) if hors else None,
+        "activite": {k: cell(activite.get(k), cmp.get(k) if activite_cmp is not None else None)
+                     for k in activite},
+    }

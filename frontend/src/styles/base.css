@@ -2158,7 +2158,7 @@ th[title] { cursor: help; }
 .indiv-carte .val { font: 700 22px/1.25 var(--font-display); color: var(--navy); font-variant-numeric: tabular-nums; }
 .indiv-carte .val small { font-size: var(--fs-xs); color: var(--muted); font-weight: 400; margin-left: 4px; }
 .indiv-carte .sous { color: var(--muted); font-size: var(--fs-xs); }
-.indiv-carte.info .val { color: var(--rapport-hors-total-texte); }
+.indiv-carte.hors-total .val { color: var(--rapport-hors-total-texte); }
 @media (max-width: 760px) { .indiv-cartes { grid-template-columns: repeat(2, 1fr); } .indiv-carte:nth-child(3) { border-left: 0; } .indiv-carte:nth-child(n+3) { border-top: 1px solid var(--rule); } }
 .indiv-seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: var(--radius); overflow: hidden; }
 .indiv-seg button { border: 0; background: var(--paper); color: var(--ink); padding: 6px 12px; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
@@ -2172,11 +2172,12 @@ th[title] { cursor: help; }
 .indiv-bloc :is(button.plier, .depli):focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .indiv-bloc.hors .bloc-tete:has(button[aria-expanded='false']) { border-bottom: 0; }
 .indiv-defile { overflow-x: auto; }
-.indiv-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.indiv-table col.rub { width: 200px; } .indiv-table col.mois { width: 86px; } .indiv-table col.tot { width: 110px; }
-.indiv-table col.cmp { width: 100px; } .indiv-table col.var { width: 68px; }
+.indiv-table { --l-rub: 200px; --l-mois: 86px; --l-tot: 110px; --l-cmp: 100px; --l-var: 68px; min-width: calc(var(--l-rub) + var(--l-tot) + var(--l-cmp) + var(--l-var) + var(--nb-mois, 12) * var(--l-mois));
+  width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.indiv-table col.rub { width: var(--l-rub); } .indiv-table col.mois { width: var(--l-mois); } .indiv-table col.tot { width: var(--l-tot); }
+.indiv-table col.cmp { width: var(--l-cmp); } .indiv-table col.var { width: var(--l-var); }
 .indiv-table :is(th, td) { padding: 7px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; text-align: right; }
-.indiv-table thead th { background: var(--navy); color: #fff; font-weight: 700; text-transform: uppercase; font-size: 11.5px; letter-spacing: .02em; }
+.indiv-table thead th { background: var(--navy); color: #fff; font-weight: 700; text-transform: uppercase; font-size: var(--fs-xs); letter-spacing: .02em; }
 .indiv-table thead th:first-child { text-align: left; position: sticky; left: 0; z-index: 2; }
 .indiv-table thead th.tot { background: var(--ink); }
 .indiv-table tbody th { text-align: left; position: sticky; left: 0; z-index: 1; background: var(--paper); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
@@ -2188,7 +2189,7 @@ th[title] { cursor: help; }
 .indiv-table .var.favorable { color: var(--success); font-weight: 700; }
 .indiv-carte .var.defavorable { color: var(--red-deep); } .indiv-carte .var.favorable { color: var(--success); }
 .indiv-table .depli { all: unset; cursor: pointer; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
-.indiv .chev { color: var(--navy); font-size: 10px; display: inline-block; transition: transform .15s; }
+.indiv .chev { color: var(--navy); font-size: 10px; display: inline-block; transition: transform var(--dur-fast) var(--ease); }
 .indiv [aria-expanded='true'] > .chev { transform: rotate(90deg); }
 .indiv-table tr.compo th { padding-left: 34px; color: var(--muted); }
 .indiv-table tr.compo td { color: var(--muted); }

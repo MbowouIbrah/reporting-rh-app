@@ -77,6 +77,7 @@ Il y a trois listes :
 | Export annuel | Il a sa propre disposition, pas celle de l'onglet ANNUEL de l'Excel. |
 | Fichier des commerciaux PL (`ANALYSE_COMMERCIAUX_PL`) | Il n'est pas repris tel quel. Ses chiffres passent par les nouvelles colonnes du fichier mensuel. |
 | Hébergement | Réseau interne. |
+| Page Individuel | Une période libre (jusqu'à 60 mois) comparée à une autre ; mois en colonnes, rubriques en lignes, total, période comparée et variation calculés par le serveur. Une rubrique sortie du total reste visible « hors total ». |
 
 ## 3. En attente (seul le client peut répondre)
 

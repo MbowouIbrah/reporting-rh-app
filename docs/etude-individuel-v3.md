@@ -28,10 +28,10 @@
 | C. Onglets Coût / Hors total / Activité | Écran court | Cache des informations, pas de lecture d'ensemble |
 
 ## Impacts
-- Serveur : `individuel_tous` accepte `periode` (début/fin, ≤ 60 mois) et la période comparée ; mêmes contrôles de périmètre (couche dépôt). Pas de migration.
+- Serveur : `individuel_tous` accepte `du`/`au` (AAAA-MM, ≤ 60 mois) et `cmp_du`/`cmp_au` pour la période comparée ; il sert aussi la synthèse (totaux, variations, part du brut, effectif, ancienneté) : l'écran n'en calcule aucune. Mêmes contrôles de périmètre (couche dépôt). Pas de migration.
 - Front : `Individuel.tsx` réécrit ; `FiltresPeriode` réutilisé tel quel (`periode`, `comparaison="annee"`).
 - Ordre des rubriques déplaçable et zone hors total : conservés (B6).
 - Export PDF : suit la page.
 
-## Décision attendue
-Validation de la maquette `docs/maquettes/individuel-v3/index.html` avant code.
+## Décision
+Maquette `docs/maquettes/individuel-v3/index.html` validée par l'utilisateur, puis réalisée (37-h) ; contrôle et corrections (37-l). Inscrite dans `N2_DECISIONS.md` section 2.

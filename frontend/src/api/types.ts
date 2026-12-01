@@ -407,6 +407,19 @@ export interface Individuel {
   activite_total?: ActiviteIndividuelle
 }
 
+/** Synthèse servie par /rapports/individuel/tous ; `m` période choisie, `m1` comparée. */
+export interface SyntheseIndividuel {
+  /** Par rubrique : total des montants, et moyenne des personnes concernées par mois. */
+  rubriques: Record<string, { montant: Cell; personnes: Cell }>
+  total: Cell
+  effectif: Cell
+  /** Part du brut réel dans les charges (ratio) ; null si le brut réel est hors total. */
+  brut_part: Val
+  /** Somme des rubriques hors total ; null s'il n'y en a pas. */
+  hors: Val
+  activite: Partial<Record<keyof ActiviteIndividuelle, Cell>>
+}
+
 export interface IndividuelTous {
   annee: number
   matricule: string | null
@@ -420,7 +433,9 @@ export interface IndividuelTous {
   nb_salaries?: number
   nb_salaries_cmp?: number
   /** Employé retenu : dernière situation connue. */
-  identite?: { poste: string | null; site: string | null; contrat: string | null; date_embauche: string | null }
+  identite?: { poste: string | null; site: string | null; contrat: string | null; date_embauche: string | null; anciennete_mois?: number | null }
+  /** Totaux, moyennes et variations de la période (serveur) : l'écran ne fait que les afficher. */
+  synthese?: SyntheseIndividuel
   rubriques: string[]
   /** Colonnes exclues du total de ligne (hachurées, hors TOTAL MENSUEL). */
   exclues?: string[]

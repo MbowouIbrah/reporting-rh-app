@@ -14,6 +14,24 @@ let serieCa = false
 // Cumuls CA renseignés (comparaison avec évolution positive, CA par salarié en baisse).
 let cumulCa = false
 const cell = (m: string | null) => ({ m1: m, m, var: '0', var_pct: '0' })
+// Cellule servie (période choisie m, comparée m1) ; la variation vient du serveur, l'écran ne la recalcule pas.
+const c2 = (m: string | null, m1: string | null, var_pct: string | null) => ({ m, m1, var: null, var_pct })
+// Synthèse Individuel servie : brut réel hors total si `brutExclu`.
+let brutExclu = false
+const syntheseIndiv = () => ({
+  rubriques: {
+    'Salaire brut garanti': { montant: c2('900', '800', '0.125'), personnes: c2('2', '1', '1') },
+    Commission: { montant: c2('250', '200', '0.25'), personnes: c2('1', '1', '0') },
+    'Primes de productivité': { montant: c2('40', '0', 'n/a'), personnes: c2('1', '0', 'n/a') },
+    'Brut réel': { montant: c2('1150', '1000', '0.15'), personnes: c2('2', '1', '1') },
+    'Logement site déporté': { montant: c2(null, null, null), personnes: c2('0', '0', 'n/a') },
+  },
+  total: c2('1150', '1000', '0.15'),
+  effectif: c2('2', '1', '1'),
+  brut_part: brutExclu ? null : '1',
+  hors: '1190',
+  activite: {},
+})
 const serie = Array.from({ length: 12 }, (_, i) => ({
   mois: i + 1, ms: i < 2 ? '1000' : null, effectif: null, absences: null, commissions: null, primes: null,
   salaire: i < 2 ? '700' : null, primes_toutes: i < 2 ? '120' : null,
@@ -25,9 +43,10 @@ function routes(avecMarge: boolean, perms: string[]) {
     if (url.includes('/rapports/periodes')) return [{ annee: 2026, mois: 2 }]
     if (url.includes('/rapports/filtres')) return { services: [], sites: [], types_site: ['principal', 'agence'], postes: ['Chef atelier'] }
     if (url.includes('/rapports/individuel/tous')) return {
-        annee: 2026, matricule: null, nom: null, du: '2026-01-01', au: '2026-02-28', cmp_du: '2025-01-01', cmp_au: '2025-02-28', nb_salaries: 2,
+        annee: 2026, matricule: null, nom: null, du: '2026-01', au: '2026-02', cmp_du: '2025-01', cmp_au: '2025-02', nb_salaries: 2,
         rubriques: ['Salaire brut garanti', 'Commission', 'Primes de productivité', 'Brut réel', 'Logement site déporté'],
-        exclues: ['Salaire brut garanti', 'Commission', 'Primes de productivité'],
+        exclues: ['Salaire brut garanti', 'Commission', 'Primes de productivité', ...(brutExclu ? ['Brut réel'] : [])],
+        synthese: syntheseIndiv(),
         mois: [
           { mois: 1, annee: 2026, present: true, effectif: 2, deporte: false, total: '1150',
             montants: { 'Salaire brut garanti': '900', Commission: '250', 'Primes de productivité': '40', 'Brut réel': '1150', 'Logement site déporté': '0' },
@@ -373,7 +392,32 @@ test('Individuel : tous les salariés par défaut, mois en colonnes', async () =
   fireEvent.click(screen.getByRole('button', { name: 'Personnes concernées' }))
   expect(ligneBrut.cells[1]).toHaveTextContent(/^2$/)
   expect(screen.getAllByRole('columnheader', { name: 'Moyenne' }).length).toBeGreaterThan(0)
-  expect(screen.getByRole('rowheader', { name: 'EFFECTIF PAYÉ' })).toBeInTheDocument()
+  const pied = screen.getByRole('rowheader', { name: 'EFFECTIF PAYÉ' }).closest('tr')!
+  expect([pied.cells[3], pied.cells[4], pied.cells[5]].map((c) => c.textContent)).toEqual(['2', '1', '+100,0\u00a0%'])
+})
+
+test('Individuel : cartes servies par le serveur (part du brut, hors total)', async () => {
+  rendu(<Individuel />, '/individuel', ['report:read', 'nominatif:read'])
+  const cartes = await screen.findByText('Hors total', { selector: 'h3' })
+  const zone = cartes.closest('.indiv-cartes') as HTMLElement
+  expect(within(zone).getByText(/100\s?% des charges/)).toBeInTheDocument()
+  expect(within(zone).getByText('pour information, non compté')).toBeInTheDocument()
+  // carte Hors total : classe propre, sans collision avec l'icône d'aide `.info`
+  expect(cartes.closest('div')).toHaveClass('indiv-carte', 'hors-total')
+  expect(cartes.closest('div')).not.toHaveClass('info')
+  expect(within(zone).getByText('aucune vente sur la période')).toBeInTheDocument()
+})
+
+test('Individuel : brut réel hors total, pas de part des charges', async () => {
+  brutExclu = true
+  try {
+    rendu(<Individuel />, '/individuel', ['report:read', 'nominatif:read'])
+    const t = await screen.findByText('Brut réel', { selector: 'h3' })
+    expect(t.closest('div')!).toHaveTextContent('hors total')
+    expect(t.closest('div')!).not.toHaveTextContent('% des charges')
+  } finally {
+    brutExclu = false
+  }
 })
 
 test('Individuel sans nominatif:read : renvoyé au Résumé, la page n’est pas révélée', async () => {

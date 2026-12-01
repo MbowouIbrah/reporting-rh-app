@@ -59,8 +59,9 @@ export const logout = () => api<void>('/auth/logout', { method: 'POST' })
 export const getPeriodes = () => api<Periode[]>('/rapports/periodes')
 export const getFiltres = (annee: number, calendrier?: Calendrier, mois?: number) =>
   api<Filtres>(`/rapports/filtres${qs({ annee, calendrier, mois })}`)
-export const getSalaries = (annee: number, calendrier?: Calendrier) =>
-  api<Salarie[]>(`/rapports/salaries${qs({ annee, calendrier })}`)
+/** Avec une période (`du`, `au`), la liste suit ses mois ; sinon l'exercice `annee`. */
+export const getSalaries = (annee: number, calendrier?: Calendrier, du?: string, au?: string) =>
+  api<Salarie[]>(`/rapports/salaries${qs(du && au ? { du, au } : { annee, calendrier })}`)
 export const getMensuel = (f: FiltresPage) => api<Mensuel>(`/rapports/mensuel${qs({ ...f })}`)
 /** Avec une période (`du`, `au`), le serveur n'a besoin ni de l'année, ni du mois, ni du calendrier. */
 const paramsAnnuel = (f: FiltresPage) => {

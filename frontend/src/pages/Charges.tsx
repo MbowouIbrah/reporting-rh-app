@@ -19,7 +19,7 @@ import { AXES_VUE, type AxeVue, NOM_AXE } from '../lib/charges'
 /** Répartition des charges : six cartes, puis au clic le tableau de l'axe (dans l'URL, #site). */
 export default function Charges() {
   const f = useFiltres({ avecMois: false, comparaison: 'annee', avecCalendrier: true, selections: true })
-  const salaries = useSalaries(f.filtres?.annee, f.filtres?.calendrier)
+  const salaries = useSalaries(f.filtres?.annee, f.filtres?.calendrier, f.filtres?.du, f.filtres?.au)
   const peutNominatif = usePeut('nominatif:read')
   const { hash, search } = useLocation()
   const cle = hash.slice(1)
