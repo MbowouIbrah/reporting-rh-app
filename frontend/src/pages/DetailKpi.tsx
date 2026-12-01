@@ -5,7 +5,7 @@ import { getAnnuel } from '../api/rapports'
 import type { Annuel, Cell, SerieMois, Val } from '../api/types'
 import { usePeut } from '../auth/AuthContext'
 import Etat, { etatErreur } from '../components/Etat'
-import { libelleComparaison, libelleCourant } from '../components/FiltresPeriode'
+import { libelleComparaison, libelleCourant, nomValeur } from '../components/FiltresPeriode'
 import { useFiltres } from '../hooks/useFiltres'
 import { baseAnnuel, dec, exact, perimetre, taux, vide } from '../lib/annuel'
 import { MOIS_COURTS, pct, SEP } from '../lib/format'
@@ -235,7 +235,7 @@ function construire(a: Annuel, id: IdKpi, perTab: string, perCmp: string, filtre
       case 'commissions': return { v: a.commissions_ytd, texte: court(a.commissions_ytd), unite: 'FCFA', evo: evol(a.commissions_cumul) }
       case 'primes': return { v: a.primes_ytd, texte: court(a.primes_ytd), unite: 'FCFA', evo: evol(a.primes_cumul) }
       case 'effectif': return {
-        v: a.effectif_fin.m, texte: dec(a.effectif_fin.m), unite: `pers. fin ${moisFin}`, evo: evol(a.effectif_fin, false, dec),
+        v: a.effectif_fin.m, texte: dec(a.effectif_fin.m), unite: `pers. fin ${moisFin}`, evo: evol(a.effectif_fin, false, (v) => dec(typeof v === 'number' ? String(v) : v ?? undefined)),
         bloc: fb && <>
           <span>Front office <b>{dec(String(fb.front))}</b> · Back office <b>{dec(String(fb.back))}</b></span>
           <Split a={fb.front} b={fb.back} />
@@ -348,8 +348,8 @@ function telechargerCsv(nom: string, lignes: Cel[][]) {
 }
 /** Valeur brute du serveur pour le tableur : virgule décimale, aucun arrondi. */
 const brut = (v: Val | undefined) => (vide(v) ? '' : v.replace('.', ','))
-function lignesExport(d: Detail, titre: string, perTab: string, perCmp: string, portee: string): Cel[][] {
-  const out: Cel[][] = [[titre], ['Période', perTab], ['Comparé à', perCmp], ['Périmètre', portee], [], ['Chiffres clés'], ['Indicateur', perTab, perCmp, 'Écart']]
+function lignesExport(d: Detail, titre: string, periode: string, perTab: string, perCmp: string, portee: string): Cel[][] {
+  const out: Cel[][] = [[titre], ['Période', periode], ...(perTab === periode ? [['Comparé à', perCmp]] : [['Comparaison', `${perTab} / ${perCmp}`]]), ['Périmètre', portee], [], ['Chiffres clés'], ['Indicateur', perTab, perCmp, 'Écart']]
   for (const l of d.cles) {
     out.push(l.x ? [l.lib, brut(l.x[0]) || l.n, brut(l.x[1]) || (l.n1 ?? ''), l.ecart ?? ''] : [l.lib, l.n, l.n1 ?? '', l.ecart ?? ''])
   }
@@ -368,7 +368,7 @@ const montrer = (el: HTMLAnchorElement | null) => { el?.scrollIntoView?.({ block
 export default function DetailKpi() {
   const { pathname, search } = useLocation()
   const [, racine = 'budget-realise', id] = pathname.split('/')
-  const f = useFiltres({ avecMois: false, comparaison: 'annee', avecCalendrier: true })
+  const f = useFiltres({ avecMois: false, comparaison: 'annee', avecCalendrier: true, selections: true })
   const base = f.filtres && baseAnnuel(f.filtres)
   const ann = useQuery({
     queryKey: ['annuel', base],
@@ -387,19 +387,21 @@ export default function DetailKpi() {
   const lien = (x: string) => ({ pathname: `/${racine}/${x}`, search })
 
   const a = ann.data
-  const an = f.filtres ? libelleCourant(f.filtres) : ''
-  const n1 = f.filtres ? libelleComparaison(f.filtres, 'annee') : ''
-  const perTab = libelleTexte(a?.du, a?.au) || an
-  const perCmp = libelleTexte(a?.cmp_du, a?.cmp_au) || n1
-  const zone = f.filtres ? perimetre(f.filtres) : []
+  // R9 : deux sélections comparées sur la même période (comme le résumé) : A et B remplacent N et N-1.
+  const sel = f.selection
+  const periode = libelleTexte(a?.du, a?.au) || (f.filtres ? libelleCourant(f.filtres) : '')
+  const perTab = sel ? nomValeur(sel.dim, sel.a) : periode
+  const perCmp = sel ? nomValeur(sel.dim, sel.b) : libelleTexte(a?.cmp_du, a?.cmp_au) || (f.filtres ? libelleComparaison(f.filtres, 'annee') : '')
+  const zone = f.filtres ? perimetre(sel ? { ...f.filtres, [sel.dim]: undefined } : f.filtres) : []
   const portee = zone.length ? zone.join(' · ') : 'Tout le groupe'
-  const d = a ? construire(a, k.id, perTab, perCmp, f.filtres) : null
+  const calc = a ? construire(a, k.id, perTab, perCmp, f.filtres) : null
+  const d = calc && sel ? { ...calc, anN: perTab, anN1: perCmp } : calc
 
   const copier = () => {
     navigator.clipboard?.writeText(window.location.href).then(() => setCopie(pathname + search), () => undefined)
   }
   const exporter = () => {
-    if (d) telechargerCsv(`${k.id}-${a?.du ?? ''}-${a?.au ?? ''}.csv`, lignesExport(d, `Budget réalisé : ${k.titre}`, perTab, perCmp, portee))
+    if (d) telechargerCsv(`${k.id}-${a?.du ?? ''}-${a?.au ?? ''}.csv`, lignesExport(d, `Budget réalisé : ${k.titre}`, periode, perTab, perCmp, portee))
   }
 
   return (
@@ -415,8 +417,10 @@ export default function DetailKpi() {
           <h2>{k.titre}{d?.partiel && (
             <span className="partiel-mention" title="Total incomplet : une case attendue n’est pas renseignée">partiel</span>
           )}</h2>
-          {perTab && (
-            <p className="sous">Cumul <strong>{perTab}</strong>{perCmp && <> · comparé à <strong>{perCmp}</strong></>} · {portee}</p>
+          {periode && (
+            <p className="sous">Cumul <strong>{periode}</strong>{sel
+              ? <> · <strong>{perTab}</strong> comparé à <strong>{perCmp}</strong></>
+              : perCmp && <> · comparé à <strong>{perCmp}</strong></>} · {portee}</p>
           )}
         </div>
         <div className="actions">

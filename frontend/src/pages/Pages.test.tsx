@@ -560,6 +560,16 @@ test('Détail masse salariale : chiffres clés, répartition, graphe, onglets et
   expect(within(pied).getByRole('link', { name: /Commissions/ })).toHaveAttribute('href', '/budget-realise/commissions')
 })
 
+test('Détail : deux sélections comparées, A et B à la place des périodes', async () => {
+  rendu(<DetailKpi />, '/budget-realise/ms?service=SAV%20PL%7CCommerce%20VN&cmp_dim=service', ['report:read'])
+  const cles = (await screen.findByRole('heading', { name: 'Chiffres clés' })).closest('section')!
+  expect(within(cles).getByRole('columnheader', { name: 'SAV PL' })).toBeInTheDocument()
+  expect(within(cles).getByRole('columnheader', { name: 'Commerce VN' })).toBeInTheDocument()
+  expect(screen.getByText(/comparé à/).closest('p')).toHaveTextContent(/SAV PL\s*comparé à\s*Commerce VN/)
+  expect(screen.getByText(/comparé à/).closest('p')).toHaveTextContent(/Commerce VN · Tout le groupe$/)
+  await waitFor(() => expect(vi.mocked(fetch).mock.calls.some((c) => /cmp_dim=service.*cmp_val=Commerce|cmp_val=Commerce.*cmp_dim=service/.test(String(c[0])))).toBe(true))
+})
+
 test('Détail : CA sans droit marge renvoie vers le premier indicateur autorisé', async () => {
   rendu(<DetailKpi />, '/budget-realise/ca?type_site=agence', ['report:read'])
   expect(await screen.findByRole('heading', { name: 'Masse salariale', level: 2 })).toBeInTheDocument()
