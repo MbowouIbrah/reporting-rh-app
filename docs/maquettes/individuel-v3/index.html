@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette : Reporting individuel v3</title>
+<link rel="stylesheet" href="../../../frontend/src/styles/tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: var(--fs-md)/1.4 var(--font-body); color: var(--ink); background: var(--paper-3); }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  /* En-tête de l'appli (rappel) */
+  .appli { display: flex; align-items: center; gap: var(--sp-6); height: 62px; padding: 0 112px; background: var(--paper); border-bottom: 1px solid var(--rule); }
+  .logo { font-weight: 700; font-size: 22px; color: var(--red); } .logo + b { font-size: 15px; margin-left: -20px; }
+  .appli nav { display: flex; gap: var(--sp-5); margin-left: 60px; color: var(--muted); }
+  .appli nav span.actif { background: var(--red); color: #fff; padding: 6px 12px; border-radius: var(--radius); font-weight: var(--fw-bold); }
+  main { max-width: 1216px; margin: 0 auto; padding: var(--sp-3) 0 var(--sp-7); }
+
+  .titre { display: flex; justify-content: space-between; align-items: center; margin: var(--sp-2) 0; }
+  h1 { font: 800 30px/1 var(--font-display); color: var(--navy); margin: 0; letter-spacing: -.01em; }
+  .bouton { border: 1px solid var(--rule-strong); background: var(--paper); border-radius: var(--radius); padding: 8px 14px; cursor: pointer; }
+  .bouton:hover { background: var(--surface-hover); }
+
+  /* Barre de filtres : identique à Répartition des charges */
+  .filtres { background: var(--verre); border: 1px solid var(--rule); padding: 10px 12px; }
+  .ligne { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ligne + .ligne { border-top: 1px solid var(--rule); margin-top: 10px; padding-top: 10px; }
+  .puce { position: relative; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule-strong); background: var(--paper); padding: 5px 10px; cursor: pointer; }
+  .puce .lib { color: var(--muted); white-space: nowrap; } .puce .car { font-size: 9px; color: var(--muted); margin-left: 4px; }
+  .puce select { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .sep { width: 1px; height: 24px; background: var(--rule-strong); margin: 0 6px; }
+  .large { flex: 1; min-width: 220px; }
+  .muted { color: var(--muted); }
+
+  .periode-titre { margin: var(--sp-4) 0 var(--sp-3); color: var(--navy-2); font-size: var(--fs-base); }
+
+  /* Bandeau de l'employé retenu */
+  .ident { display: flex; gap: var(--sp-6); align-items: center; background: var(--paper); border: 1px solid var(--rule); border-left: 3px solid var(--navy); padding: 10px 16px; margin-bottom: var(--sp-3); }
+  .ident .nom { font-weight: 700; font-size: var(--fs-base); color: var(--navy); }
+  .ident dl { display: flex; gap: var(--sp-5); margin: 0; }
+  .ident dt { color: var(--muted); font-size: var(--fs-xs); } .ident dd { margin: 0; }
+
+  /* Cartes de synthèse (style Charges) */
+  .cartes { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--paper); border: 1px solid var(--rule); margin-bottom: var(--sp-3); }
+  .carte { padding: 10px 16px; }
+  .carte + .carte { border-left: 1px solid var(--rule); }
+  .carte h3 { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); display: flex; justify-content: space-between; }
+  .carte .val { font: 700 22px/1.25 var(--font-display); color: var(--navy); margin-top: 2px; }
+  .carte .val small { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); margin-left: 3px; }
+  .carte .sous { color: var(--muted); font-size: var(--fs-xs); }
+  .carte.info .val { color: var(--rapport-hors-total-texte); }
+
+  /* Barre d'outils du tableau */
+  .outils { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--sp-2); }
+  .seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: var(--radius); overflow: hidden; background: var(--paper); }
+  .seg button { border: 0; background: none; padding: 6px 12px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--rule-strong); }
+  .seg button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+
+  /* Blocs */
+  .bloc { background: var(--paper); border: 1px solid var(--rule); margin-bottom: var(--sp-4); }
+  .bloc-tete { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--rule); }
+  .bloc-tete h2 { margin: 0; font-size: var(--fs-base); color: var(--navy); }
+  .bloc-tete h2 .resume { font-size: var(--fs-md); font-weight: 400; }
+  .bloc-tete { min-height: 50px; padding-top: 7px !important; padding-bottom: 7px !important; }
+  .bloc-tete .resume { color: var(--muted); }
+  .bloc-tete button.plier { border: 0; background: none; cursor: pointer; display: flex; gap: 8px; align-items: center; padding: 0; }
+  .bloc.hors .bloc-tete h2 { color: var(--rapport-hors-total-texte); }
+  .defile { overflow-x: auto; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  col.rub { width: 200px; } col.mois { width: 86px; } col.cmp { width: 100px; } col.var { width: 68px; } col.tot { width: 110px; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  tbody th { overflow: hidden; text-overflow: ellipsis; }
+  thead th { background: var(--navy); color: #fff; font-weight: var(--fw-bold); text-align: right; text-transform: uppercase; font-size: 11.5px; letter-spacing: .02em; }
+  thead th:first-child { text-align: left; position: sticky; left: 0; z-index: 2; }
+  thead th.tot { background: var(--ink); }
+  tbody th { text-align: left; font-weight: var(--fw-medium); position: sticky; left: 0; background: var(--paper); z-index: 1; }
+  td { text-align: right; }
+  td.tot { font-weight: var(--fw-bold); background: var(--paper-2); border-left: 1px solid var(--rule-strong); }
+  td.cmp { color: var(--muted); }
+  td.zero, td.vide { color: var(--muted-2); }
+  tbody tr:hover th, tbody tr:hover td { background: var(--surface-hover); }
+  .var.hausse-forte { color: var(--red-deep); font-weight: var(--fw-bold); }
+  .var.baisse-forte { color: var(--success); font-weight: var(--fw-bold); }
+  .depli { border: 0; background: none; padding: 0; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font-weight: var(--fw-bold); }
+  .chev { display: inline-block; transition: transform var(--dur) var(--ease); color: var(--navy); font-size: 10px; }
+  [aria-expanded="true"] > .chev { transform: rotate(90deg); }
+  tr.compo th { padding-left: 34px; font-weight: 400; color: var(--muted); }
+  tr.compo td { color: var(--muted); }
+  tr.compo { animation: entree var(--dur) var(--ease); }
+  @keyframes entree { from { opacity: 0; transform: translateY(-3px); } }
+  .poignee { visibility: hidden; color: var(--muted-2); cursor: grab; margin-right: 4px; }
+  tbody tr:hover .poignee { visibility: visible; }
+  tfoot th, tfoot td { background: var(--rapport-total); font-weight: 700; border-top: 2px solid var(--navy); border-bottom: 0; }
+  tfoot th { position: sticky; left: 0; text-align: left; }
+  .bloc.hors tbody th, .bloc.hors td { color: var(--rapport-hors-total-texte); }
+  .bloc.hors td.zero { color: var(--muted-2); }
+  /* Total, période comparée et variation restent visibles quand les mois défilent */
+  .tot, .cmp, .var { position: sticky; z-index: 1; }
+  .var { right: 0; } .cmp { right: 68px; } .tot { right: 168px; }
+  tbody td.cmp, tbody td.var { background: var(--paper); }
+  thead th.cmp, thead th.var { background: var(--navy); }
+  tfoot td.cmp, tfoot td.var, tfoot td.tot { background: var(--rapport-total); }
+  .note { color: var(--muted); font-size: var(--fs-sm); }
+  .maj table { opacity: .45; transition: opacity var(--dur-fast); }
+  table { transition: opacity var(--dur); }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+  /* Panneau de la maquette (hors appli) */
+  .maquette { position: fixed; right: 16px; bottom: 16px; width: 300px; background: var(--ink); color: #fff; padding: 12px 14px; font-size: 12.5px; box-shadow: var(--shadow-3); z-index: 50; }
+  .maquette b { color: #ffd2d8; } .maquette ol { margin: 6px 0 0; padding-left: 18px; } .maquette button { float: right; background: none; border: 0; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<header class="appli">
+  <span class="logo">cfao</span><b>Reporting RH</b>
+  <nav><span>Budget réalisé</span><span>Graphes</span><span>Répartition des charges</span><span class="actif">Individuel</span><span>Administration</span></nav>
+</header>
+
+<main id="page">
+  <div class="titre"><h1>REPORTING INDIVIDUEL</h1><button class="bouton">Exporter en PDF</button></div>
+
+  <div class="filtres">
+    <div class="ligne">
+      <b>Filtres :</b><span class="puce">2 sur 10 <span class="car">▼</span></span>
+      <span class="sep"></span>
+      <label class="puce"><span class="lib">Période :</span> <b id="lib-per"></b><span class="car">▼</span>
+        <select id="periode" aria-label="Période">
+          <option value="2026-1-10">Janv. → oct. 2026</option>
+          <option value="2026-7-9">Juil. → sept. 2026</option>
+          <option value="2026-10-10">Oct. 2026</option>
+          <option value="2025-1-12">Janv. → déc. 2025</option>
+        </select></label>
+      <span class="muted">↔</span>
+      <span class="puce"><span class="lib">Comparer à :</span> <span id="lib-cmp"></span><span class="car">▼</span></span>
+      <span class="sep"></span>
+      <span><b>Périmètre :</b> <span class="muted">tous les salariés</span></span>
+    </div>
+    <div class="ligne">
+      <span class="puce large"><span class="lib">Site :</span> Bertoua, Dehane, Dimon, Douala, Garoua, Libon… <b>+3</b><span class="car" style="margin-left:auto">▼</span></span>
+      <span class="puce large"><span class="lib">Département :</span> Equipment, Winpart<span class="car" style="margin-left:auto">▼</span></span>
+      <label class="puce large"><span class="lib">Employé :</span> <span id="lib-emp"></span><span class="car" style="margin-left:auto">▼</span>
+        <select id="employe" aria-label="Employé">
+          <option value="">Tous</option>
+          <option value="0">NKOA Jean-Paul (M0142)</option>
+          <option value="1">BELLO Aïcha (M0318)</option>
+        </select></label>
+    </div>
+  </div>
+
+  <p class="periode-titre" id="ptitre"></p>
+  <div id="ident"></div>
+  <div class="cartes" id="cartes"></div>
+
+
+  <section class="bloc" id="b-cout"></section>
+  <section class="bloc hors" id="b-hors"></section>
+  <section class="bloc" id="b-act"></section>
+  <p class="note">Montants en FCFA ; couleur seulement pour les écarts forts (≥ 20 %). Le TOTAL additionne les rubriques du tableau Charges de personnel ; le détail du brut réel (▸) n'est pas recompté. Les rubriques hors total se règlent sur la page Données ; l'ordre des lignes se change en les glissant (⠿), pour tous les tableaux.</p>
+</main>
+
+<aside class="maquette" id="aide">
+  <button onclick="this.parentNode.remove()" aria-label="Fermer">✕</button>
+  <b>Maquette à tester</b> (données fictives)
+  <ol>
+    <li>Changer la <b>Période</b> : les colonnes suivent, sans mois vides.</li>
+    <li>Choisir un <b>Employé</b> : bandeau d'identité et cartes.</li>
+    <li>▸ <b>Brut réel</b> : détail.</li>
+    <li><b>Personnes concernées</b> (périmètre entier seulement) : effectifs au lieu des montants.</li>
+    <li><b>Hors total</b> est plié : cliquer pour le voir.</li>
+  </ol>
+</aside>
+
+<script>
+const MOIS = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.']
+const COUT = [
+  { r: 'Brut réel', b: 62.2e6, s: 142, compo: [['Salaire brut garanti', 48.1e6, 140], ['Commission', 7.9e6, 61], ['Bonus', 3.4e6, 28], ['Primes sur ventes', 2.8e6, 44]] },
+  { r: 'Frais de mission', b: 1.68e6, s: 39 },
+  { r: 'Primes exceptionnelles', b: 260e3, s: 8 },
+  { r: 'Logement site déporté', b: 1.5e6, s: 25 },
+  { r: 'Carburant véhicule service', b: 600e3, s: 14 },
+  { r: 'Crédit téléphonique', b: 880e3, s: 59 },
+  { r: 'Marge MAD + TVA', b: 1.12e6, s: 16 },
+]
+const HORS = [{ r: 'Primes de productivité', b: 620e3, s: 24 }, { r: 'Primes sur résultats', b: 0, s: 0 }]
+const ACT = [{ r: 'Nombre de ventes', b: 450, t: 'n' }, { r: 'Nombre de clients', b: 390, t: 'n' }, { r: 'Indice de productivité', b: 1, t: 'i' }, { r: 'CA individuel', b: 1.5e9, t: 'm' }, { r: 'Marge individuelle', b: 210e6, t: 'm' }]
+const EMP = [
+  { nom: 'NKOA Jean-Paul', mat: 'M0142', poste: 'Vendeur', site: 'Douala', contrat: 'CDI', anc: '6 ans', k: 1 / 135, zero: ['Logement site déporté', 'Carburant véhicule service', 'Marge MAD + TVA'] },
+  { nom: 'BELLO Aïcha', mat: 'M0318', poste: 'Comptable', site: 'Yaoundé', contrat: 'CDD', anc: '1 an', k: 1 / 170, zero: ['Commission', 'Bonus', 'Primes sur ventes', 'Frais de mission', 'Logement site déporté', 'Carburant véhicule service', 'Marge MAD + TVA', 'Primes de productivité'] },
+]
+// Un seul salarié : l'effectif vaut toujours 0 ou 1, la bascule est masquée.
+const SEG_HTML = () => etat.emp !== null ? '' : `<div class="seg" role="group" aria-label="Valeurs affichées"><button type="button" data-mode="montants" aria-pressed="${etat.mode === 'montants'}">Montants</button><button type="button" data-mode="personnes" aria-pressed="${etat.mode === 'personnes'}">Personnes concernées</button></div>`
+const etat = { a: 2026, d: 1, f: 10, emp: null, mode: 'montants', ouvert: false, hors: false }
+
+// Valeurs fictives stables : base × petite variation selon le mois et l'année ; rien après oct. 2026.
+const onde = (nom, a, m) => { let h = 0; for (const c of nom) h = (h * 31 + c.charCodeAt(0)) % 997; return 1 + 0.06 * Math.sin(h + m * 1.7 + a) - (a === 2025 ? 0.07 : 0) }
+const present = (a, m) => a < 2026 || m <= 10
+function val(nom, base, a, m, entier = true) {
+  if (!present(a, m)) return null
+  const e = etat.emp !== null ? EMP[etat.emp] : null
+  if (e && e.zero.includes(nom)) return 0
+  let v = base * onde(nom, a, m) * (e && nom !== 'Indice de productivité' ? e.k : 1)
+  return entier ? Math.round(v / (e ? 500 : 1000)) * (e ? 500 : 1000) : v
+}
+function staff(nom, base, s, a, m) {
+  if (!present(a, m)) return null
+  const e = etat.emp !== null ? EMP[etat.emp] : null
+  if (e) return e.zero.includes(nom) || !s ? 0 : 1
+  return s ? Math.max(0, Math.round(s * onde(nom, a, m + 3))) : 0
+}
+const fmt = (v) => v === null ? '–' : Math.round(v).toLocaleString('fr-FR').replace(/ | /g, ' ')
+const court = (v) => v >= 1e9 ? (v / 1e9).toFixed(2).replace('.', ',') + ' Md' : v >= 1e6 ? (v / 1e6).toFixed(1).replace('.', ',') + ' M' : v >= 1e3 ? Math.round(v / 1e3) + ' K' : String(Math.round(v))
+const moisPer = (a) => { const l = []; for (let m = etat.d; m <= etat.f; m++) l.push([a, m]); return l }
+const somme = (l) => l.reduce((t, x) => t + (x ?? 0), 0)
+function variation(c, p) {
+  if (!p) return { t: '–', c: '' }
+  const x = (c - p) / p * 100
+  return { t: (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(1).replace('.', ',') + ' %', c: x >= 20 ? 'hausse-forte' : x <= -20 ? 'baisse-forte' : '' }
+}
+const libPer = (a) => etat.d === etat.f ? `${MOIS[etat.d - 1]} ${a}` : `${MOIS[etat.d - 1]} → ${MOIS[etat.f - 1].toLowerCase()} ${a}`
+
+// Une ligne : mois de la période, total, période comparée, variation.
+function ligne(nom, base, s, { classe = '', tete = nom, poignee = true, entier = true, moyenne = false, act = null } = {}) {
+  const per = moisPer(etat.a), cmp = moisPer(etat.a - 1)
+  const pers = etat.mode === 'personnes' && !act
+  const v = (a, m) => pers ? staff(nom, base, s, a, m) : val(nom, base, a, m, entier)
+  const cell = (x) => x === null ? '<td class="vide">–</td>' : x === 0 ? '<td class="zero">0</td>' : `<td>${act === 'i' ? x.toFixed(2).replace('.', ',') : fmt(x)}</td>`
+  const agr = (l) => { const xs = l.map(([a, m]) => v(a, m)).filter((x) => x !== null); if (!xs.length) return null; const t = somme(xs); return pers || moyenne ? t / xs.length : t }
+  const tot = agr(per), tc = agr(cmp), va = variation(tot ?? 0, tc ?? 0)
+  const aff = (x) => x === null ? '–' : act === 'i' ? x.toFixed(2).replace('.', ',') : pers ? x.toFixed(0) : fmt(x)
+  return `<tr class="${classe}"><th scope="row" title="${nom}">${poignee ? '<span class="poignee" title="Glisser pour déplacer la ligne">⠿</span>' : ''}${tete}</th>`
+    + per.map(([a, m]) => cell(v(a, m))).join('')
+    + `<td class="tot">${aff(tot)}</td><td class="cmp">${aff(tc)}</td><td class="var ${va.c}">${va.t}</td></tr>`
+}
+function tete(titre) {
+  return `<colgroup><col class="rub">${moisPer(etat.a).map(() => '<col class="mois">').join('')}<col class="tot"><col class="cmp"><col class="var"></colgroup>`
+    + `<thead><tr><th scope="col">${titre}</th>${moisPer(etat.a).map(([, m]) => `<th scope="col">${MOIS[m - 1]}</th>`).join('')}`
+    + `<th scope="col" class="tot">${etat.mode === 'personnes' && titre !== 'Activité' ? 'Moyenne' : 'Total'}</th><th scope="col" class="cmp">${etat.a - 1}</th><th scope="col" class="var">Var.</th></tr></thead>`
+}
+const totalMois = (a, m) => present(a, m) ? somme(COUT.map((c) => val(c.r, c.b, a, m))) : null
+
+function rendre() {
+  const per = moisPer(etat.a), cmp = moisPer(etat.a - 1)
+  const e = etat.emp !== null ? EMP[etat.emp] : null
+  document.getElementById('lib-per').textContent = libPer(etat.a)
+  document.getElementById('lib-cmp').textContent = libPer(etat.a - 1)
+  document.getElementById('lib-emp').textContent = e ? `${e.nom} (${e.mat})` : 'Tous'
+  document.getElementById('ptitre').innerHTML = `Chiffres de <strong>${libPer(etat.a)}</strong>, évolution par rapport à <strong>${libPer(etat.a - 1)}</strong>`
+  document.getElementById('ident').innerHTML = e
+    ? `<div class="ident"><span class="nom">${e.nom}</span><dl><div><dt>Matricule</dt><dd>${e.mat}</dd></div><div><dt>Poste</dt><dd>${e.poste}</dd></div><div><dt>Site</dt><dd>${e.site}</dd></div><div><dt>Contrat</dt><dd>${e.contrat}</dd></div><div><dt>Ancienneté</dt><dd>${e.anc}</dd></div></dl></div>`
+    : ''
+
+  // Cartes
+  const tot = somme(per.map(([a, m]) => totalMois(a, m))), totc = somme(cmp.map(([a, m]) => totalMois(a, m)))
+  const brut = somme(per.map(([a, m]) => val('Brut réel', 62.2e6, a, m))), brutc = somme(cmp.map(([a, m]) => val('Brut réel', 62.2e6, a, m)))
+  const hors = somme(per.map(([a, m]) => somme(HORS.map((h) => val(h.r, h.b, a, m)))))
+  const ventes = somme(per.map(([a, m]) => val('Nombre de ventes', 450, a, m, false))), ventc = somme(cmp.map(([a, m]) => val('Nombre de ventes', 450, a, m, false)))
+  const v1 = variation(tot, totc), v2 = variation(brut, brutc), v3 = variation(ventes, ventc)
+  const qui = e ? '1 salarié' : '144 salariés'
+  document.getElementById('cartes').innerHTML = `
+    <div class="carte"><h3>Charges de personnel<span class="var ${v1.c}">${v1.t}</span></h3><div class="val">${court(tot)}<small>FCFA</small></div><div class="sous">${qui}</div></div>
+    <div class="carte"><h3>Brut réel<span class="var ${v2.c}">${v2.t}</span></h3><div class="val">${court(brut)}<small>FCFA</small></div><div class="sous">${Math.round(brut / tot * 100)} % des charges</div></div>
+    <div class="carte info"><h3>Hors total</h3><div class="val">${court(hors)}<small>FCFA</small></div><div class="sous">pour information, non compté</div></div>
+    <div class="carte"><h3>Ventes<span class="var ${v3.c}">${v3.t}</span></h3><div class="val">${fmt(ventes)}<small>ventes</small></div><div class="sous">indice de productivité moyen ${(1 * onde('i', etat.a, etat.f)).toFixed(2).replace('.', ',')}</div></div>`
+
+  // Bloc Coût : rubriques comptées, le TOTAL ferme le bloc
+  const corps = COUT.map((c) => c.compo
+    ? ligne(c.r, c.b, c.s, { tete: `<button class="depli" aria-expanded="${etat.ouvert}" id="brut"><span class="chev">▶</span>${c.r}</button>` })
+      + (etat.ouvert ? c.compo.map(([n, b, s]) => ligne(n, b, s, { classe: 'compo', poignee: false })).join('') : '')
+    : ligne(c.r, c.b, c.s)).join('')
+  const pers = etat.mode === 'personnes'
+  const pied = pers
+    ? `<tr><th scope="row">EFFECTIF PAYÉ</th>${per.map(([a, m]) => `<td>${present(a, m) ? (e ? 1 : 140 + (m % 5)) : '–'}</td>`).join('')}<td class="tot">${e ? 1 : 142}</td><td class="cmp">${e ? 1 : 138}</td><td class="var">${e ? '0,0 %' : '+2,9 %'}</td></tr>`
+    : `<tr><th scope="row">TOTAL</th>${per.map(([a, m]) => `<td>${fmt(totalMois(a, m))}</td>`).join('')}<td class="tot">${fmt(tot)}</td><td class="cmp">${fmt(totc)}</td><td class="var ${v1.c}">${v1.t}</td></tr>`
+  document.getElementById('b-cout').innerHTML = `<div class="bloc-tete"><h2>Charges de personnel <span class="resume">· ${court(tot)} FCFA · ${qui}</span></h2>${SEG_HTML()}</div>
+    <div class="defile"><table style="min-width:${478 + moisPer(etat.a).length * 86}px">${tete('Rubrique')}<tbody>${corps}</tbody><tfoot>${pied}</tfoot></table></div>`
+
+  // Bloc Hors total : pliable
+  document.getElementById('b-hors').innerHTML = `<div class="bloc-tete"><button class="plier" id="plier" aria-expanded="${etat.hors}"><span class="chev">▶</span><h2>Hors total · pour information</h2></button><span class="resume">${court(hors)} FCFA, non compté dans le total</span></div>`
+    + (etat.hors ? `<div class="defile"><table style="min-width:${478 + moisPer(etat.a).length * 86}px">${tete('Rubrique')}<tbody>${HORS.map((h) => ligne(h.r, h.b, h.s)).join('')}</tbody></table></div>` : '')
+
+  // Bloc Activité
+  document.getElementById('b-act').innerHTML = `<div class="bloc-tete"><h2>Activité ${e ? 'du salarié' : 'du périmètre'}</h2><span class="resume">ventes, clients, productivité</span></div>
+    <div class="defile"><table style="min-width:${478 + moisPer(etat.a).length * 86}px">${tete('Activité')}<tbody>${ACT.map((x) => ligne(x.r, x.b, 0, { entier: x.t === 'm', moyenne: x.t === 'i', act: x.t, poignee: false })).join('')}</tbody></table></div>`
+
+  document.getElementById('brut').onclick = () => { etat.ouvert = !etat.ouvert; rendre() }
+  document.querySelectorAll('.seg button').forEach((b) => b.onclick = () => { etat.mode = b.dataset.mode; rendre() })
+  document.getElementById('plier').onclick = () => { etat.hors = !etat.hors; rendre() }
+}
+
+// Changement de filtre : le tableau s'estompe brièvement pendant le « chargement ».
+function charger(maj) { const p = document.getElementById('page'); maj(); p.classList.add('maj'); setTimeout(() => { rendre(); p.classList.remove('maj') }, 250) }
+document.getElementById('periode').onchange = (ev) => charger(() => { const [a, d, f] = ev.target.value.split('-').map(Number); Object.assign(etat, { a, d, f }) })
+document.getElementById('employe').onchange = (ev) => charger(() => { etat.emp = ev.target.value === '' ? null : Number(ev.target.value); if (etat.emp !== null) etat.mode = 'montants' })
+rendre()
+</script>
+</body>
+</html>

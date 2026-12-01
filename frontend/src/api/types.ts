@@ -411,6 +411,16 @@ export interface IndividuelTous {
   annee: number
   matricule: string | null
   nom: string | null
+  /** Période (« AAAA-MM ») et période comparée, quand la page passe par `du` / `au`. */
+  du?: string
+  au?: string
+  cmp_du?: string
+  cmp_au?: string
+  /** Salariés distincts payés sur la période (et sur la période comparée). */
+  nb_salaries?: number
+  nb_salaries_cmp?: number
+  /** Employé retenu : dernière situation connue. */
+  identite?: { poste: string | null; site: string | null; contrat: string | null; date_embauche: string | null }
   rubriques: string[]
   /** Colonnes exclues du total de ligne (hachurées, hors TOTAL MENSUEL). */
   exclues?: string[]
@@ -418,7 +428,13 @@ export interface IndividuelTous {
   sources?: Record<string, string[]>
   /** Total de l'année des indicateurs d'activité (serveur). */
   activite_total?: ActiviteIndividuelle
-  mois: {
+  activite_total_cmp?: ActiviteIndividuelle
+  mois: MoisIndividuel[]
+  /** Mêmes champs, mois de la période comparée. */
+  mois_cmp?: MoisIndividuel[]
+}
+
+export interface MoisIndividuel {
     mois: number
     annee?: number
     present: boolean
@@ -430,5 +446,4 @@ export interface IndividuelTous {
     deporte?: boolean
     /** Activité du périmètre ; CA et marge individuels absents sans la permission marge:read. */
     activite?: ActiviteIndividuelle
-  }[]
 }

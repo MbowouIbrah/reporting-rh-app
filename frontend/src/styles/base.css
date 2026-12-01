@@ -658,17 +658,6 @@ table.dense tr.sous-titre th { text-align: left; background: var(--gris-etiq, va
 :is(.rapport-excel, .resume-excel) .filtres input { border: 1px solid var(--pointille); background: var(--paper); color: var(--brun); font: inherit; font-size: var(--fs-md); font-weight: 700; padding: 0 12px; border-radius: 0; text-transform: none; width: 140px; }
 :is(.rapport-excel, .resume-excel) .filtres input::placeholder { color: var(--brun); opacity: .55; font-weight: 400; }
 .rapport-excel .panneau table.dense th, .rapport-excel .panneau table.dense td { white-space: nowrap; }
-.individuel-excel table.individuel tr.sous th, .individuel-excel table.individuel tr.sous td { color: var(--muted); background: var(--paper); }
-@media (min-width: 1100px) { .individuel-excel table.individuel { font-size: var(--fs-xs); } .individuel-excel table.individuel thead th { white-space: normal; vertical-align: bottom; } }
-.rapport-excel.individuel-excel .panneau table.individuel th, .rapport-excel.individuel-excel .panneau table.individuel td { padding-inline: 6px; padding-block: 1px; }
-.rapport-excel.individuel-excel .panneau table.individuel thead th { white-space: normal; min-width: 0; line-height: 1.15; font-size: var(--fs-xs); padding-block: 4px; }
-.rapport-excel.individuel-excel .panneau table.individuel tbody th[scope="row"] { position: sticky; left: 0; z-index: 1; background: inherit; min-width: 78px; }
-.rapport-excel.individuel-excel .panneau table.individuel tr.groupe th { background: var(--rapport-groupe); }
-.rapport-excel.individuel-excel .panneau table.individuel tr.sous th { background: var(--paper); }
-.rapport-excel.individuel-excel .panneau table.individuel tr.total th { background: var(--peche); }
-.rapport-excel.individuel-excel .panneau table.individuel th, .rapport-excel.individuel-excel .panneau table.individuel td { padding-inline: 3px; }
-.rapport-excel.individuel-excel .panneau table.individuel td { font-size: var(--fs-xs); letter-spacing: -.01em; }
-.rapport-excel.individuel-excel .panneau table.individuel tbody th[scope="row"] { min-width: 0; font-size: var(--fs-xs); }
 
 table.dense.tab-global { table-layout: fixed; width: 100%; }
 table.dense.tab-global th:first-child, table.dense.tab-global td:first-child { width: 24%; overflow: hidden; text-overflow: ellipsis; }
@@ -714,20 +703,19 @@ table.dense.tab-global th:not(:first-child), table.dense.tab-global td:not(:firs
   .donnees-excel table.dense .fige-4 { left: 0; }
 }
 /* Rubriques exclues du TOTAL : bloc hachuré en début de ligne, juste après le mois */
-:is(.donnees-excel, .individuel-excel) { --hachure: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--red-deep) 9%, transparent) 5px 7px); }
-:is(.donnees-excel, .individuel-excel) .panneau table.dense thead th.exclu { background: var(--red-soft); color: var(--red-deep); }
-.rapport-excel.individuel-excel .panneau table.individuel thead th.exclu { background: var(--red-soft); color: var(--red-deep); }
-:is(.donnees-excel, .individuel-excel).rapport-excel .panneau table.dense td.exclu { color: var(--muted); font-style: italic; background-image: var(--hachure); }
+.donnees-excel { --hachure: repeating-linear-gradient(-45deg, transparent 0 5px, color-mix(in srgb, var(--red-deep) 9%, transparent) 5px 7px); }
+.donnees-excel .panneau table.dense thead th.exclu { background: var(--red-soft); color: var(--red-deep); }
+.donnees-excel.rapport-excel .panneau table.dense td.exclu { color: var(--muted); font-style: italic; background-image: var(--hachure); }
 .donnees-excel .panneau table.dense .exclu-debut { border-left: 2px solid var(--red-deep); }
 /* Colonnes déplaçables : en-tête saisi, colonne visée par le dépôt */
-:is(.donnees-excel, .individuel-excel) .panneau table.dense thead th[draggable] { cursor: grab; }
-:is(.donnees-excel, .individuel-excel) .panneau table.dense thead th[data-glisse] { opacity: .5; }
-:is(.donnees-excel, .individuel-excel) .panneau table.dense thead th[data-cible] { box-shadow: inset 0 -3px 0 var(--peche); }
-:is(.donnees-excel, .individuel-excel) .exclu-mention { display: block; font-size: var(--fs-xs); font-weight: 400; font-style: italic; }
+.donnees-excel .panneau table.dense thead th[draggable] { cursor: grab; }
+.donnees-excel .panneau table.dense thead th[data-glisse] { opacity: .5; }
+.donnees-excel .panneau table.dense thead th[data-cible] { box-shadow: inset 0 -3px 0 var(--peche); }
+.donnees-excel .exclu-mention { display: block; font-size: var(--fs-xs); font-weight: 400; font-style: italic; }
 .donnees-excel .panneau table.dense .total { border-left: 2px solid var(--navy); font-weight: 700; }
 .donnees-excel .panneau table.dense thead th.total { background: var(--peche); color: var(--brun); }
-:is(.donnees-excel, .individuel-excel) .legende-exclu { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--red-deep); }
-:is(.donnees-excel, .individuel-excel) .legende-exclu::before { content: ''; width: 18px; height: 12px; border-left: 2px solid var(--red-deep); background: var(--red-soft) var(--hachure); }
+.donnees-excel .legende-exclu { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--red-deep); }
+.donnees-excel .legende-exclu::before { content: ''; width: 18px; height: 12px; border-left: 2px solid var(--red-deep); background: var(--red-soft) var(--hachure); }
 /* Filtre Employé : même étiquette que les autres filtres, liste déroulante avec recherche */
 :is(.rapport-excel, .resume-excel) .filtres .filtre { display: inline-flex; align-items: center; gap: 12px; background: var(--gris-etiq); color: var(--navy); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding-left: 16px; }
 .choix-salarie { position: relative; }
@@ -820,51 +808,6 @@ table.dense.tab-global th:not(:first-child), table.dense.tab-global td:not(:firs
   ::-webkit-scrollbar-corner { background: transparent; }
 }
 
-/* Reporting individuel : en-tête bleu sur une ligne, Mois à gauche et totaux à droite figés, rubriques défilantes */
-.individuel-excel { --d1: 104px; }
-.rapport-excel.individuel-excel .panneau table.individuel { width: 100%; min-width: 0; }
-.rapport-excel.individuel-excel .panneau table.individuel thead th { background: var(--navy); color: #fff; white-space: normal; vertical-align: middle; line-height: 1.2; text-wrap: balance; }
-.rapport-excel.individuel-excel .panneau table.individuel thead th.fige-g { left: 0; z-index: 3; }
-.individuel-excel table.individuel .fige-d1 { position: sticky; z-index: 1; text-align: right; background: var(--surface); }
-.individuel-excel table.individuel .fige-d1 { right: 0; width: var(--d1); min-width: var(--d1); max-width: var(--d1); box-shadow: inset 1px 0 0 var(--rule-strong); }
-.rapport-excel.individuel-excel .panneau table.individuel thead th.fige-d1 { z-index: 3; background: var(--navy); }
-.rapport-excel.individuel-excel .panneau table.individuel tr.groupe .fige-d1 { background: var(--rapport-groupe); }
-/* R8 : mois en colonnes, rubriques en lignes ; staff en petit sous chaque montant ; ▸ Brut réel déplie ses composantes */
-.individuel-excel table.individuel .depli-ligne { all: unset; cursor: pointer; font-weight: var(--fw-bold); }
-.individuel-excel table.individuel .depli-ligne:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
-.individuel-excel table.individuel .depli-ligne { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; }
-.individuel-excel table.individuel .depli-ligne .chevron { display: inline-grid; place-items: center; width: 20px; height: 20px; font-size: 14px; color: var(--navy); border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); }
-.individuel-excel table.individuel .depli-ligne:hover .chevron { border-color: var(--navy); }
-.rapport-excel.individuel-excel .panneau table.individuel tbody th[scope="row"] { white-space: nowrap; text-align: left; box-shadow: inset -1px 0 0 var(--rule-strong); }
-.individuel-excel table.individuel td .staff { display: block; font-size: 10.5px; line-height: 1.1; color: var(--muted); font-style: normal; font-weight: 400; }
-.individuel-excel table.individuel tbody td { min-width: 72px; }
-.individuel-excel table.individuel tbody tr { background: var(--paper); }
-.rapport-excel.individuel-excel .panneau table.individuel tr.brut { background: var(--rapport-groupe); }
-.rapport-excel.individuel-excel .panneau table.individuel tr.brut > * { font-weight: var(--fw-bold); }
-.rapport-excel.individuel-excel .panneau table.individuel tr.compo > * { color: var(--muted); font-style: italic; }
-.rapport-excel.individuel-excel .panneau table.individuel tr.compo th { padding-left: 1.8em; font-weight: 400; }
-.rapport-excel.individuel-excel .panneau table.individuel tr.compo.dernier > * { border-bottom: 1px solid var(--rule-strong); }
-.rapport-excel.individuel-excel .panneau table.individuel tr.section > * { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; padding-top: 10px; }
-.rapport-excel.individuel-excel .panneau table.individuel tr.hors > * { color: var(--muted); }
-.rapport-excel.individuel-excel .panneau table.individuel td.zero { color: var(--muted); opacity: .7; }
-.rapport-excel.individuel-excel .panneau table.individuel tr.act, .rapport-excel.individuel-excel .panneau table.individuel tr.act .fige-d1 { background: var(--info-soft); }
-.rapport-excel.individuel-excel .panneau table.individuel tr.sous .fige-d1 { background: var(--paper); }
-.rapport-excel.individuel-excel .panneau table.individuel tr.total .fige-d1 { background: var(--peche); }
-.rapport-excel.individuel-excel .panneau table.individuel { border-collapse: separate; border-spacing: 0; }
-.rapport-excel.individuel-excel .panneau table.individuel th, .rapport-excel.individuel-excel .panneau table.individuel td { border-right: 1px solid var(--rule-strong); }
-.rapport-excel.individuel-excel .panneau table.individuel thead th { border-right-color: rgba(255, 255, 255, .18); }
-.rapport-excel.individuel-excel .panneau table.individuel thead th.fige-g { white-space: nowrap; max-width: none; }
-/* Activité du périmètre : colonnes en fin de partie défilante, séparées des rubriques */
-.rapport-excel.individuel-excel .panneau table.individuel .activite { min-width: 84px; }
-.rapport-excel.individuel-excel .panneau table.individuel .activite.debut { box-shadow: inset 2px 0 0 var(--navy); }
-/* Activité : hors total comme les colonnes exclues, mais d'une autre nature (pas une charge) : bleu, trame verticale */
-.individuel-excel { --trame-activite: repeating-linear-gradient(90deg, transparent 0 6px, color-mix(in srgb, var(--navy) 7%, transparent) 6px 7px); }
-.rapport-excel.individuel-excel .panneau table.individuel thead th.activite { background: var(--info-soft); color: var(--navy); }
-.rapport-excel.individuel-excel .panneau table.individuel tbody:not(.pied-fige) td.activite { color: var(--muted); background-image: var(--trame-activite); }
-.individuel-excel .legende-activite { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--navy); }
-.individuel-excel .legende-activite::before { content: ''; width: 18px; height: 12px; border-left: 2px solid var(--navy); background: var(--info-soft) var(--trame-activite); }
-/* Lignes Total MS et Total Staff figées en bas du tableau (Individuel seulement) */
-.rapport-excel.individuel-excel .panneau table.individuel tbody.pied-fige { position: sticky; bottom: 0; z-index: 2; }
 
 /* Navigation figée : le défilement d'un tableau ne fait jamais bouger la page, la barre d'application ni les filtres */
 html, body { overscroll-behavior: none; }
@@ -1396,19 +1339,10 @@ table.points td.cellule-ok.cellule-cible::after { border-color: #147a41; }
 
   /* Mensuel, Annuel, DONNEES, Individuel : même hauteur de ligne que le Résumé dans toutes les sections */
   .rapport-excel .panneau table.dense th, .rapport-excel .panneau table.dense td,
-  .rapport-excel .snap-colonne table.dense th, .rapport-excel .snap-colonne table.dense td,
-  .rapport-excel.individuel-excel .panneau table.individuel th, .rapport-excel.individuel-excel .panneau table.individuel td { padding-block: var(--ligne-pad); line-height: 1.35; }
+  .rapport-excel .snap-colonne table.dense th, .rapport-excel .snap-colonne table.dense td { padding-block: var(--ligne-pad); line-height: 1.35; }
   .rapport-excel .panneau table.dense thead th { padding-block: .375rem; }
   /* Sous-lignes (Eff des sites, Staff de l'individuel) plus basses que la ligne principale */
   .rapport-excel .panneau table.dense tr.sous th, .rapport-excel .panneau table.dense tr.sous td, .rapport-excel .panneau table.dense tr.staff > * { padding-block: .125rem; }
-  /* Individuel : 24 lignes et 2 totaux, ligne du mois un cran plus basse pour tenir à l'écran */
-  .rapport-excel.individuel-excel .panneau table.individuel th, .rapport-excel.individuel-excel .panneau table.individuel td { padding-block: calc(var(--ligne-pad) - .1875rem); }
-  .rapport-excel.individuel-excel .panneau table.individuel tr.sous th, .rapport-excel.individuel-excel .panneau table.individuel tr.sous td { padding-block: .0625rem; }
-  .rapport-excel.individuel-excel .panneau table.individuel thead th { padding-block: .3125rem; line-height: 1.2; }
-  /* Individuel : le panneau occupe toute la hauteur restante, les lignes se partagent l'espace (plus de vide sous la note) */
-  .rapport-excel.individuel-excel > .panneau { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
-  .rapport-excel.individuel-excel > .panneau > .panneau-corps { flex: 1 1 0; min-height: 0; }
-  .rapport-excel.individuel-excel .panneau table.individuel { height: 100%; }
   /* Sections Mensuel/Annuel : hauteur naturelle des lignes un cran plus basse (les tableaux s'étirent ensuite
      sur la section), pour que les plus longs tiennent sans défilement */
   .rapport-excel .snap-section table.dense th, .rapport-excel .snap-section table.dense td { padding-block: calc(var(--ligne-pad) - .25rem); }
@@ -1798,11 +1732,6 @@ html:has(.rapport-pdf) { font-size: 14px !important; background: var(--paper); }
 .rapport-pdf .panneau table.dense { width: 100%; }
 .rapport-pdf .resume-excel :is(.suivi, .suivi table, .suivi tr) { height: auto !important; }
 .rapport-pdf .resume-excel .suivi :is(th, td) { padding-block: 2px !important; line-height: 1.25; }
-.rapport-pdf table.individuel { font-size: 7px !important; }
-.rapport-pdf table.individuel :is(th, td) { padding-inline: 2px !important; min-width: 0 !important; }
-.rapport-pdf table.individuel thead th { white-space: normal !important; }
-.rapport-pdf table.individuel tbody :is(th, td) { white-space: nowrap; }
-.rapport-pdf table.individuel tbody th[scope='row'] { position: static !important; min-width: 0 !important; }
 .rapport-pdf .page-ecran { height: auto; display: block; }
 .rapport-pdf .snap-zone { flex: none; }
 .rapport-pdf .snap-scroll { height: auto; overflow: visible; display: flex; flex-direction: column; gap: var(--sp-4); scroll-snap-type: none; }
@@ -2213,3 +2142,73 @@ th[title] { cursor: help; }
   .filtres-sep { display: none; }
   .filtres-entete > .filtres-perimetre { order: 3; flex-basis: 100%; }
 }
+
+/* Reporting individuel (maquette individuel-v3) : identité, 4 cartes, blocs repliables ; Total, période comparée et
+   variation figés à droite ; mois défilants. Angles droits, rayon seulement sur les boutons. */
+.indiv-corps { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-4); }
+.indiv-ident { background: var(--paper); border: 1px solid var(--rule); border-left: 3px solid var(--navy); padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3) var(--sp-5); }
+.indiv-ident .nom { font-weight: 700; color: var(--navy); font-size: var(--fs-base); }
+.indiv-ident dl { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); margin: 0; }
+.indiv-ident dt { color: var(--muted); font-size: var(--fs-xs); }
+.indiv-ident dd { margin: 0; }
+.indiv-cartes { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--paper); border: 1px solid var(--rule); }
+.indiv-carte { padding: 10px 16px; min-width: 0; }
+.indiv-carte + .indiv-carte { border-left: 1px solid var(--rule); }
+.indiv-carte h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); display: flex; justify-content: space-between; gap: var(--sp-2); }
+.indiv-carte .val { font: 700 22px/1.25 var(--font-display); color: var(--navy); font-variant-numeric: tabular-nums; }
+.indiv-carte .val small { font-size: var(--fs-xs); color: var(--muted); font-weight: 400; margin-left: 4px; }
+.indiv-carte .sous { color: var(--muted); font-size: var(--fs-xs); }
+.indiv-carte.info .val { color: var(--rapport-hors-total-texte); }
+@media (max-width: 760px) { .indiv-cartes { grid-template-columns: repeat(2, 1fr); } .indiv-carte:nth-child(3) { border-left: 0; } .indiv-carte:nth-child(n+3) { border-top: 1px solid var(--rule); } }
+.indiv-seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: var(--radius); overflow: hidden; }
+.indiv-seg button { border: 0; background: var(--paper); color: var(--ink); padding: 6px 12px; font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.indiv-seg button + button { border-left: 1px solid var(--rule-strong); }
+.indiv-seg button[aria-pressed='true'] { background: var(--navy); color: #fff; }
+.indiv-bloc { background: var(--paper); border: 1px solid var(--rule); flex: 0 0 auto; }
+.indiv-bloc .bloc-tete { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); min-height: 50px; padding: 7px 14px; border-bottom: 1px solid var(--rule); }
+.indiv-bloc .bloc-tete h2 { margin: 0; font-size: var(--fs-base); color: var(--navy); }
+.indiv-bloc .resume { color: var(--muted); font-weight: 400; font-size: var(--fs-sm); }
+.indiv-bloc button.plier { all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px; border-radius: var(--radius); }
+.indiv-bloc :is(button.plier, .depli):focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.indiv-bloc.hors .bloc-tete:has(button[aria-expanded='false']) { border-bottom: 0; }
+.indiv-defile { overflow-x: auto; }
+.indiv-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.indiv-table col.rub { width: 200px; } .indiv-table col.mois { width: 86px; } .indiv-table col.tot { width: 110px; }
+.indiv-table col.cmp { width: 100px; } .indiv-table col.var { width: 68px; }
+.indiv-table :is(th, td) { padding: 7px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; text-align: right; }
+.indiv-table thead th { background: var(--navy); color: #fff; font-weight: 700; text-transform: uppercase; font-size: 11.5px; letter-spacing: .02em; }
+.indiv-table thead th:first-child { text-align: left; position: sticky; left: 0; z-index: 2; }
+.indiv-table thead th.tot { background: var(--ink); }
+.indiv-table tbody th { text-align: left; position: sticky; left: 0; z-index: 1; background: var(--paper); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.indiv-table td.tot { font-weight: 700; background: var(--paper-2); border-left: 1px solid var(--rule-strong); }
+.indiv-table td.cmp { color: var(--muted); }
+.indiv-table td:is(.zero, .vide) { color: var(--muted-2); }
+.indiv-table tbody tr:hover > * { background: var(--surface-hover); }
+.indiv-table .var.defavorable { color: var(--red-deep); font-weight: 700; }
+.indiv-table .var.favorable { color: var(--success); font-weight: 700; }
+.indiv-carte .var.defavorable { color: var(--red-deep); } .indiv-carte .var.favorable { color: var(--success); }
+.indiv-table .depli { all: unset; cursor: pointer; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+.indiv .chev { color: var(--navy); font-size: 10px; display: inline-block; transition: transform .15s; }
+.indiv [aria-expanded='true'] > .chev { transform: rotate(90deg); }
+.indiv-table tr.compo th { padding-left: 34px; color: var(--muted); }
+.indiv-table tr.compo td { color: var(--muted); }
+.indiv-table .poignee { visibility: hidden; color: var(--muted-2); cursor: grab; margin-right: 6px; }
+.indiv-table tr:hover .poignee, .indiv-table th:focus-visible .poignee { visibility: visible; }
+.indiv-table tbody th[draggable] { cursor: grab; }
+.indiv-table tbody th[data-glisse] { opacity: .5; }
+.indiv-table tbody th[data-cible] { box-shadow: inset 0 -3px 0 var(--peche); }
+.indiv-table tfoot :is(th, td) { background: var(--rapport-total); font-weight: 700; border-top: 2px solid var(--navy); border-bottom: 0; }
+.indiv-table tfoot th { text-align: left; position: sticky; left: 0; z-index: 1; }
+.indiv-bloc.hors .indiv-table tbody :is(th, td) { color: var(--rapport-hors-total-texte); }
+.indiv-table :is(.tot, .cmp, .var) { position: sticky; z-index: 1; }
+.indiv-table .var { right: 0; } .indiv-table .cmp { right: 68px; } .indiv-table .tot { right: 168px; }
+.indiv-table tbody :is(.cmp, .var) { background: var(--paper); }
+.indiv-table thead :is(.cmp, .var) { background: var(--navy); z-index: 2; } .indiv-table thead .tot { z-index: 2; }
+.indiv-table tfoot :is(.tot, .cmp, .var) { background: var(--rapport-total); }
+.indiv-corps > .note { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
+.indiv.maj .indiv-table { opacity: .45; }
+@media (prefers-reduced-motion: reduce) { .indiv .chev { transition: none; } }
+.rapport-pdf .indiv-corps { overflow: visible; display: block; }
+.rapport-pdf .indiv-defile { overflow: visible; }
+.rapport-pdf .indiv-table :is(th, td) { position: static !important; }
+.rapport-pdf .indiv-table { min-width: 0 !important; font-size: 8px; }

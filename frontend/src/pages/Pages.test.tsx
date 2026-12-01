@@ -25,14 +25,20 @@ function routes(avecMarge: boolean, perms: string[]) {
     if (url.includes('/rapports/periodes')) return [{ annee: 2026, mois: 2 }]
     if (url.includes('/rapports/filtres')) return { services: [], sites: [], types_site: ['principal', 'agence'], postes: ['Chef atelier'] }
     if (url.includes('/rapports/individuel/tous')) return {
-        annee: 2026, matricule: null, nom: null,
+        annee: 2026, matricule: null, nom: null, du: '2026-01-01', au: '2026-02-28', cmp_du: '2025-01-01', cmp_au: '2025-02-28', nb_salaries: 2,
         rubriques: ['Salaire brut garanti', 'Commission', 'Primes de productivité', 'Brut réel', 'Logement site déporté'],
         exclues: ['Salaire brut garanti', 'Commission', 'Primes de productivité'],
         mois: [
-          { mois: 1, present: true, effectif: 2, deporte: false, total: '1150',
+          { mois: 1, annee: 2026, present: true, effectif: 2, deporte: false, total: '1150',
             montants: { 'Salaire brut garanti': '900', Commission: '250', 'Primes de productivité': '40', 'Brut réel': '1150', 'Logement site déporté': '0' },
             staff: { 'Salaire brut garanti': 2, Commission: 1, 'Primes de productivité': 1, 'Brut réel': 2, 'Logement site déporté': 0 } },
-          { mois: 2, present: false },
+          { mois: 2, annee: 2026, present: false },
+        ],
+        mois_cmp: [
+          { mois: 1, annee: 2025, present: true, effectif: 1, deporte: false, total: '1000',
+            montants: { 'Salaire brut garanti': '800', Commission: '200', 'Primes de productivité': '0', 'Brut réel': '1000', 'Logement site déporté': '0' },
+            staff: { 'Salaire brut garanti': 1, Commission: 1, 'Primes de productivité': 0, 'Brut réel': 1, 'Logement site déporté': 0 } },
+          { mois: 2, annee: 2025, present: false },
         ],
       }
     if (url.includes('/rapports/salaries')) return [{ matricule: 'E1', nom: 'Ann' }]
@@ -338,25 +344,36 @@ test('Individuel : tous les salariés par défaut, mois en colonnes', async () =
   rendu(<Individuel />, '/individuel', ['report:read', 'nominatif:read'])
   expect(await screen.findByRole('region', { name: 'Reporting individuel' })).toBeInTheDocument()
   await screen.findAllByText(/1\s?150/)
-  // R8 : mois en colonnes, total de l'année à droite
-  expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Rubrique', 'Janv.', 'Févr.', 'Total 2026'])
-  // rubriques comptées, TOTAL MENSUEL, puis hors total ; composantes du brut réel repliées
-  const lignes = () => screen.getAllByRole('rowheader').map((th) => th.textContent?.replace(/[▸▾]\s*/, ''))
-  expect(lignes()).toEqual(['Brut réel', 'Logement site déporté', 'TOTAL MENSUEL', 'Hors total (non compté)', 'Primes de productivité'])
+  // R8 : mois en colonnes, puis Total, période comparée (son année) et variation figés à droite
+  expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Rubrique', 'Janv.', 'Févr.', 'Total', '2025', 'Var.'])
+  // rubriques comptées puis TOTAL en pied ; hors total plié ; composantes du brut réel repliées
+  const lignes = () => screen.getAllByRole('rowheader').map((th) => th.textContent?.replace(/[▶⠿]\s*/g, ''))
+  expect(lignes()).toEqual(['Brut réel', 'Logement site déporté', 'TOTAL'])
   const brut = screen.getByRole('button', { name: /Brut réel/ })
   const ligneBrut = brut.closest('tr')!
-  // montant et staff dans la même case ; février sans données : « - »
-  expect(ligneBrut.cells[1]).toHaveTextContent(/1\s?150\s*2 staff/)
+  // février sans données : « - » ; total, comparé, variation
+  expect(ligneBrut.cells[1]).toHaveTextContent(/^1\s?150$/)
   expect(ligneBrut.cells[2]).toHaveTextContent('-')
+  expect(ligneBrut.cells[3]).toHaveTextContent(/^1\s?150$/)
+  expect(ligneBrut.cells[4]).toHaveTextContent(/^1\s?000$/)
+  expect(ligneBrut.cells[5]).toHaveTextContent(/\+15/)
   // logement sans objet hors site déporté
   expect(screen.getByRole('rowheader', { name: 'Logement site déporté' }).closest('tr')!.cells[1]).toHaveTextContent('-')
   expect(brut).toHaveAttribute('aria-expanded', 'false')
   fireEvent.click(brut)
   expect(brut).toHaveAttribute('aria-expanded', 'true')
   expect(lignes().slice(0, 3)).toEqual(['Brut réel', 'Salaire brut garanti', 'Commission'])
-  expect(screen.getByRole('rowheader', { name: 'Salaire brut garanti' }).closest('tr')!.cells[1]).toHaveTextContent(/900\s*2 staff/)
+  expect(screen.getByRole('rowheader', { name: 'Salaire brut garanti' }).closest('tr')!.cells[1]).toHaveTextContent(/^900$/)
   fireEvent.click(brut)
   expect(screen.queryByRole('rowheader', { name: 'Salaire brut garanti' })).toBeNull()
+  // hors total : déplié à la demande
+  fireEvent.click(screen.getByRole('button', { name: /Hors total/ }))
+  expect(screen.getByRole('rowheader', { name: 'Primes de productivité' })).toBeInTheDocument()
+  // personnes concernées : effectifs par rubrique, moyenne, pied « EFFECTIF PAYÉ »
+  fireEvent.click(screen.getByRole('button', { name: 'Personnes concernées' }))
+  expect(ligneBrut.cells[1]).toHaveTextContent(/^2$/)
+  expect(screen.getAllByRole('columnheader', { name: 'Moyenne' }).length).toBeGreaterThan(0)
+  expect(screen.getByRole('rowheader', { name: 'EFFECTIF PAYÉ' })).toBeInTheDocument()
 })
 
 test('Individuel sans nominatif:read : renvoyé au Résumé, la page n’est pas révélée', async () => {
