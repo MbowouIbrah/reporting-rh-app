@@ -85,7 +85,7 @@ def test_embauche_posterieure_au_mois_annonce(paie, db):  # noqa: F811
     assert pb["code"] == "MOIS_A_CONFIRMER"
     assert any("E001 le 15/10/2026" in i for i in pb["indices"])
     assert pb["options"][0] == {"action": "lire", "annee": 2026, "mois": 10,
-                                "libelle": "Lire le fichier comme la paie de octobre 2026"}
+                                "libelle": "Lire le fichier comme la paie d'octobre 2026"}
 
 
 def test_mois_inattendu_puis_confirme_sans_publication_auto(paie, db, monkeypatch):  # noqa: F811
@@ -121,7 +121,7 @@ def test_mois_deja_integre_renvoi_proche_ou_contenu_different(paie, db):  # noqa
     lot = dossier.traiter(db, ecrire(paie, "BrutFinal1026 corrige.csv", proche))
     pb = probleme(lot)
     assert any("renvoi corrigé" in i for i in pb["indices"])
-    assert pb["options"][0]["mois"] == 10 and "paie de octobre 2026 : il remplace" in pb["options"][0]["libelle"]
+    assert pb["options"][0]["mois"] == 10 and "paie d'octobre 2026 : il remplace" in pb["options"][0]["libelle"]
     assert "version corrigée" in pb["phrase"]
     autre = dossier.traiter(db, ecrire(paie, "BrutFinal1026 bis.csv", trois(BRUT="1", **{"SALAIRE DE BASE": "2"})))
     pb = probleme(autre)
@@ -263,3 +263,8 @@ def test_a_mois_egal_l_original_passe_avant_sa_copie(paie, db):  # noqa: F811
     deposer(paie)
     assert dossier.passage(dossier=paie) == 2
     assert etats(db) == {"BrutFinal1026.csv": "en_verification", "BrutFinal1026 (1).csv": "fichier_a_regler"}
+
+
+def test_elision_des_mois():
+    assert fichier.de((2026, 8)) == "d'août 2026" and fichier.de((2026, 10)) == "d'octobre 2026"
+    assert fichier.de((2026, 9)) == "de septembre 2026"

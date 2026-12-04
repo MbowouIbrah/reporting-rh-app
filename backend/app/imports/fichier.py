@@ -5,7 +5,7 @@ fichier pour un mois, l'écarter, remplacer le fichier en cours…). Le détail 
 (`Probleme.dict()`) : stocké dans le lot pour un fichier du dossier, renvoyé en 409 pour un envoi manuel."""
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import UTC, date
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -27,6 +27,12 @@ Mois = tuple[int, int]  # (année, mois)
 
 def libelle(p: Mois) -> str:
     return f"{NOMS_MOIS[p[1] - 1]} {p[0]}"
+
+
+def de(p: Mois) -> str:
+    """« d'août 2026 », « de septembre 2026 » (élision devant une voyelle)."""
+    m = libelle(p)
+    return f"d'{m}" if m[0] in "aeiouéè" else f"de {m}"
 
 
 def suivant(p: Mois) -> Mois:
@@ -58,7 +64,7 @@ class Probleme:
 
 def _lire(p: Mois, texte: str | None = None) -> dict:
     return {"action": "lire", "annee": p[0], "mois": p[1],
-            "libelle": texte or f"Lire le fichier comme la paie de {libelle(p)}"}
+            "libelle": texte or f"Lire le fichier comme la paie {de(p)}"}
 
 
 ECARTER = {"action": "ecarter", "libelle": "Écarter ce fichier : rien n'est enregistré"}
@@ -74,7 +80,9 @@ def illisible(message: str) -> Probleme:
 
 
 def second_fichier(nom: str, periode: Mois, autre: LotImport, modifications: int) -> Probleme:
-    recu = autre.cree_le.strftime("%d/%m à %H:%M") if autre.cree_le else ""
+    # Heure locale du serveur (la base garde l'UTC ; SQLite la rend sans fuseau).
+    cree = autre.cree_le.replace(tzinfo=autre.cree_le.tzinfo or UTC).astimezone() if autre.cree_le else None
+    recu = cree.strftime("%d/%m à %H:%M") if cree else ""
     fait = f" : {modifications} modification(s) déjà faite(s)" if modifications else ""
     perte = f" (les {modifications} modification(s) faites sont perdues)" if modifications else ""
     return Probleme(
@@ -204,11 +212,11 @@ def controler_mois(db: Session, feuille: Feuille, rubriques: list[str], annonce:
             pct = "moins de 0,1" if part and pct == "0" else pct
             if part <= SEUIL_RESSEMBLANCE:
                 proche = True
-                indices.append(f"Seulement {pct} % des montants diffèrent de la paie de {libelle(annonce)} "
+                indices.append(f"Seulement {pct} % des montants diffèrent de la paie {de(annonce)} "
                                "déjà intégrée : il s'agit probablement d'un renvoi corrigé de ce mois.")
                 candidats.append(annonce)
             else:
-                indices.append(f"{pct} % des montants diffèrent de la paie de {libelle(annonce)} : ce n'est "
+                indices.append(f"{pct} % des montants diffèrent de la paie {de(annonce)} : ce n'est "
                                "pas un nouvel envoi du même fichier.")
         if annonce > (aujourd_hui.year, aujourd_hui.month):
             indices.append(f"{libelle(annonce).capitalize()} n'est pas encore commencé.")
@@ -222,7 +230,7 @@ def controler_mois(db: Session, feuille: Feuille, rubriques: list[str], annonce:
     propose = candidats[0] if candidats else annonce
     if choisi and du_nom and du_nom != annonce:
         code, titre = "MOIS_DIFFERENT", "Mois du fichier différent du mois choisi"
-        phrase = (f"Vous intégrez la paie de {libelle(annonce)}, mais le nom du fichier indique "
+        phrase = (f"Vous intégrez la paie {de(annonce)}, mais le nom du fichier indique "
                   f"{libelle(du_nom)}.")
     else:
         code, titre = "MOIS_A_CONFIRMER", "Mois du fichier à confirmer"
@@ -236,10 +244,10 @@ def controler_mois(db: Session, feuille: Feuille, rubriques: list[str], annonce:
             phrase = f"{source} {libelle(annonce)}, mais certains indices ne correspondent pas à ce mois."
     remplace = " : il remplace la paie déjà intégrée (chaque ligne changée sera à vérifier)" \
         if dossier and annonce in en_base else ""
-    options = [_lire(propose, f"Lire le fichier comme la paie de {libelle(propose)}"
+    options = [_lire(propose, f"Lire le fichier comme la paie {de(propose)}"
                               f"{remplace if propose == annonce else ''}")]
     if propose != annonce:
-        options.append(_lire(annonce, f"Lire le fichier comme la paie de {libelle(annonce)}{remplace}"))
+        options.append(_lire(annonce, f"Lire le fichier comme la paie {de(annonce)}{remplace}"))
     options += [AUTRE_MOIS, ECARTER]
     return Probleme(code, titre, phrase, indices,
                     f"Les indices désignent {libelle(propose)}. Le mois choisi est enregistré avec le fichier ; "
