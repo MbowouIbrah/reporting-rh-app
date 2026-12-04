@@ -55,11 +55,22 @@ def correspondance(db: Session) -> dict[str, str]:
         select(CorrespondancePaie, Rubrique.libelle).join(Rubrique, Rubrique.id == CorrespondancePaie.rubrique_id))}
 
 
-def _decoder(contenu: bytes) -> str:
+def _decoder(contenu: bytes) -> tuple[str, bool]:
+    """(texte, lu en Latin-1) : UTF-8 d'abord, Latin-1 (export Windows) sinon."""
     try:
-        return contenu.decode("utf-8-sig")
+        return contenu.decode("utf-8-sig"), False
     except UnicodeDecodeError:
-        return contenu.decode("latin-1")
+        return contenu.decode("latin-1"), True
+
+
+def _separateur(entete: list[str]) -> str | None:
+    """Séparateur visiblement utilisé à la place du point-virgule (en-tête lu en une seule colonne)."""
+    if len(entete) != 1:
+        return None
+    for sep, nom in ((",", "des virgules"), (chr(9), "des tabulations"), ("|", "des barres verticales")):
+        if entete[0].count(sep) >= 2:
+            return nom
+    return None
 
 
 def _cellule(row: list[str], j: int | None) -> str:
@@ -74,7 +85,8 @@ def lire_csv(contenu: bytes, rubriques: list[str], liens: dict[str, str], annee:
     compte pour 0, toutes vides : pas de montant. Les colonnes sans lien sont ignorées."""
     if len(contenu) > MAX_OCTETS:
         raise FichierIllisible("Fichier trop volumineux (20 Mo maximum).")
-    lecteur = csv.reader(io.StringIO(_decoder(contenu), newline=""), delimiter=";")
+    texte_csv, latin1 = _decoder(contenu)
+    lecteur = csv.reader(io.StringIO(texte_csv, newline=""), delimiter=";")
     entete: list[str] | None = None
     lignes: list[tuple[int, list[str]]] = []
     try:
@@ -89,12 +101,29 @@ def lire_csv(contenu: bytes, rubriques: list[str], liens: dict[str, str], annee:
         raise FichierIllisible("Fichier CSV vide.")
     # Première colonne portant chaque nom : une colonne en double n'est pas additionnée deux fois.
     position: dict[str, int] = {}
+    doubles: list[str] = []
     for j, h in enumerate(entete):
+        if norm(h) in position and norm(h) and h.strip() not in doubles:
+            doubles.append(h.strip())
         position.setdefault(norm(h), j)
     manquantes = [lib for cle, lib in SOURCES.items() if cle not in position]
+    if manquantes and (sep := _separateur(entete)):
+        raise FichierIllisible(f"Les colonnes sont séparées par {sep} et non par des points-virgules (« ; ») : "
+                               "aucune colonne attendue (Matricule, Intitulé établissement…) n'a été trouvée.")
     if manquantes:
         raise FichierIllisible("Ce fichier ne ressemble pas à un export de paie : colonne(s) absente(s) : "
                                + ", ".join(manquantes) + ".")
+    # Colonne lue présente plusieurs fois avec des valeurs différentes : seule la première compte, on le dit.
+    lues = set(SOURCES) | set(PROFIL) | {DEPARTEMENT} | set(liens)
+    avis = []
+    for h in doubles:
+        js = [j for j, x in enumerate(entete) if norm(x) == norm(h)]
+        if norm(h) in lues and any(len({_cellule(r, j) for j in js}) > 1 for _n, r in lignes):
+            avis.append(("COLONNE_EN_DOUBLE", f"La colonne « {h} » apparaît {len(js)} fois avec des valeurs "
+                                              "différentes : seule la première est lue."))
+    if latin1:
+        avis.append(("ENCODAGE_LATIN1", "Le fichier n'est pas enregistré en UTF-8 : il a été lu comme un export "
+                                        "Windows (Latin-1). Vérifiez les accents des noms et des intitulés."))
     par_rubrique: dict[str, list[int]] = {r: [] for r in rubriques}
     for cle, rub in liens.items():
         if rub in par_rubrique and cle in position:
@@ -131,4 +160,4 @@ def lire_csv(contenu: bytes, rubriques: list[str], liens: dict[str, str], annee:
             v["nature du contrat"] or None, None, v["intitule etablissement"] or None,
             v["intitule service"] or None, *(montant(row, par_rubrique[r]) for r in rubriques),
             *(_cellule(row, j) or None for j in profil.values()))))
-    return Feuille(1, [*ENTETES, *rubriques, *profil], sortie, None, {}, departements)
+    return Feuille(1, [*ENTETES, *rubriques, *profil], sortie, None, {}, departements, avis)

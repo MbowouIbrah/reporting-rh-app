@@ -2297,3 +2297,31 @@ th[title] { cursor: help; }
   .detail-kpi table.rep th, .detail-kpi table.cles th { width: auto !important; }
   .detail-kpi table.rep .part { padding-left: 8px; }
 }
+
+/* Groupe 0 « Le fichier » : problème du fichier entier, même carte qu'une anomalie (maquette parcours-paie). */
+.carte-fichier { background: var(--paper); border: 1px solid var(--rule-strong); border-left: 4px solid var(--red); margin: 0 0 var(--sp-3); max-width: 110ch; }
+.carte-fichier-groupe { margin: 0; padding: 8px 16px; font-size: var(--fs-sm); color: var(--muted); border-bottom: 1px solid var(--rule); }
+.carte-fichier-tete { display: flex; align-items: center; gap: 10px; padding: 12px 16px 4px; }
+.carte-fichier-tete h3 { margin: 0; font-size: var(--fs-base); color: var(--ink); }
+.niveau-bloquant { font-size: var(--fs-xs); font-weight: 700; padding: 1px 7px; background: var(--red-soft); color: var(--red-deep); }
+.carte-fichier-phrase { margin: 4px 0 0; padding: 0 16px; font-size: var(--fs-base); color: var(--ink); }
+.carte-fichier-indices { margin: 8px 0 0; padding: 0 16px 0 36px; color: var(--ink); }
+.carte-fichier-indices li { margin: 4px 0; }
+.carte-fichier-solution { margin: 12px 16px 16px; border: 1px solid var(--rule); }
+.carte-fichier-propo { margin: 0; padding: 10px 14px; background: var(--success-soft); border-left: 3px solid var(--success); }
+.carte-fichier-propo.aucune { background: var(--paper-2); border-left-color: var(--rule-strong); }
+.carte-fichier-options { border: 0; margin: 0; padding: 10px 14px 4px; display: grid; gap: 6px; }
+.carte-fichier-options legend { padding: 0; margin-bottom: 4px; font-size: var(--fs-sm); color: var(--muted); }
+.carte-fichier-option { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--rule); }
+.carte-fichier-option label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.carte-fichier-option:hover { background: var(--surface-hover); }
+.carte-fichier-option:has(input:checked) { border-color: var(--navy); background: var(--info-soft); }
+.carte-fichier-option select, .carte-fichier-option input[type="number"] { border: 1px solid var(--rule-strong); padding: 4px 8px; background: var(--paper); }
+.carte-fichier-option input[type="number"] { width: 7ch; }
+.carte-fichier-option .badge-reco { margin-left: auto; font-size: var(--fs-xs); font-weight: 700; color: var(--success); background: var(--success-soft); padding: 1px 8px; white-space: nowrap; }
+.carte-fichier-pied { display: flex; justify-content: flex-end; padding: 8px 14px 12px; }
+
+/* Alerte « Import à traiter » (toutes les pages sauf l'écran d'import) : non fermable, un seul bouton. */
+.alerte-import { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); padding: 8px 16px; background: var(--red-soft); color: var(--red-deep); border-bottom: 1px solid var(--red); font-size: var(--fs-sm); }
+.alerte-import p { margin: 0; }
+.compteur-menu { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 4px; background: var(--red); color: var(--paper); font-size: var(--fs-xs); font-weight: 700; }

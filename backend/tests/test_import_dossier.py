@@ -140,13 +140,15 @@ def test_fichier_en_cours_d_ecriture_repris_plus_tard(paie, db, monkeypatch):
     assert dossier.traiter(db, "BrutFinal1026.csv") is not None
 
 
-def test_fichier_illisible_en_auto_ne_plante_pas(paie, db):
+def test_fichier_illisible_devient_un_import_a_traiter(paie, db):
+    """Groupe 0 : le fichier n'est pas lu, un lot sans ligne porte le problème ; il n'est pas relu ensuite."""
     (paie / "BrutFinal1026.csv").write_bytes(b"Matricule;Nom\r\nE1;X\r\n")
-    assert dossier.traiter(db, "BrutFinal1026.csv") is None
-    with pytest.raises(HTTPException) as e:
-        dossier.traiter(db, "BrutFinal1026.csv", auto=False)
-    assert e.value.status_code == 422
-    assert db.scalar(select(LotImport.id)) is None
+    lot = dossier.traiter(db, "BrutFinal1026.csv")
+    assert (lot.statut, lot.nb_lignes, lot.feuille) == ("rejete", 0, None)
+    assert lot.stats["fichier"]["code"] == "FICHIER_ILLISIBLE"
+    assert [o["action"] for o in lot.stats["fichier"]["options"]] == ["ecarter"]
+    assert etats(db) == {"BrutFinal1026.csv": "fichier_a_regler"}
+    assert dossier.passage(dossier=paie) == 0
 
 
 @pytest.mark.parametrize("nom", ["../secret.csv", "..", "sous/BrutFinal1026.csv", "a\\b.csv", "C:\\x.csv",
@@ -318,8 +320,11 @@ def test_publication_automatique_jamais_sur_des_lignes_deja_entrees(paie, db, ma
     monkeypatch.setattr(service, "publication_auto", lambda db: True)
     deposer(paie)
     assert dossier.traiter(db, "BrutFinal1026.csv").statut == "valide"
-    deposer(paie, BRUT="160 000")  # même mois, montant changé : l'admin choisit Remplacer ou Garder
-    assert dossier.traiter(db, "BrutFinal1026.csv").statut == "pret"
+    deposer(paie, BRUT="160 000")  # même mois, montant changé : mois à confirmer, puis Remplacer ou Garder
+    lot = dossier.traiter(db, "BrutFinal1026.csv")
+    assert lot.stats["fichier"]["code"] == "MOIS_A_CONFIRMER"
+    lot = dossier.decider(db, admin_id(db), lot.id, "lire", 2026, 10)
+    assert lot.statut == "pret" and lot.feuille["mois_confirme"] is True
 
 
 def test_publication_automatique_apres_le_dernier_probleme_regle(paie, db, make_client, monkeypatch):

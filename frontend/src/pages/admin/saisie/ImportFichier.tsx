@@ -1,11 +1,12 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, queryRetry } from '../../../api/client'
-import { envoyerFichier, lireAnomalies, lireLot, urlRapport, type Lot } from '../../../api/saisie'
+import { deciderFichier, envoyerFichier, lireAnomalies, lireLot, problemeDuLot, urlRapport, type Lot, type ProblemeFichier } from '../../../api/saisie'
 import Etat from '../../../components/Etat'
 import { Bouton, ChoixFichier } from '../../../components/Kit'
 import { MOIS } from '../../../lib/format'
 import BarreParcours from './BarreParcours'
+import CarteFichier, { type DecisionFichier } from './CarteFichier'
 import Etapes from './Etapes'
 import FormulesRefusees, { CODES_FORMULE } from './FormulesRefusees'
 import PointsAttention, { aConfirmer, repartir, VOLET_ERREURS } from './PointsAttention'
@@ -27,20 +28,25 @@ interface Props {
 
 /** Analyse d'un fichier : prêt -> aperçu ; refusé -> erreurs à corriger dans Excel, rapport téléchargeable. */
 export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour }: Props) {
-  const [etat, setEtat] = useState<{ lot?: Lot; erreur?: string; modifications?: number; moisAChoisir?: boolean }>({})
+  // `probleme` : fichier entier non lu (groupe 0) ; `lot` s'il vient du dossier de paie, rien pour un envoi manuel.
+  const [etat, setEtat] = useState<{ lot?: Lot; erreur?: string; modifications?: number; moisAChoisir?: boolean; probleme?: { pb: ProblemeFichier; lot?: Lot } }>({})
+  const [occupe, setOccupe] = useState(false)
+  const qc = useQueryClient()
   // Choix fait pour ce fichier-là seulement : un autre fichier repose la question.
   const [reprise, setReprise] = useState<{ fichier: File; choix: 'reprendre' | 'recommencer' }>()
   const choix = reprise?.fichier === fichier ? reprise.choix : undefined
   // Mois choisi pour ce fichier-là seulement (export de paie dont le nom n'indique pas le mois).
-  const [periode, setPeriode] = useState<{ fichier: File; annee: number; mois: number }>()
+  const [periode, setPeriode] = useState<{ fichier: File; annee: number; mois: number; confirme?: boolean }>()
   const [saisie, setSaisie] = useState({ annee: String(new Date().getFullYear()), mois: '' })
-  const mois = periode?.fichier === fichier ? { annee: periode.annee, mois: periode.mois } : undefined
+  const mois = periode?.fichier === fichier ? { annee: periode.annee, mois: periode.mois, confirme: periode.confirme } : undefined
   const [volet, setVolet] = useState<string>(VOLET_ERREURS)
   const [pied, setPied] = useState<HTMLElement | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
   // Lot prêt : on n'avance que si aucun point « à confirmer » n'attend de solution.
   const avancer = useCallback(async (l: Lot, actif: () => boolean = () => true) => {
+    const pb = l.statut === 'rejete' ? problemeDuLot(l) : undefined
+    if (pb) return setEtat({ probleme: { pb, lot: l } })
     if (l.statut !== 'pret') return setEtat({ lot: l })
     const anos = await lireAnomalies(l.id)
     if (!actif()) return
@@ -59,11 +65,34 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
         if (!actif) return
         if (e instanceof ApiError && e.status === 422 && MOIS_INTROUVABLE.test(e.message)) return setEtat({ moisAChoisir: true })
         const deja = e instanceof ApiError && e.status === 409
+        if (deja && e.info?.fichier) return setEtat({ probleme: { pb: e.info.fichier as ProblemeFichier } })
         if (deja && e.info?.reprise) return setEtat({ modifications: Number(e.info.modifications) })
         setEtat({ erreur: deja ? 'Ce fichier a déjà été importé et enregistré.' : e instanceof Error ? e.message : 'Fichier illisible.' })
       })
     return () => { actif = false }
-  }, [fichier, lotId, choix, mois?.annee, mois?.mois, avancer])
+  }, [fichier, lotId, choix, mois?.annee, mois?.mois, mois?.confirme, avancer])
+
+  // Choix sur le fichier entier : fichier du dossier -> décision du serveur ; envoi manuel -> renvoi avec le mois.
+  const appliquer = async (c: DecisionFichier) => {
+    const pbLot = etat.probleme?.lot
+    if (!pbLot) {
+      if (c.action === 'lire' && c.annee && c.mois) return setPeriode({ fichier, annee: c.annee, mois: c.mois, confirme: true })
+      return onRetour()
+    }
+    setOccupe(true)
+    try {
+      const l = await deciderFichier(pbLot.id, c)
+      // Alerte, compteur du menu et liste du dossier relus tout de suite.
+      void qc.invalidateQueries({ queryKey: ['saisie', 'a-traiter'] })
+      void qc.invalidateQueries({ queryKey: ['saisie', 'dossier'] })
+      if (l.statut === 'annule') return onRetour()
+      await avancer(l)
+    } catch (e) {
+      setEtat({ erreur: e instanceof Error ? e.message : 'Choix impossible.' })
+    } finally {
+      setOccupe(false)
+    }
+  }
 
   const lot = etat.lot
   const anomalies = useQuery({
@@ -81,7 +110,13 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
       <BarreParcours libelle="Renseigner des données" onRetour={onRetour}>
         <Etapes parcours="fichier" actuelle={0} />
       </BarreParcours>
-      <h2 className="bandeau-titre">{pret ? 'POINTS À CONFIRMER' : lot || etat.erreur ? 'FICHIER REFUSÉ' : 'ANALYSE DU FICHIER'} — {fichier.name}</h2>
+      <h2 className="bandeau-titre">{etat.probleme ? 'LECTURE DU FICHIER' : pret ? 'POINTS À CONFIRMER' : lot || etat.erreur ? 'FICHIER REFUSÉ' : 'ANALYSE DU FICHIER'} — {fichier.name}</h2>
+      {etat.probleme && (
+        <>
+          <p className="bandeau ko" role="status">Fichier non lu : choisissez une solution, puis Appliquer. Rien n’est enregistré pour l’instant.</p>
+          <CarteFichier key={`${etat.probleme.lot?.id ?? 'envoi'}-${etat.probleme.pb.code}`} probleme={etat.probleme.pb} occupe={occupe} onAppliquer={(c) => void appliquer(c)} />
+        </>
+      )}
       {etat.modifications !== undefined && (
         <p className="bandeau ko" role="status">
           <span>
@@ -111,7 +146,7 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
           <button type="submit" className="bouton bouton-primaire" disabled={!saisie.mois || !saisie.annee}>Importer ce mois</button>
         </form>
       )}
-      {!lot && !etat.erreur && etat.modifications === undefined && !etat.moisAChoisir && <Etat type="chargement" />}
+      {!lot && !etat.erreur && !etat.probleme && etat.modifications === undefined && !etat.moisAChoisir && <Etat type="chargement" />}
       {(lot || etat.erreur) && (
         <p className="bandeau ko" role="alert">
           {etat.erreur ?? (pret ? `${nbConfirmer} point${nbConfirmer > 1 ? 's' : ''} à confirmer avant de continuer : choisissez une solution pour chacun, puis Enregistrer. Rien n’est enregistré pour l’instant.` : formules ? 'Fichier refusé : des formules n’ont pas de valeur utilisable. Corrigez le fichier dans Excel, puis importez-le de nouveau. Rien n’est enregistré.' : `Fichier refusé : ${lot!.nb_bloquants} erreur${lot!.nb_bloquants > 1 ? 's' : ''} à corriger. Cliquez une ligne, puis la cellule en rouge pour la corriger ici, ou corrigez le fichier Excel et importez-le de nouveau. Rien n’est enregistré pour l’instant.`)}
@@ -129,7 +164,7 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
       <div className="saisie-pied">
         <span className="pied-liens">
           {lot && <a className="bouton bouton-lien" href={urlRapport(lot.id)} download>Télécharger le rapport d’erreurs (xlsx)</a>}
-          {(lot || etat.erreur || etat.moisAChoisir) && <ChoixFichier variante="lien" libelle="Choisir un autre fichier" accept={ACCEPT_IMPORT} inputRef={input} onFichier={onAutre} />}
+          {(lot || etat.erreur || etat.moisAChoisir || etat.probleme) && <ChoixFichier variante="lien" libelle="Choisir un autre fichier" accept={ACCEPT_IMPORT} inputRef={input} onFichier={onAutre} />}
         </span>
         <span ref={setPied} className="pied-actions" />
       </div>

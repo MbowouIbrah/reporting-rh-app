@@ -1,0 +1,226 @@
+# Étude — parcours complet de la paie du mois et correction des problèmes d'import
+
+Date : 04/12/2026 · Branche : `37-retours-presentation` · Suite de [etude-ecran-saisie.md](etude-ecran-saisie.md) (maquette validée le 04/12)
+Maquette : [docs/maquettes/parcours-paie/](maquettes/parcours-paie/index.html) (v2 du 04/12)
+
+## 1. Besoin
+
+Chaque mois, l'administrateur RH fait entrer la paie dans l'application (export `BrutFinalMMAA.CSV` déposé dans le dossier ou importé, ou modèle Excel, ou saisie en grille). Il doit pouvoir :
+- savoir tout de suite si le fichier est utilisable ;
+- voir **tous** les problèmes, classés du plus grave au moins grave ;
+- les corriger **sans quitter l'écran** et sans rouvrir Excel quand c'est possible, en une décision par cas (et non une par ligne) ;
+- comprendre ce qui a été corrigé tout seul ;
+- n'enregistrer que quand rien de bloquant ne reste.
+
+## 2. Existant (inventaire du code, 04/12)
+
+L'import détecte déjà une soixantaine de cas (`backend/app/imports/regles.py`, `service.py`, `paie.py`, `lecture.py`, `dossier.py`). Les corrections existent presque toutes (menu « Choisir une solution… » de `PointsAttention.tsx`, radios Remplacer / Garder d'`ApercuLot.tsx`). Le problème n'est pas le manque de contrôles mais **leur présentation** et quelques trous.
+
+Ce qui gêne aujourd'hui :
+1. **Classement par gravité, pas par nature** : le premier volet « Erreurs à corriger » mélange une valeur de liste inconnue, un matricule vide et un montant illisible. L'utilisateur doit lire chaque ligne pour savoir quel genre de décision prendre.
+2. **Arrivées et départs à part, sans action** : nouveaux employés et « Oublis ou départs » sont en information dans l'aperçu (`ApercuLot.tsx:142-155, 226-237`). Un départ et un oubli ont le même libellé et aucun bouton.
+3. **Une décision par ligne** pour un même problème : « Commerce pieces » écrit sur 14 lignes donne 14 points.
+4. **Trous constatés** (vérifiés dans le code) :
+   - mois du fichier différent du mois choisi : **non contrôlé**, le mois choisi remplace celui du nom sans avertir (`service.py:174`) ; annoncé « fait » dans `PLAN_VERIFICATION_IMPORT.md:73` et B-017 ;
+   - deux fichiers pour le même mois dans le dossier : aucun avertissement (`dossier.py:88-97`) ;
+   - encodage repris en Latin-1, colonne CSV en double : corrigés sans le dire (`paie.py:58-62, 91-93`) ;
+   - mauvais séparateur : le message liste les colonnes absentes sans dire « le séparateur attendu est le point-virgule » (`paie.py:94-97`) ;
+   - `SANS_MATRICULE` annoncé livré mais jamais émis par le serveur : le matricule vide est déjà un blocage (`VALEUR_MANQUANTE`), donc il suffit de corriger le plan.
+
+## 3. Parcours retenu
+
+### 3.1 Les 3 temps
+
+| Temps | Écran | Ce qui se passe |
+|---|---|---|
+| 1. Réception | « Renseigner des données » (maquette validée) | Le fichier arrive (dossier) ou est importé ; l'état du mois passe à « Fichier à vérifier ». |
+| 2. Contrôle du fichier | Écran « FICHIER REFUSÉ » si le fichier entier est inutilisable | Une seule raison claire, une seule action : prendre un autre fichier (ou choisir le mois). Rien n'est analysé ligne par ligne tant que le fichier est refusé. |
+| 3. Vérification | Écran « VÉRIFICATION — Paie de Juillet 2026 » | Liste des groupes de problèmes à gauche (avec compteurs), détail du groupe à droite, une décision par cas, bouton « Enregistrer » actif quand plus rien ne bloque. |
+
+### 3.2 Les groupes, du plus important au moins important
+
+Chaque groupe porte un compteur et un état : **à corriger** (rouge, bloque), **à confirmer** (orange, une décision proposée d'office, il suffit de valider), **fait** (vert), **info** (gris).
+
+| # | Groupe | Cas réunis (codes actuels) | Pourquoi à ce rang | Correction proposée |
+|---|---|---|---|---|
+| 0 | **Le fichier** (écran de refus) | format, taille, feuille absente, en-tête, colonnes manquantes ou en double, séparateur, fichier vide, formules / #N/A / liaisons cassées, lignes après 10 vides, **mois du fichier ≠ mois choisi (nouveau)**, **fichier déjà reçu pour ce mois (nouveau)** | Sans fichier lisible, rien d'autre n'a de sens | Message en une phrase + quoi faire ; pour le mois : « Ce fichier est celui d'Août 2026. Importer en Août 2026 / Choisir un autre fichier » ; pour un 2ᵉ fichier du même mois : « Remplacer celui en cours / Ignorer » |
+| 1 | **Lignes illisibles** | matricule vide, avec espace, trop long ; ligne TOTAL ; lignes en double ; champ obligatoire vide (site, service, contrat) ; montant non numérique, ambigu (« 45.000 »), hors bornes ; absences > 31 ; année invalide ; correction auto refusée | Une ligne qu'on ne sait pas lire fausse les totaux | Case modifiable dans le tableau ; actions groupées : « Supprimer les lignes TOTAL », « Reprendre la valeur du mois précédent » pour toutes les cases vides d'une colonne, choix de lecture du séparateur une fois pour tout le fichier |
+| 2 | **Qui est qui** (identité) | matricule douteux (« emp046 », « 20 »), nom différent pour un même matricule, nouvel employé au nom proche d'un connu | Une erreur ici crée un faux arrivant et un faux départ, et fausse l'effectif | « C'est X (EMP046) » proposé d'office ; sinon « Personne différente » |
+| 3 | **Arrivées et départs** | nouveaux matricules (arrivées), présents le mois dernier mais absents du fichier (**départ ou oubli**), changements d'affectation (MUTATION) | Effectif, entrées, sorties, mobilité : les indicateurs RH clés | Arrivées : liste à confirmer d'un clic (« Ce sont des arrivées »). Absents : par personne, **« Départ »** (décision par défaut) ou **« Oubli : le fichier est incomplet »** (bloque et invite à reprendre le fichier). Mutations : « Changement à partir de ce mois » / « Erreur : garder l'ancien » |
+| 4 | **Nouvelles valeurs de liste** | site, département, service, contrat, activité, poste inconnus ; poste sans activité | Une valeur mal orthographiée crée un faux service dans les rapports | **Une décision par valeur**, pas par ligne : « « Commerce pieces » (14 lignes) → c'est « Commerce Pièces » » (proposé si proche), ou « Ajouter à la liste » (avec ses informations : type de site, activité du poste), ou « Rattacher à une valeur existante » |
+| 5 | **Montants à vérifier** | ×10 / ÷10 / en milliers par rapport au mois précédent, montant négatif, Brut Réel ≠ somme des composantes, employé sans aucun montant, montant existant remplacé ou effacé (mois déjà enregistré) | Les chiffres sont lisibles mais surprenants : à confirmer, rarement faux | Correction proposée (« Corriger en 45 000 ») ou « C'est voulu (régularisation) » ; actions « Tout accepter » par type |
+| 6 | **Corrigé automatiquement** | casse, espaces, accents, alias de colonne, nombre en texte, « néant » lu vide, colonne ignorée, civilité / date illisibles, cellules liées, **encodage et colonne en double (nouveau : désormais signalés)** | Rien à faire, mais l'utilisateur doit pouvoir le voir | Liste repliée, regroupée par type (« 32 espaces en trop retirés ») ; « Refuser » ramène le cas au groupe 1 |
+
+### 3.3 Règles d'ergonomie
+
+- **Ordre fixe** des groupes et ouverture automatique sur le premier groupe non terminé ; « Groupe suivant → » en bas de chaque groupe.
+- **Une décision par cas** : les lignes qui ont le même problème et la même valeur sont regroupées ; la décision s'applique à toutes, la liste des lignes reste dépliable.
+- **Décision proposée d'office** quand elle est évidente (valeur proche, arrivée, départ, correction ×10) : l'utilisateur valide en un clic ou change.
+- **Enregistrer** : actif quand les groupes 1 à 4 n'ont plus rien « à corriger » ; le bouton dit ce qui reste (« 3 cas à corriger avant d'enregistrer »).
+- Les décisions sont gardées si l'utilisateur quitte et revient (comportement actuel « Reprendre la vérification »).
+- Rapport Excel annoté toujours disponible (« Télécharger le rapport ») pour corriger à la source.
+
+## 4. Options
+
+| Option | Pour | Contre |
+|---|---|---|
+| A. Garder les volets actuels, ajouter les trous | Peu de code | Classement par gravité conservé ; départs toujours sans action ; une décision par ligne |
+| **B. Groupes par nature, ordonnés (recommandée)** | Une question à la fois, du plus grave au moins grave ; décisions groupées ; départs et arrivées traités | Refonte de `PointsAttention.tsx` et de l'aperçu ; regroupement par valeur côté serveur |
+| C. Assistant pas à pas imposé (un écran par groupe) | Très guidé | Lent pour un fichier propre ; on ne voit plus l'ensemble |
+
+**Choix : B.** La liste des groupes à gauche donne la vue d'ensemble ; le détail à droite guide.
+
+## 5. Impacts
+
+- **Données** : nouvelle décision « départ confirmé » par employé et par mois (à stocker avec les décisions du lot ; pas de nouvelle table si les décisions de lot l'acceptent, sinon une migration simple). Aucun montant changé.
+- **Serveur** : nouveaux contrôles (mois du fichier, 2ᵉ fichier du mois, encodage, colonne en double, message séparateur) ; regroupement des points par (code, colonne, valeur) ; décision « Oubli » qui bloque l'enregistrement.
+- **Sécurité** : inchangée (administrateurs seulement, périmètre filtré dans la couche dépôt).
+- **Tests** : tests de règles pour chaque nouveau contrôle ; tests d'écran des groupes ; specs de recette d'import à adapter (`10-import`).
+- **Docs** : corriger `PLAN_VERIFICATION_IMPORT.md:73` et B-017 (mois différent, SANS_MATRICULE).
+
+## 6. Risques
+
+- Regroupement trop large (deux cas différents fusionnés) → clé de regroupement = code + colonne + valeur lue, jamais plus large.
+- « Départ » proposé d'office pour un oubli → le compteur d'absents est affiché en tête du groupe 3 ; au-delà de 10 % de l'effectif, la décision par défaut devient « à confirmer » et un message dit « Le fichier semble incomplet ».
+
+## 7. Découpage proposé (tranches testables)
+
+1. Groupe 0 : contrôles manquants (mois du fichier, 2ᵉ fichier, séparateur, encodage, colonne en double).
+2. Écran de vérification en groupes 1 à 6 (sans changer les décisions existantes).
+3. Décisions groupées par valeur (groupes 1, 4, 5).
+4. Arrivées / départs / oubli actionnables (groupe 3).
+
+## 8. Points à trancher par l'utilisateur
+
+1. Valider l'ordre des groupes et la maquette.
+2. Départ proposé d'office pour un absent (recommandé), ou toujours à confirmer.
+3. Seuil « fichier incomplet » : 10 % d'absents (proposé).
+
+## 9. Révision v2 (04/12, après retour utilisateur)
+
+Retour : ordre des groupes validé ; textes à rendre professionnels ; problèmes mal séparés ; afficher la ligne du fichier avec ses en-têtes ; un problème traité doit disparaître ; viser une correction proposée presque toujours.
+
+### 9.1 Bonnes pratiques retenues (sources)
+- Toutes les anomalies d'un coup, pas une à une ; correction dans l'écran sans retour au tableur ; ligne en cause visible avec ses colonnes (CSVBox, Twenty, Smart Interface Design Patterns, plainte NetSuite « une erreur à la fois »).
+- Message explicite, précis, poli, qui dit quoi faire ; jamais la couleur seule (icône + texte) ; le message disparaît dès que c'est corrigé (NN/g, CMS Design System, Baymard).
+- Rapprochement d'identité : normaliser d'abord (casse, accents, ordre nom/prénom), comparer par critères, score de confiance, proposition d'office si score fort, revue humaine sinon (modèle Fellegi-Sunter).
+
+### 9.2 Incohérences de la maquette v1 (corrigées en v2)
+| # | Incohérence | Règle enfreinte | Correction v2 |
+|---|---|---|---|
+| 1 | Toute la carte en fond rouge | Alarme visuelle permanente, aucune hiérarchie | Fond blanc, liseré gauche rouge (bloquant) ou orange (à vérifier), seule la cellule fautive en rouge |
+| 2 | Cas non séparés | Proximité / regroupement (Gestalt) | Une carte par anomalie, espacées, numérotées « 1 sur 4 » |
+| 3 | Ligne cachée derrière « Voir les lignes » | Le contexte doit être visible pour décider | Extrait du fichier sur toute la largeur, en-têtes du document, colonnes clés en gras, cellule fautive encadrée avec la valeur proposée « → EMP087 » |
+| 4 | Radios sans choix par défaut, même quand une solution est évidente (TOTAL : un seul choix) | Coût d'interaction inutile | Correction proposée en évidence, un bouton d'action qui dit ce qu'il fait (« Attribuer EMP087 ») ; les autres solutions derrière « Autre solution » |
+| 5 | Proposition sans justification | Confiance : l'utilisateur doit savoir pourquoi | Critères vérifiés listés (✓) + niveau de fiabilité |
+| 6 | Cas traités restent dans la liste | Bruit, progression illisible | La carte sort de la liste, défilement vers la suivante, ligne dans « Anomalies traitées » avec « Annuler », message avec « Annuler » |
+| 7 | Une décision par cas seulement | Lenteur sur un gros fichier | « Appliquer les N corrections proposées » par groupe |
+| 8 | Libellés familiers (« Qui est qui », « Lignes illisibles », « Oubli ») | Vocabulaire du métier paie / RH | Voir 9.3 |
+| 9 | Bouton d'enregistrement rose désactivé | État ambigu | Gris + phrase « 3 bloquantes restantes » + barre de progression |
+| 10 | Absent rattaché à rien alors qu'une ligne sans matricule existe | Rapprochement entre groupes | Un absent qui correspond à une ligne sans matricule sort du groupe 3 et est cité dans le groupe 1 |
+
+### 9.3 Vocabulaire retenu
+| v1 | v2 |
+|---|---|
+| Vérification — paie d'août | Contrôle de la paie — août 2026 |
+| Lignes illisibles | Données obligatoires manquantes ou illisibles |
+| Qui est qui | Identification des salariés |
+| Arrivées et départs | Mouvements du personnel (entrées, sorties, mutations) |
+| Nouvelles valeurs de liste | Valeurs absentes des référentiels |
+| Montants à vérifier | Contrôles de cohérence des montants |
+| Corrigé automatiquement | Corrections automatiques appliquées |
+| Matricule vide / Ligne de total / Montant à lire / Service vide | Matricule manquant / Ligne de total à exclure / Format de montant ambigu / Service non renseigné |
+| Départ / Oubli | Sortie / Omission : le fichier est incomplet |
+| Enregistrer 143 employés | Intégrer la paie d'août 2026 |
+| Fichier refusé | Fichier non intégré |
+
+### 9.4 Moteur de suggestions (une proposition pour presque chaque anomalie)
+| Anomalie | Recherche de la proposition | Fiabilité « sûre » si |
+|---|---|---|
+| Matricule manquant | Nom normalisé (sans casse, accents, espaces, ordre nom/prénom) comparé d'abord aux **salariés présents le mois précédent et absents du fichier**, puis au registre ; critères : même établissement, département, service, emploi, contrat | Nom identique + ≥ 2 critères d'affectation, et un seul candidat |
+| Matricule non reconnu | Même matricule à la casse / aux espaces / aux zéros près ; sinon nom identique | Un seul candidat |
+| Nom différent du registre | Écart d'accent, de casse ou d'ordre seulement | Distance nulle après normalisation |
+| Ligne de total | Pas de matricule + montants égaux à la somme des autres lignes | Égalité exacte |
+| Montant ambigu (« 45.000 ») | Montant du même salarié le mois précédent ; usage du point dans le reste du fichier | Montant M-1 identique à une des lectures |
+| Champ obligatoire vide | Valeur du même salarié le mois précédent | Autres colonnes d'affectation inchangées |
+| Entrée | Aucun homonyme parmi les sortants (sinon : changement de matricule proposé) | Aucun homonyme |
+| Sortie | Fin de CDD, aucun nom proche dans le fichier ; si > 10 % d'absents, « fichier incomplet » | Fin de contrat connue |
+| Mutation | Nouveau service existant, emploi changé en même temps | — (toujours « à vérifier ») |
+| Valeur de référentiel inconnue | Équivalences mémorisées, puis distance après normalisation (seuil 0,75 actuel), dans le même département | Écart d'accent / casse seulement |
+| Nouvel emploi sans activité | Activité majoritaire des emplois du même département | ≥ 80 % des emplois du département |
+| Montant ×10, ÷10, milliers | Historique du salarié, montant le plus fréquent de la rubrique | Historique stable sur ≥ 3 mois |
+| Montant négatif | Trop-perçu sur la même rubrique le mois précédent | Montant égal au trop-perçu |
+| Brut Réel ≠ somme | Écart égal à une colonne non rattachée | Égalité exacte |
+| Établissement inconnu sans valeur proche | Pas de proposition : création (type à choisir) ou rattachement | — |
+
+Les décisions « sûres » peuvent être appliquées en bloc ; les « probables » restent proposées une par une. Chaque décision sur un référentiel est mémorisée comme équivalence pour les imports suivants.
+
+### 9.5 Simplification v3 (04/12)
+Retour : cartes claires mais trop chargées. Chaque carte contient désormais 4 éléments seulement :
+1. une phrase complète qui dit le problème et pourquoi il compte ;
+2. l'extrait réduit aux colonnes utiles (repérage + colonne en anomalie), sans barre de défilement ; « Voir toute la ligne » affiche toutes les colonnes en grille ;
+3. la proposition en une phrase (« Un salarié du même nom, du même établissement et du même service existe déjà : … ») ;
+4. la décision toujours visible : liste déroulante des correspondances (la recommandée en premier, déjà choisie) + « Valider », et si besoin saisie libre (« Autre matricule ») et « Ignorer cette ligne ».
+Repères en pastilles, liste de critères cochés et niveau de fiabilité retirés (redondants avec la phrase).
+
+### 9.6 Plusieurs lignes, disposition et vocabulaire (v4, 04/12)
+**Anomalie sur plusieurs lignes** : chaque ligne a une case à cocher ; les lignes qui ont une proposition sont cochées d'office, celles sans proposition affichent « aucune proposition » et restent décochées. La solution choisie s'applique aux lignes cochées (« Appliquer aux lignes cochées (3) ») ; ces lignes disparaissent, les autres restent dans la carte avec « 3 ligne(s) déjà traitée(s) ». Chaque application est annulable. La correction en bloc du groupe n'applique que les lignes qui ont une proposition.
+
+**Disposition** : extrait avec toutes les colonnes du fichier et un défilement horizontal discret (barre fine, flèches ‹ › en haut à droite) ; case à cocher, Ligne, Matricule et Nom restent figés à gauche ; à l'ouverture, le tableau défile tout seul jusqu'à la colonne en anomalie (retour utilisateur : pas de ligne de détail dépliable). Bloc « Solution » unique : proposition en une phrase, puis la liste des solutions en choix exclusifs (une solution par ligne, la recommandée cochée d'office et marquée « Recommandé »), un seul bouton « Appliquer ». Au-delà de 2 valeurs de remplacement : une seule option « Remplacer par [liste] ».
+
+**Vocabulaire d'action unique** (mêmes verbes partout) :
+| Verbe | Sens | Exemples |
+|---|---|---|
+| Rattacher à | identifier le salarié | Rattacher à EMP087 — NGONO Paul |
+| Remplacer par | changer la valeur du fichier | Remplacer par Commerce Pièces ; Remplacer par 45 000 |
+| Reprendre | recopier la valeur du mois précédent | Reprendre le service de juillet |
+| Lire | choisir l'interprétation d'une valeur ambiguë | Lire 45 000 |
+| Créer | ajouter au registre ou aux référentiels | Créer l'établissement « Kribi » ; Créer un nouveau salarié |
+| Confirmer | garder la valeur ou le mouvement tel quel | Confirmer la sortie ; Confirmer 450 000 |
+| Saisir | taper une autre valeur | Saisir un autre matricule |
+| Retirer la ligne de l'import | exclure une ligne (seul terme : plus d'« écarter », « ignorer », « exclure ») | ligne de total, ligne non identifiable |
+| Signaler un oubli | le fichier est incomplet | salarié absent |
+| Appliquer | seul bouton de validation | — |
+
+## 10. Alerte, mois du fichier, rattachement (v5, 04/12)
+
+### 10.1 Alerte d'un import à traiter — **Décidé (utilisateur, 04/12)**
+- Bandeau en haut de toutes les pages (sauf l'écran de correction) tant qu'un import est à traiter ; impossible à fermer, disparaît tout seul une fois le problème réglé (principe ISA-18.2 / IEC 62682 : l'alarme vit tant que la condition existe). Un seul bouton (« Corriger », « Confirmer le mois », « Terminer l'intégration »). Annoncé aux lecteurs d'écran (`role="status"`, WCAG 4.1.3).
+- Compteur sur l'entrée « Administration » du menu ; statut rouge dans la liste des imports, imports à traiter toujours en tête.
+- Pas de redirection automatique (contrôle et liberté de l'utilisateur, Nielsen).
+- Visible seulement par les administrateurs des imports.
+
+### 10.2 Mois d'un fichier déposé dans le dossier — proposition
+Le nom (`BrutFinalMMAA`) propose le mois ; le contenu est contrôlé. Si un indice contredit le nom, le fichier n'est pas lu et l'admin confirme le mois (carte « Mois du fichier à confirmer » du groupe 0, alerte 10.1) :
+1. mois déjà intégré ou déjà en cours (fichier différent) ;
+2. mois différent du mois attendu (celui qui suit le dernier intégré ; plusieurs mois déposés ensemble : voir §11), ou mois futur ;
+3. date d'embauche dans le fichier postérieure à la fin du mois annoncé (colonne « Date d'embauche », aujourd'hui ignorée) ;
+4. ressemblance avec la paie déjà intégrée : fichier identique (empreinte) → « déjà reçu » ; contenu différent d'un mois déjà intégré → mois probablement mal saisi.
+La proposition affichée est le mois qui ressort des indices. Le mois choisi est enregistré avec le lot (le fichier n'est pas renommé). La publication automatique (en option) ne s'applique jamais à un mois confirmé à la main.
+
+### 10.3 Création d'une valeur avec rattachement — proposition
+Choisir « Créer » ouvre, dans la même carte, les informations de rattachement obligatoires, pré-remplies par le fichier quand il les donne :
+| Valeur créée | Rattachement demandé | Pré-rempli par |
+|---|---|---|
+| Service | Département (liste, ou « Nouveau département » créé en même temps) | colonne « Intitulé département » |
+| Établissement | Type (agence / succursale) | rien : à choisir |
+| Emploi | Activité (front / back office) | activité des autres emplois du département |
+| Département | aucun | — |
+Rappel des droits affiché à la création d'un service : visible par les comptes qui voient tout ou ce département ; pas par les comptes limités à certains services. Les créations ne sont faites qu'à l'intégration ; « Annuler » les retire.
+
+### 10.4 Problèmes du fichier entier — **Décidé (utilisateur, 04/12)**
+Plus d'écran de refus à part. Mois différent, format non reconnu, second fichier du mois, mois à confirmer : **même page que le traitement des anomalies**, à l'étape « 2. Lecture du fichier ». À gauche, le groupe 0 « Le fichier » est le seul ouvert (les groupes 1 à 6 sont marqués « Après lecture ») ; à droite, une carte comme les autres (phrase, indices, proposition, solutions, Appliquer). Une fois réglé, on passe à l'étape 3.
+
+## 11. Tranche 1 : contrôles du fichier entier (conception, 04/12)
+
+Décisions §8, §10.2 et §10.3 validées par l'utilisateur le 04/12 (départ proposé d'office, seuil 10 %).
+
+**Où vit un problème de fichier.** Fichier du dossier : un lot est créé quand même, statut `rejete`, sans ligne ni feuille, un point « fichier » (sans ligne) bloquant, et le détail structuré dans `stats.fichier` (code, phrase, indices, proposition, options). Il apparaît donc comme un import à traiter (liste, alerte §10.1) et n'est plus relu à chaque passage. Envoi manuel : rien n'est créé, la réponse 409 porte le même détail ; le front affiche la même carte et renvoie le fichier avec le choix.
+
+**Codes** : `FICHIER_ILLISIBLE` (format, colonnes absentes, séparateur), `MOIS_DIFFERENT` (mois choisi ≠ nom), `MOIS_A_CONFIRMER` (indices §10.2), `SECOND_FICHIER` (autre fichier du dossier en contrôle pour le même mois). Avis non bloquants enregistrés dans la feuille et repris à chaque relance : `ENCODAGE_LATIN1`, `COLONNE_EN_DOUBLE`.
+
+**Indices du mois** (dossier ; l'embauche vaut aussi pour l'envoi manuel) : mois déjà intégré (données en base) avec ressemblance des montants (≤ 10 % différents : renvoi corrigé du même mois ; sinon autre mois) ; mois hors de la suite attendue (après le dernier mois en base, jusqu'au mois qui suit le dernier fichier du dossier en contrôle : plusieurs mois peuvent être déposés ensemble ; amendé après revue le 04/12) ; mois futur ; date d'embauche après la fin du mois annoncé. Proposition : mois de la dernière embauche s'il y en a une, sinon mois annoncé s'il ressemble au mois intégré, sinon mois attendu. Base vide : pas de mois attendu.
+
+**Décision** : `POST /imports/{lot}/fichier` avec `lire` (mois choisi), `ecarter`, `remplacer` (second fichier : l'autre lot est abandonné) ou `garder` (le nouveau est écarté). Le fichier est relu dans le dossier (empreinte vérifiée). Un mois confirmé à la main est noté dans la feuille (`mois_confirme`) : jamais de publication automatique.
+
+**Hors tranche 1** : page groupée §10.4 (tranche 2) ; la carte du groupe 0 est livrée seule, ouverte depuis la liste des fichiers du dossier et après un envoi refusé. Alerte §10.1 : tranche 1b.

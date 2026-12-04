@@ -54,3 +54,60 @@ test('export de paie sans mois dans le nom : choix du mois, puis envoi avec ann�
   const envoi = fetch.mock.calls.map(([u]) => String(u)).find((u) => u.includes('mois=10'))
   expect(envoi).toMatch(/annee=2026/)
 })
+
+const PB_MOIS = {
+  code: 'MOIS_A_CONFIRMER', titre: 'Mois du fichier à confirmer',
+  phrase: 'Le nom du fichier indique décembre 2026, mais son contenu correspond à novembre 2026.',
+  indices: ['Le mois attendu est novembre 2026 : il suit le dernier mois intégré (octobre 2026).'],
+  proposition: 'Les indices désignent novembre 2026.', conseil: null, annee: 2026, mois: 12,
+  options: [
+    { action: 'lire', annee: 2026, mois: 11, libelle: 'Lire le fichier comme la paie de novembre 2026' },
+    { action: 'lire', annee: 2026, mois: 12, libelle: 'Lire le fichier comme la paie de décembre 2026' },
+    { action: 'autre_mois', libelle: 'Un autre mois' },
+    { action: 'ecarter', libelle: 'Écarter ce fichier : rien n’est enregistré' },
+  ],
+}
+
+test('fichier du dossier non lu : carte « Le fichier », choix d’un autre mois puis lecture', async () => {
+  const pbLot = { id: 4, statut: 'rejete', fichier_nom: 'BrutFinal1226.csv', origine: 'dossier', stats: { fichier: PB_MOIS } }
+  const lu = { id: 5, statut: 'pret', fichier_nom: 'BrutFinal1226.csv' }
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
+    String(url).includes('/anomalies') ? json(200, []) : String(url).endsWith('/imports/4/fichier') ? json(200, lu) : json(200, pbLot))
+  const onLot = vi.fn()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ImportFichier fichier={new File([''], 'BrutFinal1226.csv')} lotId={4} onLot={onLot} onAutre={() => {}} onRetour={() => {}} />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByRole('heading', { name: 'Mois du fichier à confirmer' })).toBeTruthy()
+  expect(screen.getByText(/Le mois attendu est novembre 2026/)).toBeTruthy()
+  expect(screen.getByRole('radio', { name: 'Lire le fichier comme la paie de novembre 2026' })).toBeChecked()
+  expect(screen.getByText('Recommandé')).toBeTruthy()
+  fireEvent.click(screen.getByRole('radio', { name: 'Un autre mois' }))
+  const appliquer = screen.getByRole('button', { name: 'Appliquer' })
+  expect(appliquer).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('Mois'), { target: { value: '9' } })
+  fireEvent.click(appliquer)
+  await waitFor(() => expect(onLot).toHaveBeenCalledWith(lu))
+  const [, init] = fetch.mock.calls.find(([u]) => String(u).endsWith('/imports/4/fichier'))!
+  expect(JSON.parse(String(init?.body))).toEqual({ action: 'lire', annee: 2026, mois: 9 })
+})
+
+test('envoi manuel refusé pour le mois : la même carte, puis renvoi avec le mois confirmé', async () => {
+  const lot = { id: 9, statut: 'pret', fichier_nom: 'BrutFinal1226.csv' }
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
+    String(url).includes('/anomalies') ? json(200, []) : String(url).includes('confirme=true') ? json(201, lot)
+      : json(409, { detail: { message: PB_MOIS.phrase, fichier: PB_MOIS } }))
+  const onRetour = vi.fn()
+  const onLot = vi.fn()
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ImportFichier fichier={new File(['x'], 'BrutFinal1226.csv')} onLot={onLot} onAutre={() => {}} onRetour={onRetour} />
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Appliquer' }))
+  await waitFor(() => expect(onLot).toHaveBeenCalledWith(lot))
+  const envoi = fetch.mock.calls.map(([u]) => String(u)).find((u) => u.includes('confirme=true'))
+  expect(envoi).toMatch(/annee=2026/)
+  expect(envoi).toMatch(/mois=11/)
+})

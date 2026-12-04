@@ -28,6 +28,7 @@ from app.db.session import engine as moteur
 from app.imports import paie, service
 from app.imports.lecture import MAX_OCTETS
 from app.models.imports import LotImport
+from app.security import audit
 
 LOG = logging.getLogger("app.imports.dossier")
 
@@ -76,21 +77,24 @@ def _confiner(racine: Path, nom: str) -> Path:
 
 # ---- état d'un fichier ----
 def _lots_par_empreinte(db: Session, empreintes: set[str]) -> dict[str, list[tuple[int, str]]]:
+    """Empreinte -> [(lot, statut)], le plus récent d'abord ; statut « fichier » pour un lot en attente
+    d'une décision sur le fichier entier (non lu)."""
     lots: dict[str, list[tuple[int, str]]] = {}
     if empreintes:
-        for sha, lot_id, statut in db.execute(
-                select(LotImport.sha256, LotImport.id, LotImport.statut)
+        for sha, lot_id, statut, stats in db.execute(
+                select(LotImport.sha256, LotImport.id, LotImport.statut, LotImport.stats)
                 .where(LotImport.sha256.in_(empreintes)).order_by(LotImport.id.desc())):
-            lots.setdefault(sha, []).append((lot_id, statut))
+            en_attente = statut == "rejete" and (stats or {}).get("fichier")
+            lots.setdefault(sha, []).append((lot_id, "fichier" if en_attente else statut))
     return lots
 
 
 def _etat(lots: list[tuple[int, str]], periode: tuple[int, int] | None) -> tuple[str, int | None]:
     """(état, lot) d'un fichier d'après les lots de même contenu :
-    importe (lot validé), en_verification (lot prêt ou rejeté), annule (lot annulé : pas repris tout seul),
-    mois_introuvable (nom sans mois lisible), a_traiter."""
+    importe (lot validé), en_verification (lot prêt ou rejeté), fichier_a_regler (fichier non lu, décision
+    attendue), annule (lot annulé : pas repris tout seul), mois_introuvable (nom sans mois lisible), a_traiter."""
     for etat, statuts in (("importe", ("valide",)), ("en_verification", ("pret", "rejete")),
-                          ("annule", ("annule",))):
+                          ("fichier_a_regler", ("fichier",)), ("annule", ("annule",))):
         lot_id = next((i for i, s in lots if s in statuts), None)
         if lot_id is not None:
             return etat, lot_id
@@ -135,7 +139,9 @@ def lister(db: Session, dossier: str | Path | None = None) -> list[dict]:
             "modifie_le": datetime.fromtimestamp(st.st_mtime, UTC).isoformat(),
             "annee": periode[0] if periode else None, "mois": periode[1] if periode else None,
             "etat": etat, "lot_id": lot_id})
-    return sorted(sortie, key=lambda f: (f["modifie_le"], f["nom"]), reverse=True)
+    # Fichiers qui attendent l'admin en tête, puis du plus récent au plus ancien.
+    sortie.sort(key=lambda f: (f["modifie_le"], f["nom"]), reverse=True)
+    return sorted(sortie, key=lambda f: f["etat"] not in ("fichier_a_regler", "en_verification"))
 
 
 # ---- analyse ----
@@ -177,6 +183,10 @@ def traiter(db: Session, nom: str, annee: int | None = None, mois: int | None = 
         etat, _ = _etat(_lots_par_empreinte(db, {sha}).get(sha, []), paie.mois_du_nom(nom))
         if etat != "a_traiter":
             return None
+        periode = annee and mois and (annee, mois) or paie.mois_du_nom(nom)
+        for f in sorted(lister(db, dossier), key=_ordre):  # mois antérieurs en attente dans le dossier : d'abord
+            if f["nom"] != nom and f["etat"] == "a_traiter" and periode and f["mois"] and                     (f["annee"], f["mois"]) < periode:
+                traiter(db, f["nom"], dossier=dossier)
     try:
         lot = service.analyser(db, user_id, nom, contenu, None, annee, mois, origine="dossier", chemin=nom)
     except IntegrityError:  # même contenu analysé au même instant par un autre processus
@@ -196,7 +206,8 @@ def traiter(db: Session, nom: str, annee: int | None = None, mois: int | None = 
             raise
         LOG.exception("Analyse du fichier %s en échec", nom)
         return None
-    LOG.info("Fichier %s analysé : lot %s (%s)", nom, lot.id, lot.statut)
+    LOG.info("Fichier %s analysé : lot %s (%s)", nom, lot.id,
+             (lot.stats or {}).get("fichier", {}).get("code") or lot.statut)
     try:
         notifications.lot_recu(db, lot)
         db.commit()
@@ -213,10 +224,16 @@ def traiter(db: Session, nom: str, annee: int | None = None, mois: int | None = 
     return lot
 
 
+def _ordre(f: dict) -> tuple:
+    """Mois du nom croissant (sans mois en dernier), puis nom."""
+    return (f["annee"] is None, f["annee"] or 0, f["mois"] or 0, f["nom"])
+
+
 def passage(db_factory=SessionLocal, dossier: str | Path | None = None) -> int:
     """Analyse tous les fichiers à traiter du dossier ; renvoie le nombre de lots créés."""
+    # Par mois croissant : plusieurs mois déposés ensemble sont lus dans l'ordre (mois attendu cohérent).
     with db_factory() as db:
-        a_traiter = [f["nom"] for f in lister(db, dossier) if f["etat"] == "a_traiter"]
+        a_traiter = [f["nom"] for f in sorted(lister(db, dossier), key=_ordre) if f["etat"] == "a_traiter"]
     nb = 0
     for nom in a_traiter:
         with db_factory() as db:
@@ -386,3 +403,64 @@ def arreter() -> None:
     s, _surveillance = _surveillance, None
     if s is not None:
         s.arreter()
+
+
+# ---- décision sur un fichier non lu (groupe 0) ----
+ACTIONS_FICHIER = ("lire", "ecarter", "garder", "remplacer")
+
+
+def decider(db: Session, user_id: int, lot_id: int, action: str, annee: int | None = None,
+            mois: int | None = None, dossier: str | Path | None = None) -> LotImport:
+    """Applique le choix de l'admin sur un fichier du dossier non lu. Écarter / garder le fichier en cours :
+    le lot est annulé. Lire pour un mois / remplacer le fichier en cours : le fichier est relu dans le dossier
+    (même contenu exigé) et analysé ; renvoie le nouveau lot (qui peut porter un autre problème)."""
+    lot = service._get_lot(db, lot_id, verrou=True)  # deux admins en même temps : le second attend puis voit 409
+    pb = (lot.stats or {}).get("fichier")
+    if lot.statut != "rejete" or not pb:
+        raise HTTPException(409, "Aucune décision attendue sur ce fichier")
+    if action not in ACTIONS_FICHIER or action not in {o["action"] for o in pb["options"]} | (
+            {"lire"} if "autre_mois" in {o["action"] for o in pb["options"]} else set()):
+        raise HTTPException(422, "Choix non proposé pour ce fichier")
+    if action in ("ecarter", "garder"):
+        audit.record(db, user_id, "import_fichier_ecarte", "lot_import", lot.id, None, {"choix": action})
+        return service.annuler_lot(db, user_id, lot.id)  # un seul enregistrement : choix + annulation
+    if action == "lire" and not (annee and mois):
+        raise HTTPException(422, "Choisir le mois du fichier")
+    racine = _racine(dossier)
+    if racine is None or not lot.chemin:
+        raise HTTPException(409, "Fichier introuvable dans le dossier de paie")
+    absent = HTTPException(409, "Fichier introuvable dans le dossier de paie : déposez-le de nouveau.")
+    try:
+        contenu = _confiner(racine, lot.chemin).read_bytes()
+    except (OSError, HTTPException):
+        raise absent from None
+    if hashlib.sha256(contenu).hexdigest() != lot.sha256:
+        raise HTTPException(409, "Le fichier a changé dans le dossier depuis : actualisez la liste et "
+                                 "analysez la nouvelle version.")
+    try:
+        if action == "lire":
+            nouveau = service.analyser(db, user_id, lot.fichier_nom, contenu, None, annee, mois,
+                                       origine="dossier", chemin=lot.chemin, confirme=True)
+        else:  # remplacer : le mois est déjà établi ; seul le lot cité dans le problème est abandonné
+            autre = db.get(LotImport, pb.get("autre_lot_id") or 0)
+            if autre is not None and autre.statut not in ("pret", "rejete"):
+                raise HTTPException(409, f"Le fichier en cours ({autre.fichier_nom}) a changé d'état depuis : "
+                                         "actualisez la liste et analysez ce fichier de nouveau.")
+            if autre is not None:
+                autre.statut, autre.annule_par, autre.annule_le = "annule", user_id, datetime.now(UTC)
+                audit.record(db, user_id, "import_abandonne", "lot_import", autre.id, None,
+                             {"statut": "annule", "remplace_par_fichier": lot.fichier_nom})
+            db.flush()
+            nouveau = service.analyser(db, user_id, lot.fichier_nom, contenu, None, pb["annee"], pb["mois"],
+                                       origine="dossier", chemin=lot.chemin,
+                                       confirme=bool((lot.stats or {}).get("mois_confirme")),
+                                       controle_mois=False, second_ok=True)
+    except IntegrityError:  # même contenu analysé au même instant
+        db.rollback()
+        raise HTTPException(409, "Fichier déjà en vérification ou importé") from None
+    try:
+        return service.publier_si_auto(db, nouveau)
+    except Exception:
+        db.rollback()
+        LOG.exception("Publication automatique du lot %s en échec", nouveau.id)
+        return db.get(LotImport, nouveau.id)

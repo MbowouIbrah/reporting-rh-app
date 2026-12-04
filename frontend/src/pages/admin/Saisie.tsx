@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
-import { useCallback, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
 import { apresImport, usePilotage, type Groupe } from '../../api/pilotage'
 import { urlModele, useDernierePeriode, usePreparation, type Lot } from '../../api/saisie'
@@ -44,10 +44,17 @@ export default function Saisie() {
     ? (suivant(derniere.data.annee, derniere.data.mois) as [number, number])
     : [auj.getFullYear(), auj.getMonth() + 1]
   const [annee, mois] = choixPeriode ?? propose
-  const [etape, setEtape] = useState<Etape>({ e: 'depart' })
+  // Arrivée par l'alerte « Import à traiter » : le fichier du dossier est ouvert tout de suite.
+  const location = useLocation()
+  const ouvrirLot = (location.state as { ouvrirLot?: { id: number; nom: string } } | null)?.ouvrirLot
+  const [etape, setEtape] = useState<Etape>(() => ouvrirLot ? { e: 'fichier', fichier: new File([], ouvrirLot.nom), lotId: ouvrirLot.id } : { e: 'depart' })
   const [selection, setSelection] = useState<string[] | null>(null)
   const grille = useRef<{ lignes: Ligne[]; brouillonId: string } | null>(null)
   const navigate = useNavigate()
+  // Demande consommée : un rechargement ou un retour ne rouvre pas un fichier déjà réglé.
+  useEffect(() => {
+    if (ouvrirLot) navigate(location.pathname, { replace: true, state: null })
+  }, [ouvrirLot, navigate, location.pathname])
   const fichierRef = useRef<HTMLInputElement>(null)
   // Saisie non enregistrée dans la grille de données : toute action qui la quitterait demande confirmation.
   const [sale, setSale] = useState(false)

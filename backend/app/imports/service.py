@@ -12,7 +12,7 @@ from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.orm import Session
 
 from app import notifications
-from app.imports import paie
+from app.imports import fichier, paie
 from app.imports.lecture import Feuille, FichierIllisible, lire
 from app.imports.regles import (
     ATTRIBUTS,
@@ -126,10 +126,33 @@ def lot_dict(lot: LotImport) -> dict:
         "annule_le": lot.annule_le.isoformat() if lot.annule_le else None,
         "nb_lignes": lot.nb_lignes, "nb_bloquants": lot.nb_bloquants, "nb_avert": lot.nb_avert,
         "stats": lot.stats, "origine": lot.origine,
+        "avis": [{"code": c, "message": m} for c, m in (lot.feuille or {}).get("avis", [])],
     }
 
 
 ACTIONS_MODIF = ("import_correction", "import_ajout_referentiel", "import_ligne_retiree", "import_ignore")
+
+
+def a_traiter(db: Session) -> list[dict]:
+    """Fichiers du dossier de paie qui attendent l'admin (alerte de toutes les pages), le plus récent
+    d'abord : lot non lu (décision sur le fichier), refusé (erreurs) ou prêt (intégration à terminer).
+    Les envois manuels n'y figurent pas : l'admin est déjà sur l'écran."""
+    sortie = []
+    for lot_id, nom, statut, stats, nb_bloquants in db.execute(
+            select(LotImport.id, LotImport.fichier_nom, LotImport.statut, LotImport.stats, LotImport.nb_bloquants)
+            .where(LotImport.origine == "dossier", LotImport.statut.in_(("pret", "rejete")))
+            .order_by(LotImport.id.desc())):  # sans la feuille : route relue chaque minute
+        pb = (stats or {}).get("fichier")
+        if pb:
+            action = "Confirmer le mois" if pb["code"].startswith("MOIS_") else "Corriger"
+            raison = pb["titre"]
+        elif statut == "rejete":
+            action, raison = "Corriger", f"{nb_bloquants} erreur(s) à corriger"
+        else:
+            action, raison = "Terminer l'intégration", "Prêt à intégrer"
+        sortie.append({"id": lot_id, "fichier_nom": nom, "statut": statut,
+                       "code": pb["code"] if pb else None, "raison": raison, "action": action})
+    return sortie
 
 
 def _nb_modifications(db: Session, lot: LotImport) -> int:
@@ -140,12 +163,17 @@ def _nb_modifications(db: Session, lot: LotImport) -> int:
 
 def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise: str | None = None,
              annee: int | None = None, mois: int | None = None, origine: str = "manuel",
-             chemin: str | None = None) -> LotImport:
+             chemin: str | None = None, confirme: bool = False, controle_mois: bool = True,
+             second_ok: bool = False) -> LotImport:
     """Fichier déjà en vérification : avec des modifications enregistrées, `reprise` choisit de les
     reprendre (« reprendre ») ou de tout annuler (« recommencer ») ; sans modification, l'ancien lot
     est abandonné et le fichier analysé comme neuf.
     Export de paie (.csv) : le mois est celui choisi (`annee`, `mois`), sinon celui du nom du fichier.
-    `origine` : 'manuel' (envoi) ou 'dossier' (dossier de paie, `user_id` vide, `chemin` = nom du fichier)."""
+    `origine` : 'manuel' (envoi) ou 'dossier' (dossier de paie, `user_id` vide, `chemin` = nom du fichier).
+    Export de paie, contrôles du fichier entier (groupe 0, `fichier.py`) : un problème crée, pour un fichier du
+    dossier, un lot « problème de fichier » (sans ligne) et lève 409 pour un envoi manuel. `confirme` : mois
+    confirmé par l'admin (contrôles du mois sautés, noté dans le lot) ; `controle_mois=False` : mois déjà
+    contrôlé ; `second_ok` : l'admin a choisi de remplacer le fichier en cours du même mois."""
     sha = hashlib.sha256(contenu).hexdigest()
     lots = list(db.scalars(select(LotImport).where(LotImport.sha256 == sha).order_by(LotImport.id.desc())))
     valide = next((x for x in lots if x.statut == "valide"), None)
@@ -169,23 +197,75 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
         return repris
     db.flush()
     refs = charger_refs(db)
+    du_dossier = origine == "dossier"
+    probleme: fichier.Probleme | None = None
+    periode = None
     try:
         if paie.est_csv(nom):
-            periode = (annee, mois) if annee and mois else paie.mois_du_nom(nom)
+            du_nom = paie.mois_du_nom(nom)
+            periode = (annee, mois) if annee and mois else du_nom
             if periode is None:
                 raise HTTPException(422, "Mois du fichier introuvable : son nom n'est pas de la forme "
                                          "BrutFinalMMAA (ex. BrutFinal1026.csv). Choisir le mois à importer.")
             if not (1 <= periode[1] <= 12 and 2000 <= periode[0] <= 2100):
                 raise HTTPException(422, "Mois ou année invalide")
-            feuille = paie.lire_csv(contenu, [lib for lib, _u in refs.rubriques],
-                                    paie.correspondance(db), *periode)
+            rubriques = [lib for lib, _u in refs.rubriques]
+            feuille = paie.lire_csv(contenu, rubriques, paie.correspondance(db), *periode)
+            if controle_mois and not confirme:
+                probleme = fichier.controler_mois(db, feuille, rubriques, periode, du_nom,
+                                                  bool(annee and mois), du_dossier, chemin=chemin)
+            if probleme is None and du_dossier and not second_ok:
+                autre = _autre_lot_du_mois(db, periode, sha, chemin)
+                if autre is not None:
+                    probleme = fichier.second_fichier(nom, periode, autre, _nb_modifications(db, autre))
         else:
             feuille = lire(contenu, entetes_reconnus(refs))
     except FichierIllisible as e:
-        raise HTTPException(422, str(e)) from None
-    lot = analyser_feuille(db, user_id, nom, feuille, sha, len(contenu), refs, origine, chemin)
-    if origine == "dossier" and lot.chemin:
+        if not paie.est_csv(nom):
+            raise HTTPException(422, str(e)) from None
+        probleme = fichier.illisible(str(e))
+    if probleme is not None and not du_dossier:
+        raise HTTPException(409, {"message": probleme.phrase, "fichier": probleme.dict()})
+    if probleme is not None:
+        lot = _lot_probleme(db, user_id, nom, sha, len(contenu), chemin, probleme, confirme)
+    else:
+        lot = analyser_feuille(db, user_id, nom, feuille, sha, len(contenu), refs, origine, chemin)
+        if confirme:
+            lot.feuille = {**lot.feuille, "mois_confirme": True}
+            audit.record(db, user_id, "import_mois_confirme", "lot_import", lot.id, None,
+                         {"annee": periode[0], "mois": periode[1]})
+            db.commit()
+    if du_dossier and lot.chemin and probleme is None:  # fichier non lu : l'ancien lot attend la décision
         _remplacer_version(db, user_id, lot)
+    return lot
+
+
+def _autre_lot_du_mois(db: Session, periode: tuple[int, int], sha: str, chemin: str | None) -> LotImport | None:
+    """Autre fichier en contrôle pour le même mois (le même fichier modifié se remplace tout seul)."""
+    lot_id = db.scalar(
+        select(LotImport.id).join(StagingLigne, StagingLigne.lot_id == LotImport.id)
+        .where(LotImport.origine == "dossier", LotImport.statut.in_(("pret", "rejete")), LotImport.sha256 != sha,
+               StagingLigne.annee == periode[0], StagingLigne.mois == periode[1],
+               (LotImport.chemin.is_(None) | (LotImport.chemin != chemin)) if chemin else True)
+        .order_by(LotImport.id.desc()).limit(1))
+    return db.get(LotImport, lot_id) if lot_id else None
+
+
+def _lot_probleme(db: Session, user_id: int | None, nom: str, sha: str, taille: int, chemin: str | None,
+                  probleme: fichier.Probleme, confirme: bool) -> LotImport:
+    """Fichier du dossier non lu : lot sans ligne, à traiter, avec le problème et ses options."""
+    lot = LotImport(fichier_nom=nom[:255], sha256=sha, taille=taille, cree_par=user_id, statut="rejete",
+                    feuille=None, origine="dossier", chemin=chemin[:500] if chemin else None,
+                    nb_lignes=0, nb_bloquants=1, nb_avert=0,
+                    stats={"fichier": probleme.dict(), **({"mois_confirme": True} if confirme else {})})
+    db.add(lot)
+    db.flush()
+    db.add(ImportAnomalie(lot_id=lot.id, num_ligne=None, colonne=None, code=probleme.code, gravite=BLOQUANT,
+                          valeur=None, message=probleme.phrase[:500]))
+    audit.record(db, user_id, "import_analyse", "lot_import", lot.id, None,
+                 {"statut": lot.statut, "fichier": lot.fichier_nom, "origine": "dossier",
+                  "probleme": probleme.code, **({"chemin": lot.chemin} if lot.chemin else {})})
+    db.commit()
     return lot
 
 
@@ -249,7 +329,8 @@ def _feuille_json(f: Feuille) -> dict:
     return {"entete_ligne": f.entete_ligne, "entetes": [v(x) for x in f.entetes],
             "lignes": [[n, [v(x) for x in row]] for n, row in f.lignes], "ligne_ignoree": f.ligne_ignoree,
             "formules": [[n, j, t] for n, fs in f.formules.items() for j, t in fs.items()],
-            **({"departements": f.departements} if f.departements else {})}
+            **({"departements": f.departements} if f.departements else {}),
+            **({"avis": [list(a) for a in f.avis]} if f.avis else {})}
 
 
 def _ecrire(db: Session, lot: LotImport, lignes, anos, stats) -> None:
@@ -306,6 +387,8 @@ def _lot_modifiable(db: Session, lot_id: int) -> LotImport:
     lot = _get_lot(db, lot_id, verrou=True)
     if lot.statut not in ("pret", "rejete"):
         raise HTTPException(409, f"Lot au statut « {lot.statut} » : modification impossible")
+    if (lot.stats or {}).get("fichier"):
+        raise HTTPException(409, "Fichier non lu : choisir d'abord une solution pour le fichier.")
     if not lot.feuille:
         raise HTTPException(409, "Fichier analysé avant les corrections sur place : "
                                  "le corriger dans Excel puis l'importer de nouveau.")
@@ -322,7 +405,8 @@ def _feuille_du_lot(lot: LotImport) -> Feuille:
     for n, j, t in f.get("formules", []):
         formules.setdefault(n, {})[j] = t
     return Feuille(f["entete_ligne"], f["entetes"], [(n, tuple(r)) for n, r in f["lignes"]],
-                   f["ligne_ignoree"], formules, f.get("departements", {}))
+                   f["ligne_ignoree"], formules, f.get("departements", {}),
+                   [tuple(a) for a in f.get("avis", [])])
 
 
 # Rapport annoté : à corriger, à confirmer.
@@ -374,7 +458,7 @@ def _relancer(db: Session, lot: LotImport, feuille: Feuille, refs: Refs, **decis
             LotImport.sha256 == lot.sha256, LotImport.id != lot.id,
             LotImport.statut.in_(("pret", "valide")))) is not None:
         raise HTTPException(409, "Ce fichier est déjà en vérification ou importé : reprendre ce lot-là.")
-    gardees = {k: lot.feuille[k] for k in ("ajouts", "retirees", "ignores") if k in lot.feuille}
+    gardees = {k: lot.feuille[k] for k in ("ajouts", "retirees", "ignores", "mois_confirme") if k in lot.feuille}
     lot.feuille = {**_feuille_json(feuille), **gardees, **decisions}
     _ecrire(db, lot, lignes, anos, stats)
 
@@ -918,6 +1002,8 @@ def publier_si_auto(db: Session, lot: LotImport) -> LotImport:
     """Publication automatique (réglage, coupée par défaut) d'un lot du dossier sans problème.
     Jamais d'écrasement en silence : un lot qui modifie des lignes déjà en base attend l'admin."""
     if lot.origine != "dossier" or lot.statut != "pret" or not publication_auto(db):
+        return lot
+    if (lot.feuille or {}).get("mois_confirme"):  # mois confirmé à la main : l'admin publie lui-même
         return lot
     if apercu(db, lot.id)["modifiee"]:
         return lot

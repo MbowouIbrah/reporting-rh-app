@@ -48,6 +48,13 @@ test('tableau des fichiers : mois, état et action de chaque ligne', async () =>
   expect(ligne('export.csv').getByRole('button', { name: 'Analyser' })).toBeDisabled()
 })
 
+test('fichier non lu : état « Non lu : à régler » et « Corriger » ouvre le lot', async () => {
+  const { onOuvrir } = rendre(() => json(200, { actif: true, fichiers: [fichier('BrutFinal1226.csv', 'fichier_a_regler', { mois: 12, lot_id: 8 })] }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Corriger BrutFinal1226.csv' }))
+  expect(screen.getByText('Non lu : à régler')).toBeTruthy()
+  expect(onOuvrir).toHaveBeenCalledWith('BrutFinal1226.csv', 8)
+})
+
 test('« Voir » ouvre le lot en vérification', async () => {
   const { onOuvrir } = rendre(() => json(200, { actif: true, fichiers: [fichier('BrutFinal1026.csv', 'en_verification', { lot_id: 4 })] }))
   fireEvent.click(await screen.findByRole('button', { name: 'Voir BrutFinal1026.csv' }))

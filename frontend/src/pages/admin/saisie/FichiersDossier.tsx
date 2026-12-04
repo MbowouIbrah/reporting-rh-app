@@ -6,7 +6,8 @@ import { MOIS } from '../../../lib/format'
 
 const ETATS: Record<EtatFichier, { libelle: string; ton: 'neutre' | 'succes' | 'alerte' | 'erreur' | 'info' }> = {
   a_traiter: { libelle: 'À analyser', ton: 'info' },
-  en_verification: { libelle: 'En vérification', ton: 'alerte' },
+  en_verification: { libelle: 'En vérification', ton: 'erreur' },
+  fichier_a_regler: { libelle: 'Non lu : à régler', ton: 'erreur' },
   importe: { libelle: 'Importé', ton: 'succes' },
   annule: { libelle: 'Annulé', ton: 'neutre' },
   mois_introuvable: { libelle: 'Mois à choisir', ton: 'erreur' },
@@ -112,6 +113,9 @@ function Ligne({ f, occupe, analyse, onVoir, onAnalyser }: {
       <td>
         {f.etat === 'en_verification' && f.lot_id !== null && (
           <Bouton variante="secondaire" onClick={onVoir} aria-label={`Voir ${f.nom}`}>Voir</Bouton>
+        )}
+        {f.etat === 'fichier_a_regler' && f.lot_id !== null && (
+          <Bouton variante="secondaire" onClick={onVoir} aria-label={`Corriger ${f.nom}`}>Corriger</Bouton>
         )}
         {(f.etat === 'a_traiter' || f.etat === 'annule') && (
           <Bouton variante="secondaire" disabled={occupe} onClick={() => onAnalyser()} aria-label={`Analyser maintenant ${f.nom}`}>

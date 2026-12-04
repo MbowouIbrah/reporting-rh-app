@@ -190,7 +190,7 @@ test('mois proposé, cases, grille avec collage Excel, aperçu et choix « garde
   expect(valider.corps).toEqual({ garder: [{ annee: 2026, mois: 2, matricule: 'E2' }] })
   // Brouillon local effacé une fois enregistré.
   expect(localStorage.getItem('saisie:2026-02')).toBeNull()
-})
+}, 15_000)  // long scénario (grille, collage, aperçu) : 2 s seul, plus de 5 s quand la suite tourne en parallèle
 
 test('conflit CA : la carte montre les deux chiffres, le choix part au serveur et le conflit disparaît', async () => {
   const conflit = { saisi: '1000000.000', employes: '800000.000', valeur: '800000.000', origine: 'calcule', ecart: '200000.000', conflit: true, propose: null }

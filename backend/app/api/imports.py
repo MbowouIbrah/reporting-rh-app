@@ -4,7 +4,7 @@ from collections import Counter
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -23,12 +23,13 @@ router = APIRouter(prefix="/imports", tags=["imports"])
 async def creer_lot(
     fichier: UploadFile, reprise: str | None = Query(None, pattern="^(reprendre|recommencer)$"),
     annee: int | None = Query(None, ge=2000, le=2100), mois: int | None = Query(None, ge=1, le=12),
+    confirme: bool = Query(False, description="Mois confirmé après un problème de fichier"),
     p: Principal = Depends(current_principal), db: Session = Depends(get_db)
 ):
     authorize(p, "import:write")
     contenu = await fichier.read(MAX_OCTETS + 1)
     lot = service.analyser(db, p.user_id, fichier.filename or "import.xlsx", contenu, reprise,
-                           annee, mois)
+                           annee, mois, confirme=confirme and bool(annee and mois))
     return service.lot_dict(lot)
 
 
@@ -51,6 +52,28 @@ def analyser_fichier_du_dossier(
     if lot is None:
         raise HTTPException(409, "Fichier en cours d'écriture : réessayer dans un instant")
     return service.lot_dict(lot)
+
+
+@router.get("/a-traiter")
+def imports_a_traiter(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Fichiers du dossier de paie qui attendent l'admin (alerte en haut des pages)."""
+    authorize(p, "import:write")
+    return service.a_traiter(db)
+
+
+class DecisionFichierIn(BaseModel):
+    action: str = Field(pattern="^(lire|ecarter|garder|remplacer)$")
+    annee: int | None = Field(None, ge=2000, le=2100)
+    mois: int | None = Field(None, ge=1, le=12)
+
+
+@router.post("/{lot_id}/fichier")
+def decider_fichier(lot_id: int, d: DecisionFichierIn, p: Principal = Depends(current_principal),
+                    db: Session = Depends(get_db)):
+    """Choix sur un fichier du dossier non lu (mois, second fichier, format) : renvoie le lot obtenu
+    (nouveau lot si le fichier est lu)."""
+    authorize(p, "import:write")
+    return service.lot_dict(dossier.decider(db, p.user_id, lot_id, d.action, d.annee, d.mois))
 
 
 class PublicationAutoIn(BaseModel):

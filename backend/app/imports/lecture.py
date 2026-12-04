@@ -44,6 +44,8 @@ class Feuille:
     formules: dict[int, dict[int, str]] = field(default_factory=dict)  # ligne -> {position: formule}
     # Export de paie : département de chaque service (service normalisé -> intitulé du fichier).
     departements: dict[str, str] = field(default_factory=dict)
+    # Avis sur le fichier entier, non bloquants : (code, message) ; repris à chaque relance des contrôles.
+    avis: list[tuple[str, str]] = field(default_factory=list)
 
 
 # Valeurs d'erreur d'Excel (codes du fichier, et leur version française collée en texte).

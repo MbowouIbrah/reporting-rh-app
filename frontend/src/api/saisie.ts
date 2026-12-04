@@ -60,7 +60,33 @@ export interface Lot {
   stats: Record<string, unknown> | null
   /** Envoi manuel ou fichier déposé dans le dossier de paie. */
   origine?: 'manuel' | 'dossier'
+  /** Informations sur le fichier entier, sans point d'attention (ex. encodage Latin-1). */
+  avis?: { code: string; message: string }[]
 }
+
+/** Option d'un problème de fichier : `lire` (mois donné), `autre_mois` (mois à choisir), écarter, garder, remplacer. */
+export interface OptionFichier {
+  action: 'lire' | 'autre_mois' | 'ecarter' | 'garder' | 'remplacer'
+  libelle: string
+  annee?: number
+  mois?: number
+}
+
+/** Problème du fichier entier (groupe 0) : le fichier n'est pas lu tant que l'admin n'a pas choisi. */
+export interface ProblemeFichier {
+  code: 'FICHIER_ILLISIBLE' | 'MOIS_DIFFERENT' | 'MOIS_A_CONFIRMER' | 'SECOND_FICHIER'
+  titre: string
+  phrase: string
+  indices: string[]
+  proposition: string | null
+  conseil: string | null
+  options: OptionFichier[]
+  annee: number | null
+  mois: number | null
+}
+
+/** Problème de fichier porté par un lot du dossier de paie (lot non lu). */
+export const problemeDuLot = (l: Lot) => (l.stats?.fichier as ProblemeFichier | undefined) ?? undefined
 
 export interface Changement {
   colonne: string
@@ -162,16 +188,21 @@ export const creerLotSaisie = (brouillon_id: string, annee: number, mois: number
   api<Lot>('/donnees/lots', json({ brouillon_id, annee, mois, lignes }))
 
 /** `reprise` : réponse au refus 409 d'un fichier déjà en vérification avec des modifications enregistrées. */
-export function envoyerFichier(f: File, reprise?: 'reprendre' | 'recommencer', periode?: { annee: number; mois: number }) {
+export function envoyerFichier(f: File, reprise?: 'reprendre' | 'recommencer', periode?: { annee: number; mois: number; confirme?: boolean }) {
   const fd = new FormData()
   fd.append('fichier', f)
-  return api<Lot>(reprise || periode ? `/imports${qs({ reprise, ...periode })}` : '/imports', { method: 'POST', body: fd })
+  const confirme = periode?.confirme ? 'true' : undefined
+  return api<Lot>(reprise || periode ? `/imports${qs({ reprise, annee: periode?.annee, mois: periode?.mois, confirme })}` : '/imports', { method: 'POST', body: fd })
 }
+
+/** Choix sur un fichier du dossier non lu ; renvoie le lot obtenu (nouveau lot si le fichier est lu). */
+export const deciderFichier = (id: number, choix: { action: string; annee?: number; mois?: number }) =>
+  api<Lot>(`/imports/${id}/fichier`, json(choix))
 
 export const lireLot = (id: number) => api<Lot>(`/imports/${id}`)
 
 /** État d'un fichier du dossier de paie : à analyser, en vérification, importé, annulé, mois à choisir, trop gros. */
-export type EtatFichier = 'a_traiter' | 'en_verification' | 'importe' | 'annule' | 'mois_introuvable' | 'trop_volumineux'
+export type EtatFichier = 'a_traiter' | 'en_verification' | 'fichier_a_regler' | 'importe' | 'annule' | 'mois_introuvable' | 'trop_volumineux'
 
 export interface FichierDossier {
   nom: string
@@ -188,6 +219,26 @@ export interface DossierPaie {
   actif: boolean
   fichiers: FichierDossier[]
 }
+
+/** Fichier du dossier de paie qui attend l'admin : `action` est le libellé du bouton de l'alerte. */
+export interface ImportATraiter {
+  id: number
+  fichier_nom: string
+  statut: 'pret' | 'rejete'
+  code: ProblemeFichier['code'] | null
+  raison: string
+  action: string
+}
+
+/** Imports à traiter (alerte en haut des pages) ; relus chaque minute et à chaque changement de page. */
+export const useImportsATraiter = (actif: boolean) =>
+  useQuery({
+    queryKey: ['saisie', 'a-traiter'],
+    queryFn: () => api<ImportATraiter[]>('/imports/a-traiter'),
+    enabled: actif,
+    refetchInterval: 60_000,
+    retry: false,
+  })
 
 export const useFichiersDossier = () =>
   useQuery({

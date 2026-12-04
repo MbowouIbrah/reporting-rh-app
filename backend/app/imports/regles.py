@@ -25,6 +25,7 @@ from app.imports.lecture import (
 from app.imports.similarite import SEUIL_NOM_PROCHE, SEUIL_NOUVEAU_PROCHE, plus_proche, similarite
 
 BLOQUANT, AVERT = "bloquant", "avertissement"
+AVIS_A_VERIFIER = ("COLONNE_EN_DOUBLE",)
 MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet",
         "Août", "Septembre", "Octobre", "Novembre", "Décembre"]
 ATTRIBUTS = ["ANNÉE", "MOIS", "MATRICULE", "Noms", "Poste", "Type Contrat", "Activité", "Site",
@@ -444,6 +445,12 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
         nonlocal nb_bloq
         nb_bloq += grav == BLOQUANT
         anos.append(Anomalie(num, None if col is None else str(col)[:100], code, grav, None if val is None else str(val)[:500], msg))
+
+    # ---- avis sur le fichier entier (export de paie) : la colonne en double est à vérifier ; l'encodage
+    # Latin-1 (cas normal de l'export) reste une information de la feuille, sans point d'attention.
+    for code, msg in feuille.avis:
+        if code in AVIS_A_VERIFIER:
+            add(feuille.entete_ligne, None, code, AVERT, None, msg)
 
     # ---- en-têtes
     rub_canon = _rubriques_canon(refs)
