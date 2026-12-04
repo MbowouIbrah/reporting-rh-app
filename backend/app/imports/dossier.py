@@ -225,8 +225,9 @@ def traiter(db: Session, nom: str, annee: int | None = None, mois: int | None = 
 
 
 def _ordre(f: dict) -> tuple:
-    """Mois du nom croissant (sans mois en dernier), puis nom."""
-    return (f["annee"] is None, f["annee"] or 0, f["mois"] or 0, f["nom"])
+    """Mois du nom croissant (sans mois en dernier), puis nom le plus court : à mois égal, l'original
+    « BrutFinal0926.csv » passe avant sa copie « BrutFinal0926 (1).csv »."""
+    return (f["annee"] is None, f["annee"] or 0, f["mois"] or 0, len(f["nom"]), f["nom"])
 
 
 def passage(db_factory=SessionLocal, dossier: str | Path | None = None) -> int:

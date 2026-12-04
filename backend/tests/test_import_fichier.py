@@ -256,3 +256,10 @@ def test_remplacer_refuse_si_le_fichier_en_cours_a_change_d_etat(paie, db):  # n
     with pytest.raises(HTTPException) as e:
         dossier.decider(db, admin_id(db), second.id, "remplacer")
     assert e.value.status_code == 409 and "changé d'état" in e.value.detail
+
+
+def test_a_mois_egal_l_original_passe_avant_sa_copie(paie, db):  # noqa: F811
+    deposer(paie, "BrutFinal1026 (1).csv", BRUT="1")
+    deposer(paie)
+    assert dossier.passage(dossier=paie) == 2
+    assert etats(db) == {"BrutFinal1026.csv": "en_verification", "BrutFinal1026 (1).csv": "fichier_a_regler"}
