@@ -45,7 +45,7 @@ export default function ControleGroupes({ items, actif, onChoisir, progression, 
             <span style={{ width: `${pct}%` }} />
           </div>
           <span className="muted">
-            {typeof progression === 'string' ? progression : `${progression.faits} sur ${progression.total} anomalie${s(progression.total)} traitée${s(progression.faits)}${progression.bloquants ? ` · ${progression.bloquants} bloquante${s(progression.bloquants)} restante${s(progression.bloquants)}` : ''}`}
+            {typeof progression === 'string' ? progression : `${progression.faits} sur ${progression.total} anomalie${s(progression.total)} traitée${s(progression.total)}${progression.bloquants ? ` · ${progression.bloquants} bloquante${s(progression.bloquants)} restante${s(progression.bloquants)}` : ''}`}
           </span>
         </div>
       </nav>

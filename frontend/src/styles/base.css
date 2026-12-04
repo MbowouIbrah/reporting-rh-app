@@ -1043,6 +1043,8 @@ table.points { --bord: var(--navy); }
 table.points.bord-ko { --bord: var(--red-deep); }
 table.points.bord-attention { --bord: var(--warning); }
 table.points td.ouvert { border-left: 3px solid var(--bord); }
+/* Numéro de ligne (avec sa flèche) et valeur : jamais coupés sur deux lignes */
+table.points > tbody > tr > td.num, table.points > tbody > tr > td:nth-last-child(2) { white-space: nowrap; }
 table.points tr.detail-contrat > td, .rapport-excel .panneau table.points tr.detail-contrat > td { padding: 0; max-width: 0; border-left: 3px solid var(--bord); }
 .ligne-fichier { overflow-x: auto; position: sticky; left: 0; }
 .ligne-fichier table.dense :is(td, tbody th).fige { position: sticky; z-index: 1; }
