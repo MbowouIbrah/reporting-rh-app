@@ -224,3 +224,25 @@ Décisions §8, §10.2 et §10.3 validées par l'utilisateur le 04/12 (départ p
 **Décision** : `POST /imports/{lot}/fichier` avec `lire` (mois choisi), `ecarter`, `remplacer` (second fichier : l'autre lot est abandonné) ou `garder` (le nouveau est écarté). Le fichier est relu dans le dossier (empreinte vérifiée). Un mois confirmé à la main est noté dans la feuille (`mois_confirme`) : jamais de publication automatique.
 
 **Hors tranche 1** : page groupée §10.4 (tranche 2) ; la carte du groupe 0 est livrée seule, ouverte depuis la liste des fichiers du dossier et après un envoi refusé. Alerte §10.1 : tranche 1b.
+
+## 12. Tranche 2 : page de contrôle en groupes (conception, 04/12)
+
+**But** : l'étape de correction d'un fichier de paie (aujourd'hui des volets empilés « Erreurs à corriger », « Noms et matricules »…) prend la disposition de la maquette : bande « CONTRÔLE DE LA PAIE — mois », fil en 4 étapes (Réception, Lecture du fichier, Traitement des anomalies, Intégration), liste des groupes à gauche (numéro, nom, compteur), détail du groupe à droite. Les décisions, cartes et tableaux existants sont repris tels quels (tranche 3 : décisions groupées par valeur ; tranche 4 : entrées / sorties).
+
+**Rangement des codes** (premier groupe qui retient le point) :
+| Groupe | Codes |
+|---|---|
+| 1. Données obligatoires manquantes ou illisibles | tout point bloquant non rangé ailleurs ; `VALEUR_MANQUANTE`, `DOUBLON`, `LIGNE_TOTAL`, `SEPARATEUR_AMBIGU`, `NON_NUMERIQUE`, `MONTANT_HORS_BORNES`, `ABSENCES_HORS_BORNES`, `ANNEE_INVALIDE`, `MATRICULE_ESPACE`, `TEXTE_TROP_LONG`, `CORRECTION_REFUSEE`, `SANS_MATRICULE` |
+| 2. Identification des salariés | `NOM_PROCHE`, `NOM_INCOHERENT`, `NOM_SIMILAIRE`, `MATRICULE_DOUTEUX`, `MATRICULE_NUMERIQUE` |
+| 3. Mouvements du personnel | `MUTATION` |
+| 4. Valeurs absentes des référentiels | `REFERENTIEL_INCONNU`, `POSTE_NOUVEAU`, `POSTE_SANS_ACTIVITE` |
+| 5. Contrôles de cohérence des montants | tout autre point non bloquant (montants ×10, négatifs, Brut Réel, sans montant, période isolée…) |
+| 6. Corrections automatiques appliquées | `NORMALISE`, `TEXTE_CONVERTI`, `ENTETE_INCONNU`, `ENTETE_ALIAS`, `LIAISON_EXTERNE`, `LIGNES_IGNOREES`, `CIVILITE_INCONNUE`, `COLONNE_EN_DOUBLE`, `ENCODAGE_LATIN1` |
+
+Un point bloquant d'un groupe 2 à 5 y reste (ex. service inconnu bloquant : groupe 4). Les groupes vides ne sont pas listés.
+
+**Compteur** : « n à traiter » (rouge s'il reste un bloquant, orange sinon), « ✓ Traité » quand plus rien n'attend, « n » en gris pour le groupe 6. Ouverture d'office du premier groupe qui a quelque chose à traiter ; « Groupe suivant → » en bas d'un groupe traité. Pied de la liste : barre de progression et phrase « x sur y anomalies traitées · z bloquantes restantes ».
+
+**Groupe 0** : un problème du fichier entier (§10.4) s'affiche sur la même page, groupe 0 « Le fichier » ouvert seul, groupes 1 à 6 grisés sous « Après lecture du fichier », carte `CarteFichier` à droite.
+
+**Inchangé** : l'écran « Vérification et enregistrement » (aperçu du lot) garde ses volets ; seuls les titres des groupes y prennent le nouveau vocabulaire. Moins de 900 px : une colonne.

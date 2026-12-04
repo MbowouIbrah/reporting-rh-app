@@ -9,7 +9,8 @@ import BarreParcours from './BarreParcours'
 import CarteFichier, { type DecisionFichier } from './CarteFichier'
 import Etapes from './Etapes'
 import FormulesRefusees, { CODES_FORMULE } from './FormulesRefusees'
-import PointsAttention, { aConfirmer, repartir, VOLET_ERREURS } from './PointsAttention'
+import ControleGroupes, { TeteGroupe } from './ControleGroupes'
+import PointsAttention, { aConfirmer, GROUPES_CONTROLE, groupeAOuvrir } from './PointsAttention'
 
 const ACCEPT = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 /** Fichier à importer : classeur Excel ou export de paie. */
@@ -39,7 +40,8 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
   const [periode, setPeriode] = useState<{ fichier: File; annee: number; mois: number; confirme?: boolean }>()
   const [saisie, setSaisie] = useState({ annee: String(new Date().getFullYear()), mois: '' })
   const mois = periode?.fichier === fichier ? { annee: periode.annee, mois: periode.mois, confirme: periode.confirme } : undefined
-  const [volet, setVolet] = useState<string>(VOLET_ERREURS)
+  // Groupe ouvert par l'utilisateur ; sinon le premier qui a quelque chose à traiter.
+  const [volet, setVolet] = useState<string>()
   const [pied, setPied] = useState<HTMLElement | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
@@ -51,7 +53,6 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
     const anos = await lireAnomalies(l.id)
     if (!actif()) return
     if (!anos.some(aConfirmer)) return onLot(l)
-    setVolet((v) => repartir(anos).find((g) => g.lignes.some(aConfirmer))?.id ?? v)
     setEtat({ lot: l })
   }, [onLot])
 
@@ -108,13 +109,18 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
   return (
     <section className="page-ecran rapport-excel saisie-apercu">
       <BarreParcours libelle="Renseigner des données" onRetour={onRetour}>
-        <Etapes parcours="fichier" actuelle={0} />
+        <Etapes parcours="fichier" actuelle={lot ? 2 : 1} />
       </BarreParcours>
-      <h2 className="bandeau-titre">{etat.probleme ? 'LECTURE DU FICHIER' : pret ? 'POINTS À CONFIRMER' : lot || etat.erreur ? 'FICHIER REFUSÉ' : 'ANALYSE DU FICHIER'} — {fichier.name}</h2>
+      <h2 className="bandeau-titre">{etat.probleme || lot ? 'CONTRÔLE DE LA PAIE' : etat.erreur ? 'FICHIER NON INTÉGRÉ' : 'LECTURE DU FICHIER'} — {fichier.name}</h2>
       {etat.probleme && (
         <>
           <p className="bandeau ko" role="status">Fichier non lu : choisissez une solution, puis Appliquer. Rien n’est enregistré pour l’instant.</p>
-          <CarteFichier key={`${etat.probleme.lot?.id ?? 'envoi'}-${etat.probleme.pb.code}`} probleme={etat.probleme.pb} occupe={occupe} onAppliquer={(c) => void appliquer(c)} />
+          <ControleGroupes onChoisir={() => {}} actif="fichier" progression="Les lignes seront contrôlées une fois le fichier lisible."
+            items={[{ id: 'fichier', numero: 0, titre: 'Le fichier', compte: { texte: '1 à traiter', ton: 'ko' } },
+              ...GROUPES_CONTROLE.map((g) => ({ ...g, desactive: true }))]}>
+            <TeteGroupe numero={0} titre="Le fichier" aide="Tant que ce point n’est pas réglé, aucune ligne n’est lue et rien n’est enregistré." />
+            <CarteFichier key={`${etat.probleme.lot?.id ?? 'envoi'}-${etat.probleme.pb.code}`} probleme={etat.probleme.pb} occupe={occupe} onAppliquer={(c) => void appliquer(c)} />
+          </ControleGroupes>
         </>
       )}
       {etat.modifications !== undefined && (
@@ -154,11 +160,8 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
       )}
       {lot && formules && <FormulesRefusees anomalies={anomalies.data!} />}
       {lot && !formules && (
-        <div className="panneau">
-          <div className="panneau-corps volets" role="region" aria-label="Erreurs du fichier">
-            {anomalies.data && <PointsAttention anomalies={anomalies.data} lotId={lot?.id} onLot={(l) => void avancer(l).catch((e) => setEtat({ erreur: e instanceof Error ? e.message : 'Erreur.' }))} afficherLigne ouvert={volet} onOuvrir={setVolet} pied={pied} />}
-          </div>
-        </div>
+        anomalies.data && <PointsAttention anomalies={anomalies.data} lotId={lot?.id} onLot={(l) => void avancer(l).catch((e) => setEtat({ erreur: e instanceof Error ? e.message : 'Erreur.' }))}
+          afficherLigne disposition="groupes" ouvert={volet ?? groupeAOuvrir(anomalies.data) ?? null} onOuvrir={setVolet} pied={pied} />
       )}
       {/* Liens à gauche ; à droite, « Annuler (n modifications) » et « Enregistrer » des corrections. */}
       <div className="saisie-pied">

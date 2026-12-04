@@ -131,15 +131,24 @@ export async function corrigerCellule(page: Page, ligne: number, colonne: string
 
 export async function deplier(page: Page, ligne: number, avecTableau = true) {
   const bouton = page.getByRole('button', { name: `Détail de la ligne ${ligne}`, exact: true }).first()
+  // Contrôle de la paie : la ligne peut être dans un autre groupe que celui ouvert ; on parcourt la liste des groupes.
+  const groupes = page.getByRole('navigation', { name: 'Groupes d’anomalies' }).getByRole('button')
+  for (let i = 0, n = await groupes.count(); i < n && !(await bouton.isVisible()); i++) {
+    if (await groupes.nth(i).isEnabled()) await groupes.nth(i).click()
+  }
   if ((await bouton.getAttribute('aria-expanded')) !== 'true') await bouton.click()
   if (avecTableau) await expect(page.getByRole('table', { name: `Ligne ${ligne} du fichier` })).toBeVisible()
 }
 
-/** Ouvre un volet de l'écran d'import (replié par défaut, sauf « Erreurs à corriger »). */
+/**
+ * Ouvre un groupe du contrôle de la paie (liste à gauche, `aria-current`)
+ * ou un volet de l'aperçu (replié par défaut, `aria-expanded`).
+ */
 export async function ouvrirVolet(page: Page, titre: RegExp | string) {
   const volet = page.getByRole('button', { name: titre }).first()
-  if ((await volet.getAttribute('aria-expanded')) !== 'true') await volet.click()
-  await expect(volet).toHaveAttribute('aria-expanded', 'true')
+  const attribut = (await volet.getAttribute('aria-expanded')) === null ? 'aria-current' : 'aria-expanded'
+  if ((await volet.getAttribute(attribut)) !== 'true') await volet.click()
+  await expect(volet).toHaveAttribute(attribut, 'true')
 }
 
 /** Les filtres sont partagés entre pages : on repart de zéro (le bouton est grisé si rien n'est filtré). */
@@ -182,7 +191,7 @@ export async function importer(page: Page, chemin: string) {
     try {
       await ouvrirSaisie(page)
       await page.locator('input[type=file]').first().setInputFiles(chemin)
-      await expect(page.getByRole('heading', { level: 2, name: /FICHIER REFUSÉ|POINTS À CONFIRMER|VÉRIFICATION AVANT ENREGISTREMENT/ }).or(page.getByRole('alert')).first()).toBeVisible()
+      await expect(page.getByRole('heading', { level: 2, name: /CONTRÔLE DE LA PAIE|FICHIER NON INTÉGRÉ|VÉRIFICATION AVANT ENREGISTREMENT/ }).or(page.getByRole('alert')).first()).toBeVisible()
       const reponse = await envois.at(-1)!.response()
       if (!reponse?.ok()) return
       const { id } = await reponse.json()

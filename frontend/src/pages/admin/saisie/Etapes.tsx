@@ -1,6 +1,6 @@
 const PARCOURS = {
   grille: ['Choix du mois', 'Employés concernés', 'Saisie des montants', 'Vérification et enregistrement'],
-  fichier: ['Choix du fichier', 'Vérification et enregistrement'],
+  fichier: ['Réception', 'Lecture du fichier', 'Traitement des anomalies', 'Intégration'],
   budgets: ['Choix du mois', 'Saisie des budgets', 'Vérification et enregistrement'],
 }
 

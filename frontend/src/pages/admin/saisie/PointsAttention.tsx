@@ -5,6 +5,7 @@ import { appliquerDecisions, lireLigne, simulerDecisions, type AnomalieLot, type
 import { Bouton } from '../../../components/Kit'
 import { MOIS, valeurBrute } from '../../../lib/format'
 import ListeChoix, { ID_LISTE, idOption } from './ListeChoix'
+import ControleGroupes, { TeteGroupe, type ItemGroupe } from './ControleGroupes'
 import Volet from './Volet'
 
 type Niveau = 'corriger' | 'confirmer' | 'auto' | 'info'
@@ -18,6 +19,8 @@ const NIVEAUX: Record<Niveau, { libelle: string; ton?: 'ko' | 'attention' }> = {
 
 interface Groupe {
   id: string
+  /** Rang dans l'ordre de priorité (1 à 6). */
+  numero: number
   titre: string
   niveau: Niveau
   aide: string
@@ -26,42 +29,66 @@ interface Groupe {
 
 const codes = (...liste: string[]) => (a: AnomalieLot) => liste.includes(a.code)
 
-/** Identifiant du volet des erreurs bloquantes, pour l'ouvrir d'office. */
-export const VOLET_ERREURS = 'erreurs'
+/** Identifiant du groupe des données manquantes ou illisibles (erreurs bloquantes), pour l'ouvrir d'office. */
+export const VOLET_ERREURS = 'donnees'
 
-/** Chaque point tombe dans le premier groupe qui le retient ; un code inconnu va dans « Montants et listes de valeurs ». */
+const IDENTITE = codes('NOM_PROCHE', 'NOM_INCOHERENT', 'NOM_SIMILAIRE', 'MATRICULE_DOUTEUX', 'MATRICULE_NUMERIQUE')
+const MOUVEMENTS = codes('MUTATION')
+const REFERENTIELS = codes('REFERENTIEL_INCONNU', 'POSTE_NOUVEAU', 'POSTE_SANS_ACTIVITE')
+const AUTOMATIQUES = codes('NORMALISE', 'TEXTE_CONVERTI', 'ENTETE_INCONNU', 'ENTETE_ALIAS', 'LIAISON_EXTERNE', 'LIGNES_IGNOREES',
+  'CIVILITE_INCONNUE', 'COLONNE_EN_DOUBLE', 'ENCODAGE_LATIN1')
+const DONNEES = codes('VALEUR_MANQUANTE', 'DOUBLON', 'LIGNE_TOTAL', 'SEPARATEUR_AMBIGU', 'NON_NUMERIQUE', 'MONTANT_HORS_BORNES',
+  'ABSENCES_HORS_BORNES', 'ANNEE_INVALIDE', 'MATRICULE_ESPACE', 'TEXTE_TROP_LONG', 'CORRECTION_REFUSEE', 'SANS_MATRICULE')
+
+/**
+ * Groupes du contrôle de la paie, du plus important au moins important (étude du parcours paie §3.2 et §12).
+ * Un point tombe dans le groupe de son code ; un point bloquant sans groupe va dans le 1, tout autre point dans le 5.
+ */
 const GROUPES: Groupe[] = [
-  { id: VOLET_ERREURS, titre: 'Erreurs à corriger', niveau: 'corriger', aide: 'bloquent l’enregistrement',
-    retenir: (a) => a.gravite === 'bloquant' },
-  { id: 'noms', titre: 'Noms et matricules à vérifier', niveau: 'confirmer',
-    aide: 'nom différent de celui connu, proche d’un autre employé, matricule douteux ou absent',
-    retenir: (a) => codes('NOM_PROCHE', 'NOM_INCOHERENT', 'NOM_SIMILAIRE', 'MATRICULE_DOUTEUX', 'MATRICULE_NUMERIQUE', 'SANS_MATRICULE')(a)
-      || (a.code === 'VALEUR_MANQUANTE' && a.colonne === 'Noms') },
-  { id: 'affectation', titre: 'Changements d’affectation', niveau: 'confirmer',
-    aide: 'service, site, contrat ou activité différents selon les mois : mutation ou erreur ?', retenir: codes('MUTATION') },
-  { id: 'liaisons', titre: 'Cellules liées à un autre fichier', niveau: 'info',
-    aide: 'valeurs reprises du dernier calcul d’Excel, rien à faire ici', retenir: codes('LIAISON_EXTERNE') },
-  { id: 'auto', titre: 'Valeurs corrigées automatiquement', niveau: 'auto',
-    aide: 'espaces, casse, nombres en texte, arrondis, colonnes ignorées',
-    retenir: codes('NORMALISE', 'TEXTE_CONVERTI', 'ENTETE_INCONNU', 'ENTETE_ALIAS') },
-  { id: 'montants', titre: 'Montants et listes de valeurs', niveau: 'confirmer', aide: 'montants inhabituels, Brut Réel, mois différent, postes nouveaux ou vides',
+  { id: VOLET_ERREURS, numero: 1, titre: 'Données obligatoires manquantes ou illisibles', niveau: 'corriger',
+    aide: 'Ces lignes ne peuvent pas être intégrées telles quelles.',
+    retenir: (a) => !IDENTITE(a) && !MOUVEMENTS(a) && !REFERENTIELS(a) && (DONNEES(a) || a.gravite === 'bloquant') },
+  { id: 'identite', numero: 2, titre: 'Identification des salariés', niveau: 'confirmer',
+    aide: 'Le fichier écrit certains salariés autrement que le registre du personnel. Une erreur ici créerait une fausse entrée et une fausse sortie.',
+    retenir: IDENTITE },
+  { id: 'mouvements', numero: 3, titre: 'Mouvements du personnel', niveau: 'confirmer',
+    aide: 'Changements de service, d’établissement, de contrat ou d’activité depuis le mois précédent : mutation ou erreur du fichier ?',
+    retenir: MOUVEMENTS },
+  { id: 'referentiels', numero: 4, titre: 'Valeurs absentes des référentiels', niveau: 'confirmer',
+    aide: 'Une valeur inconnue créerait un nouveau service, établissement ou emploi dans les rapports.',
+    retenir: REFERENTIELS },
+  { id: 'montants', numero: 5, titre: 'Contrôles de cohérence des montants', niveau: 'confirmer',
+    aide: 'Ces montants sont lisibles mais inhabituels : vérifiez-les.',
+    retenir: (a) => !AUTOMATIQUES(a) },
+  { id: 'auto', numero: 6, titre: 'Corrections automatiques appliquées', niveau: 'auto',
+    aide: 'Espaces, casse, nombres en texte, colonnes non utilisées, cellules liées : rien à faire.',
     retenir: () => true },
 ]
 
-/** Point qui attend une décision (volet « À confirmer ») : on n'avance pas tant qu'il reste sans solution. */
+/** Numéros et noms des groupes, pour les montrer avant la lecture du fichier. */
+export const GROUPES_CONTROLE = GROUPES.map(({ id, numero, titre }) => ({ id, numero, titre }))
+
+const groupeDe = (a: AnomalieLot) => GROUPES.find((g) => g.retenir(a))!
+
+/** Point qui attend une décision : on n'avance pas tant qu'il reste sans solution. */
 export function aConfirmer(a: AnomalieLot) {
-  return GROUPES.find((g) => g.retenir(a))!.niveau === 'confirmer' && decisions(a) !== null
+  return a.gravite !== 'bloquant' && groupeDe(a).niveau !== 'auto' && decisions(a) !== null
 }
 
-/** Ordre d'affichage : à corriger, à confirmer, corrigé automatiquement, pour information. */
-const ORDRE: Niveau[] = ['corriger', 'confirmer', 'auto', 'info']
+/** Point qui demande une action : erreur bloquante ou décision attendue. */
+const aTraiter = (a: AnomalieLot) => a.gravite === 'bloquant' || aConfirmer(a)
 
+/** Groupes non vides, dans l'ordre de priorité. */
 export function repartir(anomalies: AnomalieLot[]) {
   const lignes = new Map(GROUPES.map((g) => [g.id, [] as AnomalieLot[]]))
-  for (const a of anomalies) lignes.get(GROUPES.find((g) => g.retenir(a))!.id)!.push(a)
-  return GROUPES.map((g) => ({ ...g, lignes: lignes.get(g.id)! }))
-    .filter((g) => g.lignes.length > 0)
-    .sort((x, y) => ORDRE.indexOf(x.niveau) - ORDRE.indexOf(y.niveau))
+  for (const a of anomalies) lignes.get(groupeDe(a).id)!.push(a)
+  return GROUPES.map((g) => ({ ...g, lignes: lignes.get(g.id)! })).filter((g) => g.lignes.length > 0)
+}
+
+/** Premier groupe qui a quelque chose à traiter (sinon le premier groupe). */
+export function groupeAOuvrir(anomalies: AnomalieLot[]) {
+  const gs = repartir(anomalies)
+  return (gs.find((g) => g.lignes.some(aTraiter)) ?? gs[0])?.id
 }
 
 interface Props {
@@ -81,6 +108,8 @@ interface Props {
   pied?: HTMLElement | null
   /** Écran de vérification : rien ne se modifie, on revient à l'étape précédente pour corriger. */
   lectureSeule?: boolean
+  /** « groupes » : liste des groupes à gauche, détail du groupe ouvert à droite (contrôle de la paie). */
+  disposition?: 'volets' | 'groupes'
 }
 
 const cle = (a: { ligne: number | null; colonne: string | null; code: string }) => `${a.ligne}|${a.colonne}|${a.code}`
@@ -152,7 +181,7 @@ interface Edition {
 }
 
 /** Points regroupés par nature et par niveau (à corriger, à confirmer, corrigé automatiquement). */
-export default function PointsAttention({ anomalies, lotId, onLot, onAttente, afficherLigne, ouvert, onOuvrir, pied, lectureSeule }: Props) {
+export default function PointsAttention({ anomalies, lotId, onLot, onAttente, afficherLigne, ouvert, onOuvrir, pied, lectureSeule, disposition = 'volets' }: Props) {
   const [plan, setPlan] = useState<Plan>(VIDE)
   const qc = useQueryClient()
   // Un point réglé reste affiché (en vert) : la liste ne bouge pas sous les yeux.
@@ -212,26 +241,75 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
       )}
     </span>
   ) : null
-  return (
+  const groupes = repartir(tous)
+  const contenu = (g: (typeof groupes)[number], ton: 'ko' | 'attention' | undefined) => (
     <>
-      {repartir(tous).map((g) => {
-        const reste = g.lignes.filter((a) => restants.has(cle(a))).length
-        return (
-          <Volet key={g.id} titre={g.titre} valeur={reste} ton={reste === 0 ? 'ok' : NIVEAUX[g.niveau].ton}
-            resume={<><span className="volet-niveau">{NIVEAUX[g.niveau].libelle}</span> : {g.aide}</>}
-            ouvert={ouvert === g.id} onOuvrir={() => onOuvrir(g.id)}>
-            {g.id === 'auto' && lotId != null && afficherLigne && !lectureSeule
-              && g.lignes.some((a) => CODES_AUTO.includes(a.code) && restants.has(cle(a)) && !plan.choix[cle(a)]) && (
-              <p className="actions-volet">
-                <Bouton variante="secondaire" disabled={occupe} onClick={() => setPlan((p) => toutConserver(g.lignes, p))}>Tout conserver</Bouton>
+      {g.id === 'auto' && lotId != null && afficherLigne && !lectureSeule
+        && g.lignes.some((a) => CODES_AUTO.includes(a.code) && restants.has(cle(a)) && !plan.choix[cle(a)]) && (
+        <p className="actions-volet">
+          <Bouton variante="secondaire" disabled={occupe} onClick={() => setPlan((p) => toutConserver(g.lignes, p))}>Tout conserver</Bouton>
+        </p>
+      )}
+      <Tableau lignes={g.lignes} tous={tous} lotId={lotId} afficherLigne={afficherLigne}
+        ton={ton} edition={lotId != null ? edition : undefined} />
+    </>
+  )
+  const portail = barre && (pied ? createPortal(barre, pied) : barre)
+  // Ton d'un groupe : rouge tant qu'il garde une erreur bloquante, sinon celui de son niveau.
+  const tonDe = (g: (typeof groupes)[number]) =>
+    g.lignes.some((a) => a.gravite === 'bloquant' && restants.has(cle(a))) ? 'ko' as const : NIVEAUX[g.niveau].ton
+
+  if (disposition === 'groupes') {
+    const suivis = tous.filter(aTraiter)
+    const faits = suivis.filter((a) => !restants.has(cle(a))).length
+    const bloquants = suivis.filter((a) => a.gravite === 'bloquant' && restants.has(cle(a))).length
+    const items: ItemGroupe[] = groupes.map((g) => {
+      const reste = g.lignes.filter((a) => aTraiter(a) && restants.has(cle(a))).length
+      // Points sans décision possible (pour information) : comptés en gris, jamais « Traité ».
+      const presents = g.lignes.filter((a) => restants.has(cle(a))).length
+      return {
+        id: g.id, numero: g.numero, titre: g.titre,
+        compte: reste > 0 ? { texte: `${reste} à traiter`, ton: tonDe(g) === 'ko' ? 'ko' : 'attention' }
+          : g.niveau === 'auto' || presents > 0 ? { texte: String(presents), ton: 'info' }
+          : { texte: '✓ Traité', ton: 'ok' },
+      }
+    })
+    const actif = groupes.find((g) => g.id === ouvert) ?? groupes[0]
+    const i = groupes.indexOf(actif)
+    const suivant = groupes[i + 1]
+    const termine = actif && actif.niveau !== 'auto' && !actif.lignes.some((a) => aTraiter(a) && restants.has(cle(a)))
+    return (
+      <ControleGroupes items={items} actif={actif?.id} onChoisir={onOuvrir}
+        progression={{ faits, total: suivis.length, bloquants }}>
+        {actif && (
+          <>
+            <TeteGroupe numero={actif.numero} titre={actif.titre} aide={actif.aide} />
+            {contenu(actif, tonDe(actif))}
+            {termine && suivant && (
+              <p className="fin-groupe">
+                <b>✓ Toutes les anomalies de ce groupe sont traitées.</b>
+                <Bouton variante="secondaire" onClick={() => onOuvrir(suivant.id)}>{`Groupe suivant : ${suivant.titre} →`}</Bouton>
               </p>
             )}
-            <Tableau lignes={g.lignes} tous={tous} lotId={lotId} afficherLigne={afficherLigne}
-              ton={NIVEAUX[g.niveau].ton} edition={lotId != null && g.niveau !== 'info' ? edition : undefined} />
+          </>
+        )}
+        {portail}
+      </ControleGroupes>
+    )
+  }
+  return (
+    <>
+      {groupes.map((g) => {
+        const reste = g.lignes.filter((a) => restants.has(cle(a))).length
+        return (
+          <Volet key={g.id} titre={g.titre} valeur={reste} ton={reste === 0 ? 'ok' : tonDe(g)}
+            resume={<><span className="volet-niveau">{NIVEAUX[g.niveau].libelle}</span> : {g.aide}</>}
+            ouvert={ouvert === g.id} onOuvrir={() => onOuvrir(g.id)}>
+            {contenu(g, tonDe(g))}
           </Volet>
         )
       })}
-      {barre && (pied ? createPortal(barre, pied) : barre)}
+      {portail}
     </>
   )
 }

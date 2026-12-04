@@ -4,25 +4,51 @@ import { useState } from 'react'
 import { vi } from 'vitest'
 import * as saisie from '../../../api/saisie'
 import type { AnomalieLot } from '../../../api/saisie'
-import PointsAttention, { aConfirmer, repartir, VOLET_ERREURS } from './PointsAttention'
+import PointsAttention, { aConfirmer, groupeAOuvrir, repartir, VOLET_ERREURS } from './PointsAttention'
 
 function anomalie(code: string, gravite: AnomalieLot['gravite'] = 'avertissement', message = code, colonne = 'Noms'): AnomalieLot {
   return { ligne: 4, colonne, code, gravite, valeur: 'Jhon', message, matricule: 'EMP004', nom: 'John Doe' }
 }
 
-test('repartir : à corriger, à confirmer puis corrigé auto ; code inconnu dans « Montants et listes de valeurs »', () => {
+test('repartir : groupes 1 à 6 par ordre de priorité ; bloquant inconnu dans le 1, autre code inconnu dans le 5', () => {
   const groupes = repartir([anomalie('NORMALISE'), anomalie('POSTE_NOUVEAU'), anomalie('INCONNU'),
-    anomalie('NOM_SIMILAIRE'), anomalie('NOM_PROCHE'), anomalie('DOUBLON', 'bloquant')])
-  expect(groupes.map((g) => [g.titre, g.lignes.length])).toEqual([
-    ['Erreurs à corriger', 1],
-    ['Noms et matricules à vérifier', 2],
-    ['Montants et listes de valeurs', 2],
-    ['Valeurs corrigées automatiquement', 1],
+    anomalie('NOM_SIMILAIRE'), anomalie('NOM_PROCHE'), anomalie('DOUBLON', 'bloquant'), anomalie('AUTRE', 'bloquant'),
+    anomalie('REFERENTIEL_INCONNU', 'bloquant')])
+  expect(groupes.map((g) => [g.numero, g.titre, g.lignes.length])).toEqual([
+    [1, 'Données obligatoires manquantes ou illisibles', 2],
+    [2, 'Identification des salariés', 2],
+    [4, 'Valeurs absentes des référentiels', 2],
+    [5, 'Contrôles de cohérence des montants', 1],
+    [6, 'Corrections automatiques appliquées', 1],
   ])
+  expect(groupeAOuvrir([anomalie('NORMALISE'), anomalie('REFERENTIEL_INCONNU', 'bloquant')])).toBe('referentiels')
+  expect(groupeAOuvrir([anomalie('NORMALISE')])).toBe('auto')
+})
+
+test('disposition en groupes : liste à gauche avec compteurs, détail du groupe ouvert, progression', () => {
+  const onOuvrir = vi.fn()
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <PointsAttention disposition="groupes" afficherLigne lotId={7} ouvert="identite" onOuvrir={onOuvrir}
+        anomalies={[anomalie('DOUBLON', 'bloquant', 'Même employé deux fois.'), anomalie('NOM_PROCHE', 'avertissement', 'Proche de John (E1)'),
+          anomalie('NORMALISE', 'avertissement', 'Espaces retirés')]} />
+    </QueryClientProvider>,
+  )
+  const nav = screen.getByRole('navigation', { name: 'Groupes d’anomalies' })
+  expect(within(nav).getByRole('button', { name: /^Données obligatoires manquantes ou illisibles 1 à traiter$/ })).toBeInTheDocument()
+  expect(within(nav).getByRole('button', { name: /^Corrections automatiques appliquées 1$/ })).toBeInTheDocument()
+  // Nom proche sans proposition : pour information, compté en gris.
+  expect(within(nav).getByRole('button', { name: /^Identification des salariés 1$/ })).toHaveAttribute('aria-current', 'true')
+  expect(screen.getByRole('heading', { name: '2. Identification des salariés' })).toBeInTheDocument()
+  expect(screen.getByText('Proche de John (E1)')).toBeInTheDocument()
+  expect(screen.queryByText('Même employé deux fois.')).toBeNull()
+  expect(within(nav).getByText(/0 sur 1 anomalie traitée · 1 bloquante restante/)).toBeInTheDocument()
+  fireEvent.click(within(nav).getByRole('button', { name: /^Données/ }))
+  expect(onOuvrir).toHaveBeenCalledWith('donnees')
 })
 
 function Volets({ anomalies, afficherLigne = true, lotId }: { anomalies: AnomalieLot[]; afficherLigne?: boolean; lotId?: number }) {
-  const [ouvert, setOuvert] = useState<string>(VOLET_ERREURS)
+  const [ouvert, setOuvert] = useState<string>(() => groupeAOuvrir(anomalies) ?? VOLET_ERREURS)
   return (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <PointsAttention anomalies={anomalies} lotId={lotId} afficherLigne={afficherLigne} ouvert={ouvert} onOuvrir={setOuvert} />
@@ -40,11 +66,11 @@ test('niveaux, employé nommé, un seul volet ouvert à la fois', () => {
       ]}
     />,
   )
-  const erreurs = screen.getByRole('button', { name: /^Erreurs à corriger/ })
-  const noms = screen.getByRole('button', { name: /^Noms et matricules à vérifier/ })
+  const erreurs = screen.getByRole('button', { name: /^Données obligatoires manquantes ou illisibles/ })
+  const noms = screen.getByRole('button', { name: /^Identification des salariés/ })
   expect(erreurs).toHaveTextContent('À corriger')
   expect(noms).toHaveTextContent('À confirmer')
-  expect(screen.getByRole('button', { name: /^Valeurs corrigées automatiquement/ })).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.getByRole('button', { name: /^Corrections automatiques appliquées/ })).toHaveAttribute('aria-expanded', 'false')
 
   expect(erreurs).toHaveAttribute('aria-expanded', 'true')
   expect(screen.getByRole('row', { name: /4 EMP004 · John Doe Noms Jhon Nom porté par plusieurs employés/ })).toBeInTheDocument()
@@ -102,7 +128,7 @@ test('cellule de la ligne corrigée sur place, liste proposée sans obligation, 
   const onLot = vi.fn()
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <PointsAttention lotId={7} onLot={onLot} afficherLigne ouvert={VOLET_ERREURS} onOuvrir={() => {}}
+      <PointsAttention lotId={7} onLot={onLot} afficherLigne ouvert="referentiels" onOuvrir={() => {}}
         anomalies={[{ ...anomalie('REFERENTIEL_INCONNU', 'bloquant', 'Valeur inconnue.', 'Site'), valeur: 'Kribi' },
           anomalie('NOM_PROCHE', 'bloquant', 'Nom proche.', 'Noms')]} />
     </QueryClientProvider>,
@@ -140,7 +166,7 @@ test('cellule de la ligne corrigée sur place, liste proposée sans obligation, 
 test('saisie en grille : pas de colonne Ligne', () => {
   render(<Volets afficherLigne={false} anomalies={[anomalie('MUTATION')]} />)
   expect(screen.queryByRole('columnheader', { name: 'Ligne' })).toBeNull()
-  expect(screen.getByText('Changements d’affectation')).toBeInTheDocument()
+  expect(screen.getByText('Mouvements du personnel')).toBeInTheDocument()
 })
 
 const LIGNE_BRUTE = {
@@ -150,7 +176,7 @@ const LIGNE_BRUTE = {
   choix: { Site: ['Douala'], 'Type Contrat': ['CDD', 'CDI'] },
 }
 
-function pointsOuverts(a: AnomalieLot, onLot = vi.fn(), volet = VOLET_ERREURS) {
+function pointsOuverts(a: AnomalieLot, onLot = vi.fn(), volet = repartir([a])[0].id) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <PointsAttention lotId={7} onLot={onLot} afficherLigne ouvert={volet} onOuvrir={() => {}} anomalies={[a]} />
@@ -197,7 +223,7 @@ test('nom vide : le nom enregistré est proposé', async () => {
   vi.spyOn(saisie, 'lireLigne').mockResolvedValue(LIGNE_BRUTE)
   serveur()
   pointsOuverts({ ...anomalie('VALEUR_MANQUANTE', 'avertissement', 'Nom vide.', 'Noms'), ligne: 40, valeur: null,
-    proposition: { corrections: [{ valeur: 'John Doe', libelle: 'Reprendre le nom enregistré (John Doe)' }] } }, vi.fn(), 'noms')
+    proposition: { corrections: [{ valeur: 'John Doe', libelle: 'Reprendre le nom enregistré (John Doe)' }] } })
   const liste = await screen.findByRole('combobox', { name: 'Noms vide : que faire ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent))
     .toEqual(['Choisir une solution…', 'Reprendre le nom enregistré (John Doe)', 'Ignorer la valeur (laisser vide)'])
@@ -207,7 +233,7 @@ test('poste vide : « Laisser vide » n’est pas doublé par « Ignorer la vale
   vi.spyOn(saisie, 'lireLigne').mockResolvedValue(LIGNE_BRUTE)
   serveur()
   pointsOuverts({ ...anomalie('VALEUR_MANQUANTE', 'avertissement', 'Poste vide.', 'Poste'), ligne: 40, valeur: null,
-    proposition: { valeur: 'Comptable', periode: 'juillet 2026' } }, vi.fn(), 'montants')
+    proposition: { valeur: 'Comptable', periode: 'juillet 2026' } })
   const liste = await screen.findByRole('combobox', { name: 'Poste vide : que faire ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent))
     .toEqual(['Choisir une solution…', 'Reprendre la valeur du mois précédent (Comptable, juillet 2026)', 'Laisser vide'])
@@ -220,7 +246,7 @@ ligne: 40, valeur: 'SAV PL', proposition: { valeur: 'Commerce', periode: 'juille
 test('changement d’affectation : « Changement à partir de ce mois » accepte le point sans vider la cellule', async () => {
   vi.spyOn(saisie, 'lireLigne').mockResolvedValue(LIGNE_BRUTE)
   const { appliquer } = serveur()
-  pointsOuverts(MUTATION, vi.fn(), 'affectation')
+  pointsOuverts(MUTATION)
   const liste = await screen.findByRole('combobox', { name: 'Mutation ou erreur ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent)).toEqual([
     'Choisir une solution…', 'Changement à partir de ce mois', 'Erreur : garder « Commerce » (juillet 2026)'])
@@ -232,7 +258,7 @@ test('changement d’affectation : « Changement à partir de ce mois » accepte
 test('changement d’affectation : « Erreur » reprend la valeur enregistrée', async () => {
   vi.spyOn(saisie, 'lireLigne').mockResolvedValue(LIGNE_BRUTE)
   const { appliquer } = serveur()
-  pointsOuverts(MUTATION, vi.fn(), 'affectation')
+  pointsOuverts(MUTATION)
   fireEvent.change(await screen.findByRole('combobox', { name: 'Mutation ou erreur ?' }), { target: { value: '1' } })
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, decisions({ lignes: { 40: { Service: 'Commerce' } } })))
@@ -358,7 +384,7 @@ test('matricule douteux : « reprendre son matricule » vaut pour toutes les lig
   vi.spyOn(saisie, 'lireLigne').mockResolvedValue(LIGNE_BRUTE)
   const { appliquer } = serveur()
   pointsOuverts({ ...anomalie('MATRICULE_DOUTEUX', 'avertissement', 'Matricule inconnu.', 'MATRICULE'), ligne: 40, valeur: '20',
-    proposition: { lignes: [40, 52], employe: { matricule: 'EMP020', nom: 'Noel Essomba' } } }, vi.fn(), 'noms')
+    proposition: { lignes: [40, 52], employe: { matricule: 'EMP020', nom: 'Noel Essomba' } } })
   const liste = await screen.findByRole('combobox', { name: 'Matricule « 20 » inconnu : qui est-ce ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent)).toEqual([
     'Choisir une solution…', "C'est Noel Essomba (EMP020) : reprendre son matricule", 'Nouvel employé : garder « 20 »'])
@@ -372,7 +398,7 @@ test('nom différent : « Mettre à jour le nom » pose le nom partout et accept
   vi.spyOn(saisie, 'lireLigne').mockResolvedValue(LIGNE_BRUTE)
   const { appliquer } = serveur()
   pointsOuverts({ ...anomalie('NOM_PROCHE', 'avertissement', 'Nom proche.', 'Noms'), ligne: 40, valeur: 'Jean Dupond',
-    proposition: { lignes: [40, 52], noms: ['Jean Dupond'], enregistre: 'Jean Dupont' } }, vi.fn(), 'noms')
+    proposition: { lignes: [40, 52], noms: ['Jean Dupond'], enregistre: 'Jean Dupont' } })
   const liste = await screen.findByRole('combobox', { name: 'Nom différent de celui enregistré (« Jean Dupont ») : lequel garder ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent)).toEqual([
     'Choisir une solution…', 'Garder le nom enregistré « Jean Dupont »', 'Mettre à jour le nom en « Jean Dupond »'])
@@ -386,7 +412,7 @@ test('nom proche d’un autre employé : remplacer par cet employé ou personne 
   vi.spyOn(saisie, 'lireLigne').mockResolvedValue(LIGNE_BRUTE)
   const { appliquer } = serveur()
   pointsOuverts({ ...anomalie('NOM_SIMILAIRE', 'avertissement', 'Nom proche.', 'Noms'), ligne: 40, valeur: 'Ngono Awa',
-    proposition: { lignes: [40], employe: { matricule: 'EMP009', nom: 'Awa Ngono' } } }, vi.fn(), 'noms')
+    proposition: { lignes: [40], employe: { matricule: 'EMP009', nom: 'Awa Ngono' } } })
   const liste = await screen.findByRole('combobox', { name: 'Nom proche de Awa Ngono (EMP009) : même personne ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent)).toEqual([
     'Choisir une solution…', "C'est Awa Ngono (EMP009) : remplacer par cet employé", 'Personne différente'])
@@ -402,7 +428,7 @@ const BRUT: AnomalieLot = { ...anomalie('BRUT_REEL_ECART', 'avertissement', 'Bru
 test('Brut Réel faux : garder la valeur ou corriger en la somme', async () => {
   vi.spyOn(saisie, 'lireLigne').mockResolvedValue(LIGNE_BRUTE)
   const { appliquer } = serveur()
-  pointsOuverts(BRUT, vi.fn(), 'montants')
+  pointsOuverts(BRUT)
   const liste = await screen.findByRole('combobox', { name: 'Brut Réel différent de la somme : que faire ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent)).toEqual([
     'Choisir une solution…', 'Garder le Brut Réel saisi', 'Corriger en 1 200'])

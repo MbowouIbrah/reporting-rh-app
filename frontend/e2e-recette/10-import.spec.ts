@@ -8,7 +8,7 @@ test.describe.serial('import de fichiers', () => {
 
   // Les deux employés dont le site et le service ont changé en juillet : changement confirmé
   async function confirmerChangements(page: Page) {
-    await ouvrirVolet(page, /Changements d’affectation/)
+    await ouvrirVolet(page, /Mouvements du personnel/)
     for (const mat of [f.manifeste.cibles.site_inconnu, f.manifeste.cibles.service_faute]) {
       await page.getByRole('row', { name: new RegExp(`Détail de la ligne [0-9]+ ${mat}`) }).getByRole('button').first().click()
       await page.getByLabel('Mutation ou erreur ?').selectOption({ label: 'Changement à partir de ce mois' })
@@ -18,14 +18,19 @@ test.describe.serial('import de fichiers', () => {
   test('juillet : fichier refusé, erreurs listées, rapport téléchargeable, enregistrement impossible', async ({ page }) => {
     await connecter(page, ADMIN)
     await importer(page, f.juilletErreurs)
-    await expect(page.getByRole('heading', { name: /FICHIER REFUSÉ — juillet_2026_erreurs\.xlsx/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /CONTRÔLE DE LA PAIE — juillet_2026_erreurs\.xlsx/ })).toBeVisible()
     await expect(page.getByRole('alert')).toContainText('Fichier refusé : 6 erreurs à corriger')
 
-    const erreurs = page.getByRole('region', { name: 'Erreurs du fichier' })
-    await expect(erreurs.getByRole('button', { name: /Erreurs à corriger/ })).toContainText('6')
-    for (const attendu of ['douze mille', 'Bonamoussadi', 'Pneumatiques', 'Juilet', f.manifeste.cibles.doublon]) {
-      await expect(erreurs.getByRole('row', { name: new RegExp(attendu) }).first()).toBeVisible()
+    // Les erreurs sont rangées par groupe : chacune se trouve dans l'un d'eux.
+    const groupes = page.getByRole('navigation', { name: 'Groupes d’anomalies' })
+    await expect(groupes).toContainText('6 bloquantes restantes')
+    const attendus = ['douze mille', 'Bonamoussadi', 'Pneumatiques', 'Juilet', f.manifeste.cibles.doublon]
+    const vus = new Set<string>()
+    for (let i = 0, n = await groupes.getByRole('button').count(); i < n; i++) {
+      await groupes.getByRole('button').nth(i).click()
+      for (const a of attendus) if (await page.getByRole('row', { name: new RegExp(a) }).count()) vus.add(a)
     }
+    expect([...vus].sort()).toEqual([...attendus].sort())
 
     const [dl] = await Promise.all([
       page.waitForEvent('download'),
@@ -81,15 +86,15 @@ test.describe.serial('import de fichiers', () => {
     await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
 
     // Plus d'erreur bloquante : restent les points à confirmer
-    await expect(page.getByRole('heading', { name: /POINTS À CONFIRMER/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /CONTRÔLE DE LA PAIE/ })).toBeVisible()
     await expect(page.getByRole('alert')).toContainText('4 points à confirmer')
     // Site et service ont changé par rapport à juin : changement d'affectation confirmé
-    await ouvrirVolet(page, /Changements d’affectation/)
+    await ouvrirVolet(page, /Mouvements du personnel/)
     for (const ligne of [9, 12]) {
       await deplier(page, ligne)
       await page.getByLabel('Mutation ou erreur ?').selectOption({ label: 'Changement à partir de ce mois' })
     }
-    await ouvrirVolet(page, /Montants et listes de valeurs/)
+    await ouvrirVolet(page, /Contrôles de cohérence des montants/)
     await deplier(page, 22)
     await page.getByLabel('Mois différent du reste du fichier : que faire ?').selectOption({ label: 'Corriger en Juillet, comme les autres lignes' })
     await deplier(page, 28)
@@ -142,7 +147,7 @@ test.describe.serial('import de fichiers', () => {
     await connecter(page, ADMIN)
     await importer(page, f.aout)
     // Le site et le service créés en juillet pour deux employés s'y retrouvent : c'est un changement par rapport à juin
-    await expect(page.getByRole('heading', { name: /POINTS À CONFIRMER — aout_2026\.xlsx/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /CONTRÔLE DE LA PAIE — aout_2026\.xlsx/ })).toBeVisible()
     await expect(page.getByRole('alert')).toContainText('2 points à confirmer')
     await confirmerChangements(page)
     await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
@@ -194,7 +199,7 @@ test.describe.serial('import de fichiers', () => {
     const rev = f.manifeste.revisions_aout
     await connecter(page, ADMIN)
     await importer(page, f.aoutRevise)
-    await expect(page.getByRole('heading', { name: /POINTS À CONFIRMER — aout_2026_revise\.xlsx/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /CONTRÔLE DE LA PAIE — aout_2026_revise\.xlsx/ })).toBeVisible()
     await confirmerChangements(page)
     await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
     await expect(page.getByRole('heading', { name: /VÉRIFICATION AVANT ENREGISTREMENT — aout_2026_revise\.xlsx/ })).toBeVisible({ timeout: 15_000 })

@@ -92,7 +92,7 @@ test('employés ajoutés : nom proche d’un employé connu signalé, aucun iden
 
   const detail = page.getByRole('region', { name: 'Détail de l\'aperçu' })
   // Volets repliés par défaut : le nombre de points figure dans leur titre
-  await detail.getByRole('button', { name: /^Noms et matricules à vérifier .* 1$/ }).click()
+  await detail.getByRole('button', { name: /^Identification des salariés .* 1$/ }).click()
   await expect(detail.getByText(/très proche de « Ann »/).first()).toBeVisible()
   await detail.getByRole('button', { name: /^Nouveaux employés .* 2$/ }).click()
   await expect(detail.getByText('Zoé Nouvelle').first()).toBeVisible()
