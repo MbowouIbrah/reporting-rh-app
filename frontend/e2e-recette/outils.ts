@@ -144,9 +144,12 @@ export async function ouvrirVolet(page: Page, titre: RegExp | string) {
 
 /** Les filtres sont partagés entre pages : on repart de zéro (le bouton est grisé si rien n'est filtré). */
 export async function reinitialiserFiltres(page: Page) {
-  const bouton = page.getByRole('button', { name: 'Réinitialiser les filtres' })
-  await expect(bouton).toBeVisible()
-  if (await bouton.isEnabled()) await bouton.click()
+  // Barre classique : « Réinitialiser les filtres », toujours affiché. Barre compacte (puces, ex. Mensuel) :
+  // « Réinitialiser », affiché seulement si un filtre est choisi.
+  const classique = page.getByRole('button', { name: 'Réinitialiser les filtres' })
+  await expect(classique.or(page.getByRole('group', { name: 'Période' })).first()).toBeVisible()
+  const bouton = (await classique.count()) ? classique : page.getByRole('button', { name: 'Réinitialiser', exact: true })
+  if ((await bouton.count()) && (await bouton.isEnabled())) await bouton.click()
 }
 
 /**
@@ -202,6 +205,29 @@ export async function choisirPeriode(page: Page, mois: string, annee = 2026) {
   for (let i = 0; i < 6 && (await affichee()) !== annee; i++) {
     await calendrier.getByRole('button', { name: (await affichee()) < annee ? 'Année suivante' : 'Année précédente' }).click()
   }
-  await calendrier.getByRole('button', { name: `${mois.toLowerCase()} ${annee}` }).click()
+  const bouton = calendrier.getByRole('button', { name: `${mois.toLowerCase()} ${annee}` })
+  // Un clic peut retirer le mois (déjà retenu) ou former une plage avec le mois retenu : on clique
+  // jusqu'à ce que ce mois soit le seul choisi
+  const choisis = calendrier.locator('button[aria-pressed=true]')
+  for (let i = 0; i < 3; i++) {
+    await bouton.click()
+    if ((await bouton.getAttribute('aria-pressed')) === 'true' && (await choisis.count()) === 1) break
+  }
   await calendrier.getByRole('button', { name: 'OK' }).click()
+}
+
+/** Onglets du menu (Individuel : comptes nominatifs seulement) et services du référentiel, dans l'ordre affiché. */
+export const ONGLETS = ['Budget réalisé', 'Graphes', 'Répartition des charges', 'Individuel']
+export const TOUS_SERVICES = ['Administration', 'Approvisionnement', 'Autofast', 'Commerce Pièces', 'Commerce VN', 'Logistique',
+  'Motul', 'Pneumatique', 'SAV Chariot', 'SAV Engins', 'SAV PL', 'Sites Déportés', 'Winpart']
+
+/** Répartition des charges : affiche le filtre Service (masqué par défaut) et vérifie les services proposés au compte. */
+export async function verifierServices(page: Page, services: string[]) {
+  await page.getByRole('link', { name: 'Répartition des charges', exact: true }).click()
+  await page.getByRole('button', { name: /^Filtres/ }).click()
+  await page.getByRole('checkbox', { name: 'Service', exact: true }).check()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Service/ }).click()
+  await expect(page.getByRole('group', { name: 'Service' }).locator('.multi-liste label')).toHaveText(['Tout désélectionner', ...services])
+  await page.keyboard.press('Escape')
 }

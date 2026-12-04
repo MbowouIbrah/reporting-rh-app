@@ -107,16 +107,17 @@ test.describe.serial('import de fichiers', () => {
     await expect(page.getByText(`Enregistré : ${f.manifeste.lignes_base} lignes`)).toBeVisible({ timeout: 30_000 })
   })
 
-  test('juillet : visible dans le rapport mensuel, valeurs corrigées retrouvées', async ({ page }) => {
+  test('juillet : visible dans Répartition des charges, valeurs corrigées retrouvées', async ({ page }) => {
     await connecter(page, ADMIN)
     const m = await lireJson(page.request, 'rapports/mensuel?annee=2026&mois=7')
     expect(m.synthese.effectif.fin).toBe(f.manifeste.lignes_base)
     expect(m.controles.filter((x: { bloquant: boolean }) => x.bloquant)).toEqual([])
 
-    await page.goto('mensuel')
+    // Le Reporting mensuel a laissé place à Répartition des charges
+    await page.goto('charges')
     await reinitialiserFiltres(page)
     await choisirPeriode(page, 'Juillet')
-    await expect(page.getByRole('heading', { name: '1. Reporting global' })).toBeVisible()
+    await expect(page.locator('#contenu')).toBeVisible()
     await expect(page.getByRole('alert')).toHaveCount(0)
 
     // Chaque correction retrouvée dans la feuille de données de juillet
@@ -172,10 +173,11 @@ test.describe.serial('import de fichiers', () => {
 
     const m = await lireJson(page.request, 'rapports/mensuel?annee=2026&mois=8')
     expect(m.synthese.effectif.fin).toBe(f.manifeste.lignes_aout)
-    await page.goto('mensuel')
+    // Le Reporting mensuel a laissé place à Répartition des charges
+    await page.goto('charges')
     await reinitialiserFiltres(page)
     await choisirPeriode(page, 'Août')
-    await expect(page.getByRole('heading', { name: '1. Reporting global' })).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('#contenu')).toBeVisible({ timeout: 15_000 })
     await expect(page.getByRole('alert')).toHaveCount(0)
   })
 

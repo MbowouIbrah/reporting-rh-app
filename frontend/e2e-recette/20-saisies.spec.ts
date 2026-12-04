@@ -66,9 +66,11 @@ const putCaMarge = (r: APIRequestContext, ca: string | null, marge: string | nul
     data: { annee: ANNEE, mois: JUILLET, groupe: 'ca_marge', niveau: 'global', cases: [{ site_id: null, service_id: null, valeurs: { ca, marge } }] },
   })
 
+// Ligne du suivi mensuel une fois chargée : « Jul 2026 » (mois en trois lettres et année) ; la
+// réponse vide du premier affichage porte le nom long sans année et n'est pas retenue.
 async function ligneResume(page: Page, mois: string) {
   await page.goto('resume')
-  const ligne = page.getByRole('row', { name: new RegExp(`^${mois}`) })
+  const ligne = page.getByRole('row', { name: new RegExp(`^${mois}\\s+${ANNEE}`) })
   await expect(ligne).toBeVisible()
   return ligne
 }
@@ -95,7 +97,7 @@ test.describe.serial('saisies de pilotage', () => {
     expect(num(apres.taux_marge)).toBeCloseTo(0.15, 6)
 
     // Le Résumé suit : ligne de juillet du suivi mensuel (CA, marge, taux)
-    const ligne = await ligneResume(page, 'Juillet')
+    const ligne = await ligneResume(page, 'Jul')
     await expect(ligne).toContainText(/2\s100\s000\s000/)
     await expect(ligne).toContainText(/315\s000\s000/)
     await expect(ligne).toContainText(/15\s%/)
@@ -120,7 +122,7 @@ test.describe.serial('saisies de pilotage', () => {
     expect(Number(v.marge)).toBe(-50000000)
     expect(Number(v.taux_marge)).toBeLessThan(0)
 
-    const ligne = await ligneResume(page, 'Juillet')
+    const ligne = await ligneResume(page, 'Jul')
     await expect(ligne).toContainText(/[-−]50\s000\s000/)
     // L'écran arrondit à l'unité (2100000000,5 s'affiche 2 100 000 001), la valeur exacte reste en base
     await expect(ligne).toContainText(/2\s100\s000\s001/)
@@ -202,11 +204,11 @@ test.describe.serial('saisies de pilotage', () => {
     await page.getByLabel('Budget Formation (types de charge)').fill('200000')
     await page.getByRole('button', { name: 'Vérifier avant d’enregistrer' }).click()
     await expect(page.getByRole('heading', { name: 'VÉRIFICATION AVANT ENREGISTREMENT — BUDGETS JUILLET 2026' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Budgets (26)' })).toBeVisible()
-    const detail = page.locator('details', { has: page.getByText(/^Changements \(26\)/) })
+    await expect(page.getByRole('heading', { name: 'Budgets (28)' })).toBeVisible()
+    const detail = page.locator('details', { has: page.getByText(/^Changements \(28\)/) })
     if (!(await detail.evaluate((e: HTMLDetailsElement) => e.open))) await detail.locator('summary').click()
     await expect(detail.getByRole('row', { name: /Commerce VN/ })).toContainText(/5\s123\s456/)
-    await page.getByRole('button', { name: 'Enregistrer 26 budgets' }).click()
+    await page.getByRole('button', { name: 'Enregistrer 28 budgets' }).click()
     await expect(page.getByText('Budgets enregistrés.')).toBeVisible()
 
     const apres = await pilotage(page.request)
@@ -227,9 +229,11 @@ test.describe.serial('saisies de pilotage', () => {
     const m = await lireJson(page.request, `rapports/mensuel?annee=${ANNEE}&mois=${JUILLET}`)
     const cv = m.b_service_activite.find((s: { service: string }) => s.service === 'Commerce VN')
     expect(num(cv.total.budget)).toBe(5123456)
-    await page.goto('mensuel')
+    // … repris dans Répartition des charges, vue par service (colonne Budget)
+    await page.goto('charges')
     await choisirPeriode(page, 'Juillet', ANNEE)
-    await expect(page.getByRole('cell', { name: /5\s123\s456/ }).first()).toBeVisible()
+    await page.getByRole('link', { name: /^Services ›/ }).click()
+    await expect(page.getByRole('row', { name: /Commerce VN/ }).first().locator('.cel-bud')).toHaveText(/^5,1\s?M/) // arrondi à l'écran ; valeur exacte vérifiée par l'API
   })
 
   test('budgets : montants invalides, décimales, effacement', async ({ page }) => {
