@@ -1388,7 +1388,8 @@ table.points td.cellule-ok.cellule-cible::after { border-color: #147a41; }
   .page-ecran.rapport-excel .snap-colonne > .panneau { flex-shrink: 0; min-height: auto; }
   .graphes-excel .snap-section .graphes-groupe { height: auto; }
   .graphes-excel .snap-section .graphes, .graphes-excel .snap-section .graphe { min-height: auto; }
-  .graphes-excel .snap-section .graphe-zone { min-height: min(15rem, 240px); contain: size; }
+  /* 14rem : un graphique avec note (Rémunération globale) tient encore dans sa section à 995 px de haut */
+  .graphes-excel .snap-section .graphe-zone { min-height: min(14rem, 224px); contain: size; }
   .graphes-excel .snap-section .graphes { margin-bottom: 0; }
   .graphes-excel .snap-section .graphes-groupe-titre { margin: 0; } /* 240 px : 12 barres, axe et légende lisibles */
 }
