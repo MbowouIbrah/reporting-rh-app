@@ -3,7 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { vi } from 'vitest'
 import * as saisie from '../../../api/saisie'
 import type { AnomalieLot } from '../../../api/saisie'
-import PointsAttention, { repartir } from './PointsAttention'
+import PointsAttention, { cle, repartir, type Plan } from './PointsAttention'
+import { oublier } from './CartesAnomalie'
 
 const LOT = { id: 7, statut: 'pret' } as saisie.Lot
 const envoi = (d: Partial<saisie.Decisions>): saisie.Decisions => ({ lignes: {}, ajouts: [], retirees: [], ignores: [], alias: [], ...d })
@@ -42,7 +43,7 @@ test('carte : phrase, extrait, solution recommandée cochée ; « Appliquer » l
   const p = point('VALEUR_MANQUANTE', 40, 'Type Contrat', { proposition: { valeur: 'CDD', periode: 'juillet 2026' } })
   const { appliquer } = serveur()
   controle([p])
-  const carte = screen.getByRole('article', { name: /Valeur manquante : Type Contrat/ })
+  const carte = screen.getByRole('article', { name: /Type Contrat non renseigné/ })
   expect(within(carte).getByText('Message ligne 40')).toBeInTheDocument()
   expect(await within(carte).findByRole('table', { name: 'Ligne 40 du fichier' })).toBeInTheDocument()
   expect(within(carte).getByText('Proposition : Reprendre la valeur de juillet 2026 (CDD).')).toBeInTheDocument()
@@ -50,24 +51,25 @@ test('carte : phrase, extrait, solution recommandée cochée ; « Appliquer » l
   expect(reco).toBeChecked()
   expect(within(carte).getByRole('radio', { name: /Retirer la ligne de l’import/ })).not.toBeChecked()
   fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
-  expect(screen.queryByRole('article', { name: /Valeur manquante/ })).toBeNull()
+  expect(screen.queryByRole('article', { name: /non renseigné/ })).toBeNull()
   expect(screen.getByText('Anomalies traitées (1)')).toBeInTheDocument()
   // Annuler (dans l'annonce) : la carte revient.
   fireEvent.click(screen.getAllByRole('button', { name: 'Annuler' })[0])
-  expect(await screen.findByRole('article', { name: /Valeur manquante/ })).toBeInTheDocument()
-  fireEvent.click(within(screen.getByRole('article', { name: /Valeur manquante/ })).getByRole('button', { name: 'Appliquer' }))
+  expect(await screen.findByRole('article', { name: /non renseigné/ })).toBeInTheDocument()
+  fireEvent.click(within(screen.getByRole('article', { name: /non renseigné/ })).getByRole('button', { name: 'Appliquer' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ lignes: { 40: { 'Type Contrat': 'CDD' } } })))
 })
 
-test('sans proposition : rien de coché, « Appliquer » inactif ; « Saisir » pose la valeur tapée', async () => {
+test('sans proposition : rien de coché, « Appliquer » inactif ; « Remplacer par » pose la valeur choisie', async () => {
   const { appliquer } = serveur()
   controle([point('VALEUR_MANQUANTE', 40, 'Type Contrat')])
-  const carte = screen.getByRole('article', { name: /Valeur manquante/ })
+  const carte = screen.getByRole('article', { name: /non renseigné/ })
   expect(within(carte).getByText('Aucune proposition : choisissez une solution.')).toBeInTheDocument()
   expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeDisabled()
-  fireEvent.change(await within(carte).findByRole('textbox', { name: 'Autre valeur' }), { target: { value: 'CDI' } })
-  fireEvent.click(within(carte).getByRole('radio', { name: /Saisir une autre valeur/ }))
+  // Colonne à liste : « Remplacer par [liste] ».
+  fireEvent.change(await within(carte).findByRole('combobox', { name: 'Autre valeur' }), { target: { value: 'CDI' } })
+  expect(within(carte).getByRole('radio', { name: /Remplacer par/ })).toBeChecked()
   fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ lignes: { 40: { 'Type Contrat': 'CDI' } } })))
@@ -82,12 +84,18 @@ test('plusieurs lignes : une carte, lignes avec proposition cochées, les autres
   expect(carte).toHaveLength(1)
   expect(within(carte[0]).getByText('Proposition pour 1 ligne sur 2 : Reprendre la valeur de juillet 2026 (SAV).')).toBeInTheDocument()
   expect(await within(carte[0]).findByRole('checkbox', { name: 'Ligne 40' })).toBeChecked()
-  expect(within(carte[0]).getByRole('checkbox', { name: 'Ligne 41' })).not.toBeChecked()
+  expect(within(carte[0]).getByRole('checkbox', { name: 'Ligne 41, aucune proposition' })).not.toBeChecked()
   expect(within(carte[0]).getByText('aucune proposition')).toBeInTheDocument()
-  fireEvent.click(within(carte[0]).getByRole('button', { name: 'Appliquer aux lignes cochées (1)' }))
-  const reste = await screen.findByRole('article', { name: /Valeur manquante : Service/ })
-  expect(within(reste).getByText(/1 ligne\(s\) déjà traitée\(s\)/)).toBeInTheDocument()
+  // Ligne cochée sans solution de cette nature : signalée, pas comptée.
+  fireEvent.click(within(carte[0]).getByRole('checkbox', { name: 'Ligne 41, aucune proposition' }))
+  expect(within(carte[0]).getByText('Cette solution ne s’applique pas à la ligne 41 : elle reste à traiter.')).toBeInTheDocument()
+  fireEvent.click(within(carte[0]).getByRole('button', { name: 'Appliquer à la ligne cochée (1)' }))
+  const reste = await screen.findByRole('article', { name: /Service non renseigné/ })
+  expect(within(reste).getByText(/1 ligne déjà traitée ·/)).toBeInTheDocument()
+  expect(within(reste).getByText('1 ligne est concernée.')).toBeInTheDocument()
   expect(within(reste).queryByRole('checkbox', { name: 'Ligne 40' })).toBeNull()
+  // Carte réduite à une ligne : la case reste.
+  expect(await within(reste).findByRole('checkbox', { name: 'Ligne 41' })).toBeInTheDocument()
 })
 
 test('créer un site : type obligatoire avant « Appliquer », envoyé avec l’ajout', async () => {
@@ -111,4 +119,94 @@ test('« Appliquer les 2 corrections proposées » traite les cartes qui ont une
   expect(screen.getAllByRole('article')).toHaveLength(1)
   fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ retirees: [41] , lignes: { 40: { 'Type Contrat': 'CDD' } } })))
+})
+
+test('montant ambigu : deux lectures, aucune recommandée ni appliquée en bloc', async () => {
+  serveur()
+  const corrections = [{ libelle: 'Lire 45 000', valeur: '45000' }, { libelle: 'Lire 45', valeur: '45' }]
+  controle([point('SEPARATEUR_AMBIGU', 40, 'Transport', { valeur: '45.000', proposition: { corrections } }),
+    point('SEPARATEUR_AMBIGU', 41, 'Prime', { valeur: '12.500', proposition: { corrections } })])
+  const carte = screen.getAllByRole('article', { name: /Format de montant ambigu/ })[0]
+  expect(within(carte).getByText('Aucune proposition : choisissez une solution.')).toBeInTheDocument()
+  expect(within(carte).getByRole('radio', { name: /Lire 45 000/ })).not.toBeChecked()
+  expect(screen.queryByRole('button', { name: /corrections proposées/ })).toBeNull()
+})
+
+test('cellule lue comme vide : une seule solution « Laisser vide »', () => {
+  serveur()
+  controle([point('SANS_MONTANT', 40, 'Prime', { gravite: 'avertissement' })])
+  const carte = screen.getByRole('article', { name: /Cellule lue comme vide/ })
+  expect(within(carte).getAllByRole('radio', { name: /Laisser vide/ })).toHaveLength(1)
+})
+
+test('une entrée et un « Annuler » par application ; point réglé par un autre changement sans « Annuler »', async () => {
+  const p = (n: number) => point('VALEUR_MANQUANTE', n, 'Service', { gravite: 'avertissement', proposition: { valeur: 'SAV', periode: 'juillet 2026' } })
+  const autre = point('MONTANT_NEGATIF', 50, 'Prime', { gravite: 'avertissement', valeur: '-10' })
+  serveur([autre])
+  controle([p(40), p(41), autre])
+  const carte = screen.getByRole('article', { name: /Service non renseigné/ })
+  fireEvent.click(await within(carte).findByRole('checkbox', { name: 'Ligne 41' }))
+  fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer à la ligne cochée (1)' }))
+  const reste = await screen.findByRole('article', { name: /Service non renseigné/ })
+  fireEvent.click(await within(reste).findByRole('checkbox', { name: 'Ligne 41' }))
+  fireEvent.click(within(reste).getByRole('button', { name: 'Appliquer à la ligne cochée (1)' }))
+  const traites = await screen.findByText('Anomalies traitées (2)')
+  const liste = traites.closest('details')!
+  expect(within(liste).getByText(/ligne 40 : Reprendre la valeur de juillet 2026 \(SAV\)/)).toBeInTheDocument()
+  expect(within(liste).getByText(/ligne 41 : Reprendre la valeur de juillet 2026 \(SAV\)/)).toBeInTheDocument()
+  expect(within(liste).getAllByRole('button', { name: 'Annuler' })).toHaveLength(2)
+  // Annuler la ligne 41 seulement : la carte revient avec elle.
+  fireEvent.click(within(liste).getAllByRole('button', { name: 'Annuler' })[1])
+  const revenue = await screen.findByRole('article', { name: /Service non renseigné/ })
+  expect(within(revenue).getByText('Ligne 41 : Message ligne 41')).toBeInTheDocument()
+  expect(screen.getByText('Anomalies traitées (1)')).toBeInTheDocument()
+})
+
+test('point réglé par un autre changement en attente : dit comme tel, sans « Annuler »', async () => {
+  const a = point('VALEUR_MANQUANTE', 40, 'Type Contrat', { proposition: { valeur: 'CDD', periode: 'juillet 2026' } })
+  const b = point('VALEUR_MANQUANTE', 40, 'Site')
+  serveur([])
+  controle([a, b])
+  fireEvent.click(within(screen.getByRole('article', { name: /Type Contrat non renseigné/ })).getByRole('button', { name: 'Appliquer' }))
+  const liste = (await screen.findByText('Anomalies traitées (2)')).closest('details')!
+  expect(within(liste).getByText('Site non renseigné — ligne 40 : Réglé par un autre changement en attente')).toBeInTheDocument()
+  expect(within(liste).getAllByRole('button', { name: 'Annuler' })).toHaveLength(1)
+})
+
+describe('oublier', () => {
+  const pt = (ligne: number, colonne: string, code: string): AnomalieLot =>
+    ({ ligne, colonne, code, gravite: 'bloquant', valeur: null, message: '' })
+  const vide: Plan = { modifs: {}, choix: {}, typeSite: {}, activitePoste: {}, ignores: [], rattache: {}, journal: [] }
+
+  it('retire la solution d’une autre carte qui retirait la ligne du point oublié', () => {
+    const site = pt(40, 'Site', 'VALEUR_MANQUANTE')
+    const doublon = pt(39, 'MATRICULE', 'DOUBLON')
+    const plan: Plan = { ...vide, choix: { [cle(doublon)]: { index: 0, ligne: 39, decision: { libelle: 'Garder la ligne 39', retirer: [40] } } } }
+    expect(oublier([site], plan).choix).toEqual({})
+  })
+
+  it('garde la solution qui retire la ligne quand le point oublié avait sa propre solution', () => {
+    const site = pt(40, 'Site', 'VALEUR_MANQUANTE')
+    const doublon = pt(39, 'MATRICULE', 'DOUBLON')
+    const plan: Plan = { ...vide, choix: {
+      [cle(site)]: { index: 0, ligne: 40, decision: { libelle: 'Douala', valeurs: { Site: 'Douala' } } },
+      [cle(doublon)]: { index: 0, ligne: 39, decision: { libelle: 'Garder la ligne 39', retirer: [40] } },
+    } }
+    expect(Object.keys(oublier([site], plan).choix)).toEqual([cle(doublon)])
+  })
+
+  it('retire les compléments devenus orphelins et garde ceux encore utilisés', () => {
+    const a = pt(9, 'Site', 'REFERENTIEL_INCONNU')
+    const b = pt(12, 'Poste', 'REFERENTIEL_INCONNU')
+    const plan: Plan = { ...vide,
+      choix: {
+        [cle(a)]: { index: 0, ligne: 9, decision: { libelle: 'Créer', ajout: { dimension: 'site', valeur: 'Bonamoussadi' } } },
+        [cle(b)]: { index: 0, ligne: 12, decision: { libelle: 'Créer', ajout: { dimension: 'poste', valeur: 'Soudeur' } } },
+      },
+      typeSite: { Bonamoussadi: 'agence' }, activitePoste: { Soudeur: 'atelier' },
+    }
+    const reste = oublier([a], plan)
+    expect(reste.typeSite).toEqual({})
+    expect(reste.activitePoste).toEqual({ Soudeur: 'atelier' })
+  })
 })

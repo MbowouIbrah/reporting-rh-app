@@ -327,7 +327,7 @@ test('poste sans activité : enregistrement bloqué tant qu’aucune activité n
     { target: { value: '0' } })
   const bouton = screen.getByRole('button', { name: 'Enregistrer' })
   expect(bouton).toBeDisabled()  // activité du poste attendue
-  fireEvent.change(screen.getByRole('combobox', { name: 'Activité du poste' }), { target: { value: 'Back Office' } })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Activité de l’emploi' }), { target: { value: 'Back Office' } })
   expect(bouton).toBeEnabled()
   fireEvent.click(bouton)
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7,

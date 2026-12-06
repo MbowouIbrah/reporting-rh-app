@@ -113,15 +113,15 @@ export async function ouvrirSaisie(page: Page) {
 }
 
 /** Extrait du fichier qui montre la ligne N (« Ligne N du fichier », ou « Lignes … N … du fichier » pour une carte sur plusieurs lignes). */
-const extrait = (page: Page, ligne: number) =>
-  page.getByRole('table', { name: new RegExp(`^Lignes? (?:.* )?${ligne}(?: .*)? du fichier$`) }).first()
+const nomExtrait = (ligne: number) => new RegExp(`^Lignes? (?:.* )?${ligne}(?:,? .*)? du fichier$`)
+const extrait = (page: Page, ligne: number) => page.getByRole('table', { name: nomExtrait(ligne) }).first()
 
 /** Cellule d'une ligne du fichier, repérée par le titre de sa colonne. */
 export async function cellule(page: Page, ligne: number, colonne: string) {
   const tableau = extrait(page, ligne)
   await expect(tableau).toBeVisible()
   const rang = await tableau.getByRole('columnheader', { name: colonne, exact: true }).evaluate((th) => (th as HTMLTableCellElement).cellIndex)
-  const rangee = tableau.locator('tbody tr').filter({ has: page.locator('th', { hasText: new RegExp(`^${ligne}(?!\d)`) }) })
+  const rangee = tableau.locator('tbody tr').filter({ has: page.locator('th', { hasText: new RegExp(`^${ligne}(?!\\d)`) }) })
   return ((await rangee.count()) ? rangee : tableau.locator('tbody tr')).first().locator('td, th').nth(rang)
 }
 
@@ -141,17 +141,29 @@ export async function deplier(page: Page, ligne: number) {
   for (let i = 0, n = await groupes.count(); i < n && !(await tableau.isVisible()); i++) {
     if (await groupes.nth(i).isEnabled()) {
       await groupes.nth(i).click()
+      await expect(groupes.nth(i)).toHaveAttribute('aria-current', 'true')
       await expect(page.getByText('Chargement de la ligne…')).toHaveCount(0)
     }
   }
   await expect(tableau).toBeVisible()
 }
 
-/** Choisit une solution dans une carte d'anomalie, remplit son complément éventuel, puis « Appliquer ». */
-export async function appliquerCarte(page: Page, carte: RegExp, solution?: RegExp | string, complement?: (c: Locator) => Promise<void>) {
-  const article = page.getByRole('article', { name: carte }).first()
+/**
+ * Choisit une solution dans une carte d'anomalie, remplit son complément éventuel, puis « Appliquer ».
+ * `ligne` : carte qui montre cette ligne ; sur une carte de plusieurs lignes, seule cette ligne est cochée.
+ */
+export async function appliquerCarte(page: Page, carte: RegExp, solution?: RegExp | string, complement?: (c: Locator) => Promise<void>, ligne?: number) {
+  const article = (ligne == null ? page.getByRole('article', { name: carte })
+    : page.getByRole('article', { name: carte }).filter({ has: page.getByRole('table', { name: nomExtrait(ligne) }) })).first()
   if (solution) await article.getByRole('radio', { name: solution }).check()
   if (complement) await complement(article)
+  if (ligne != null) {
+    const cases = article.getByRole('checkbox', { name: /^Ligne \d+/ })
+    for (let i = 0, n = await cases.count(); i < n; i++) {
+      const nom = (await cases.nth(i).getAttribute('aria-label')) ?? ''
+      await cases.nth(i).setChecked(new RegExp(`^Ligne ${ligne}(?!\\d)`).test(nom))
+    }
+  }
   await article.getByRole('button', { name: /^Appliquer/ }).click()
 }
 

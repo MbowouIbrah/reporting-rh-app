@@ -731,6 +731,9 @@ def ligne_du_lot(db: Session, lot_id: int, num: int) -> dict:
             choix = {c: sorted(set(d.values()), key=norm) for c, d in (
                 ("Type Contrat", refs.contrats), ("Activité", refs.activites),
                 ("Site", refs.sites), ("Service", refs.services))}
+            # Postes : la liste ne garde que les textes normalisés, libellés relus en base.
+            choix["Poste"] = sorted(set(db.scalars(select(Poste.libelle)))
+                                    | set((lot.feuille.get("ajouts") or {}).get("poste", {})), key=norm)
     if row is None and brut is None:
         raise HTTPException(404, "Ligne introuvable")
     lu = ({"annee": row.annee, "mois": row.mois, "matricule": row.matricule, **row.donnees} if row else

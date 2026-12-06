@@ -85,9 +85,13 @@ test.describe.serial('import de fichiers', () => {
 
     // Les sept corrections sont bien prises en compte avant d'enregistrer
     await expect(page.getByRole('button', { name: /^Annuler \((?:[7-9]|\d\d) modifications\)$/ })).toBeVisible()
+    // L'enregistrement relance la vérification de tout le fichier : on attend la réponse du serveur
+    const enregistrement = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/decisions')
+      && !(r.request().postData() ?? '').includes('"simuler"'), { timeout: 120_000 })
     await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
+    expect((await enregistrement).status()).toBe(200)
     await expect(page.locator('.corrections-pied [role="alert"]')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Enregistrer', exact: true })).toHaveCount(0, { timeout: 30_000 })
+    await expect(page.getByRole('button', { name: /^Enregistre/ })).toHaveCount(0, { timeout: 30_000 })
 
     // Plus d'erreur bloquante : restent les points à confirmer
     await expect(page.getByRole('heading', { name: /CONTRÔLE DE LA PAIE/ })).toBeVisible()
@@ -97,9 +101,9 @@ test.describe.serial('import de fichiers', () => {
     await confirmerChangements(page)
     await ouvrirVolet(page, /Contrôles de cohérence des montants/)
     await deplier(page, 22)
-    await appliquerCarte(page, /Mois différent du reste du fichier/, 'Corriger en Juillet, comme les autres lignes')
+    await appliquerCarte(page, /Mois différent du reste du fichier/, 'Corriger en Juillet, comme les autres lignes', undefined, 22)
     await deplier(page, 28)
-    await appliquerCarte(page, /Montant négatif/, 'Confirmer la régularisation')
+    await appliquerCarte(page, /Montant négatif/, 'Confirmer la régularisation', undefined, 28)
     await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
 
     // Vérification avant enregistrement : toutes les lignes de juin à ajouter, aucun départ, aucun nouvel employé

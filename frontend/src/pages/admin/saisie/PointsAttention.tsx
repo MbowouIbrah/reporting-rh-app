@@ -128,9 +128,14 @@ export interface Plan {
   ignores: string[]
   /** Valeur connue choisie pour chaque valeur rattachée, par « dimension|valeur ». */
   rattache: Record<string, string>
+  /** Solutions appliquées depuis les cartes, une entrée par application (liste des anomalies traitées, « Annuler »). */
+  journal: Entree[]
 }
 
-const VIDE: Plan = { modifs: {}, choix: {}, typeSite: {}, activitePoste: {}, ignores: [], rattache: {} }
+/** Une application de solution : points réglés et solution, en clair. */
+export interface Entree { n: number; libelle: string; points: AnomalieLot[] }
+
+const VIDE: Plan = { modifs: {}, choix: {}, typeSite: {}, activitePoste: {}, ignores: [], rattache: {}, journal: [] }
 
 function nombre(p: Plan) {
   return Object.keys(p.choix).length + p.ignores.length
@@ -225,14 +230,15 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
   const sansCible = Object.values(plan.choix).some(({ decision: { rattacher: r } }) => r && !plan.rattache[`${r.dimension}|${r.valeur}`])
   const edition: Edition = { plan, lignes: envoi?.lignes ?? {}, restants, occupe, setPlan, lectureSeule }
   // Changements pas encore vérifiés par le serveur : une carte appliquée reste hors de la liste en attendant.
-  const enAttente = envoi != null && (texte !== JSON.stringify(verifie) || simulation.isFetching || !simulation.data)
+  // Vérification en erreur : les cartes restent affichées, le message d'erreur est dans le pied.
+  const enAttente = envoi != null && !simulation.error && (texte !== JSON.stringify(verifie) || simulation.isFetching || !simulation.data)
   const erreur = enregistrer.error ?? (envoi ? simulation.error : null)
   // Barre des corrections : dans le pied de l'écran quand il est fourni, sinon sous les volets.
   const barre = lotId != null && afficherLigne && !lectureSeule && (n > 0 || erreur) ? (
     <span className="corrections-pied">
       {n > 0 && (sansType || sansActivite || (envoi && simulation.isFetching)) && (
         <span className="muted" aria-live="polite">
-          {sansType ? 'Choisir le type du nouveau site' : sansActivite ? 'Choisir l’activité du poste' : 'Vérification…'}
+          {sansType ? 'Choisir le type du nouveau site' : sansActivite ? 'Choisir l’activité de l’emploi' : 'Vérification…'}
         </span>
       )}
       {erreur && <span className="champ-erreur" role="alert">{erreur.message}</span>}
@@ -288,7 +294,8 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
           <>
             <TeteGroupe numero={actif.numero} titre={actif.titre} aide={actif.aide} />
             {actif.niveau !== 'auto' && lotId != null && afficherLigne
-              ? <CartesAnomalie points={actif.lignes} tous={tous} lotId={lotId} edition={edition} enAttente={enAttente} />
+              ? <CartesAnomalie key={actif.id} points={actif.lignes} tous={tous} lotId={lotId} edition={edition} enAttente={enAttente}
+                enregistres={new Set(anomalies.map(cle))} verifiable={!simulation.error} />
               : contenu(actif, tonDe(actif))}
             {termine && suivant && (
               <p className="fin-groupe">
@@ -526,6 +533,9 @@ const CONFIRMER: Record<string, [string, string]> = {
   SANS_MONTANT: ['Laisser vide (aucun montant)', 'Cellule lue comme vide : que faire ?'],
 }
 
+/** Nature de la décision qui garde la valeur du fichier (cellule vide gardée : « vide », une seule fois par carte). */
+const SORTE_CONFIRMER: Record<string, string> = { SANS_MONTANT: 'vide' }
+
 /** « Tout conserver » : la première décision (Conserver) sur chaque correction automatique encore ouverte. */
 function toutConserver(lignes: AnomalieLot[], p: Plan): Plan {
   const choix = { ...p.choix }
@@ -567,7 +577,7 @@ export function decisions(point: AnomalieLot): { question: string; choix: Decisi
     return {
       question: confirmer[1],
       choix: [...(prop?.corrections ?? []).map((c, i) => ({ libelle: c.libelle, sorte: `corriger#${i}`, propose: true, valeurs: { [col]: c.valeur } })),
-        { libelle: confirmer[0], sorte: 'confirmer', accepter: `${point.ligne}|${col}` },
+        { libelle: confirmer[0], sorte: SORTE_CONFIRMER[point.code] ?? 'confirmer', accepter: `${point.ligne}|${col}` },
         ...(point.code === 'LIGNE_SANS_MONTANT' ? [{ libelle: 'Retirer la ligne de l’import', sorte: 'retirer', retirer: [point.ligne] }] : [])],
     }
   }
@@ -594,7 +604,7 @@ export function decisions(point: AnomalieLot): { question: string; choix: Decisi
     return {
       question: sansActivite ? `Poste « ${point.valeur} » sans activité${plusieurs} : que faire ?`
         : `${col} « ${point.valeur} » absent de la liste des ${liste.pluriel}${plusieurs} : que faire ?`,
-      choix: [{ libelle: sansActivite ? `Choisir l’activité du poste « ${point.valeur} »`
+      choix: [{ libelle: sansActivite ? `Choisir l’activité de l’emploi « ${point.valeur} »`
         : `Créer ${CREER[col] ?? `la valeur`} « ${point.valeur} »`, sorte: 'creer',
         ajout: { dimension, valeur: point.valeur } }, ...remplacer, ...rattacher, ...precedent],
     }
@@ -603,7 +613,9 @@ export function decisions(point: AnomalieLot): { question: string; choix: Decisi
     return {
       question: point.code === 'SEPARATEUR_AMBIGU' ? `« ${point.valeur} » : quelle lecture ?`
         : point.valeur ? `« ${point.valeur} » : que faire ?` : `${col} vide : que faire ?`,
-      choix: prop.corrections.map((c, i) => ({ libelle: c.libelle, sorte: `corriger#${i}`, propose: true, valeurs: { [col]: c.valeur } })),
+      // Montant ambigu : deux lectures également possibles, aucune n'est recommandée (§9.4).
+      choix: prop.corrections.map((c, i) => ({ libelle: c.libelle, sorte: `corriger#${i}`, propose: point.code !== 'SEPARATEUR_AMBIGU',
+        valeurs: { [col]: c.valeur } })),
     }
   }
   if (point.code === 'VALEUR_MANQUANTE' && point.gravite !== 'bloquant' && point.ligne != null && col) {
@@ -727,7 +739,7 @@ function DetailLigne({ lotId, num, cible, point, points, edition }: DetailProps)
                   )}
                   {nouveauPoste && (
                     <label className="decision">
-                      <span>Activité du poste</span>
+                      <span>Activité de l’emploi</span>
                       <select value={plan.activitePoste[nouveauPoste] ?? ''} disabled={occupe}
                         onChange={(e) => setPlan((p) => ({ ...p, activitePoste: { ...p.activitePoste, [nouveauPoste]: e.target.value } }))}>
                         <option value="" disabled>Choisir…</option>
@@ -782,12 +794,17 @@ interface LigneProps {
   coches?: { cochees: Set<number>; sans: Set<number>; basculer: (num: number) => void }
   /** Flèches ‹ › au-dessus du tableau pour faire défiler les colonnes. */
   fleches?: boolean
+  /** Colonne « Ligne » figée même pour une seule ligne (cartes d'anomalie). */
+  numeros?: boolean
 }
 
-export function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, enCours, coches, fleches }: LigneProps) {
+/** « 3 », « 3 et 5 », « 3, 5 et 7 ». */
+export const enumerer = (v: (string | number)[]) => (v.length > 1 ? `${v.slice(0, -1).join(', ')} et ${v[v.length - 1]}` : String(v[0] ?? ''))
+
+export function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, enCours, coches, fleches, numeros }: LigneProps) {
   const [edition, setEdition] = useState<{ num: number; col: string; valeur: string; actif: number; saisi?: boolean } | null>(null)
   const [ancre, setAncre] = useState<HTMLElement | null>(null)
-  const comparer = rangs.length > 1
+  const comparer = rangs.length > 1 || coches != null || Boolean(numeros)
   // Lignes comparées : leur numéro en tête, figé avec ANNÉE, MOIS, MATRICULE, Noms.
   const figees = FIGEES + (comparer ? 1 : 0)
   const rang = edition ? rangs.find((r) => r.num === edition.num) : undefined
@@ -844,7 +861,7 @@ export function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, 
   const defiler = (sens: number) => cadre.current?.scrollBy?.({ left: sens * cadre.current.clientWidth * 0.6, behavior: 'smooth' })
   const tableau = (
     <div className="ligne-fichier" ref={cadre}>
-      <table className="dense points" aria-label={comparer ? `Lignes ${rangs.map((r) => r.num).join(' et ')} du fichier` : `Ligne ${signalee} du fichier`}>
+      <table className="dense points" aria-label={rangs.length > 1 ? `Lignes ${enumerer(rangs.map((r) => r.num))} du fichier` : `Ligne ${rangs[0]?.num ?? signalee} du fichier`}>
         <thead>
           <tr>
             {comparer && <th scope="col" className="fige num-ligne">Ligne</th>}
@@ -865,7 +882,7 @@ export function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, 
                   <th scope="row" className="fige num-ligne">
                     {coches ? (
                       <label className="coche-ligne">
-                        <input type="checkbox" checked={coches.cochees.has(num)} onChange={() => coches.basculer(num)} aria-label={`Ligne ${num}`} />
+                        <input type="checkbox" checked={coches.cochees.has(num)} onChange={() => coches.basculer(num)} aria-label={`Ligne ${num}${coches.sans.has(num) ? ', aucune proposition' : ''}`} />
                         {num}
                         {coches.sans.has(num) && <span className="sans-propo">aucune proposition</span>}
                       </label>
