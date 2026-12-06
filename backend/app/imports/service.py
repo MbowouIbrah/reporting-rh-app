@@ -65,7 +65,8 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def charger_refs(db: Session) -> Refs:
+def charger_refs(db: Session, montants_passes: bool = True) -> Refs:
+    """Listes de valeurs et historique des salariés ; sans les montants passés quand on ne fait que montrer une ligne."""
     def libelles(model):
         return {r.id: r.libelle for r in db.scalars(select(model))}
 
@@ -102,7 +103,7 @@ def charger_refs(db: Session) -> Refs:
             select(Salarie.matricule_norm, Periode.annee, Periode.mois, Montant.rubrique_id, Montant.valeur)
             .join(SituationMensuelle, SituationMensuelle.salarie_id == Salarie.id)
             .join(Periode, Periode.id == SituationMensuelle.periode_id)
-            .join(Montant, Montant.situation_id == SituationMensuelle.id)):
+            .join(Montant, Montant.situation_id == SituationMensuelle.id)) if montants_passes else ():
         if rub in paie_ids:
             montants.setdefault((m, a, mo), {})[par_id[rub]] = v
     return Refs(
@@ -416,9 +417,9 @@ DIM_REFS = {"service": "services", "activite": "activites", "site": "sites", "ty
             "poste": "postes"}
 
 
-def _refs_du_lot(db: Session, lot: LotImport, ajouts: dict | None = None) -> Refs:
+def _refs_du_lot(db: Session, lot: LotImport, ajouts: dict | None = None, montants_passes: bool = True) -> Refs:
     """Listes de valeurs de la base, plus les valeurs que le lot propose d'ajouter (créées à la validation)."""
-    refs = charger_refs(db)
+    refs = charger_refs(db, montants_passes)
     for dim, valeurs in (lot.feuille.get("ajouts", {}) if ajouts is None else ajouts).items():
         idx = getattr(refs, DIM_REFS[dim])
         for v in valeurs:
@@ -724,7 +725,7 @@ def ligne_du_lot(db: Session, lot_id: int, num: int) -> dict:
     if lot.feuille:
         cells = next((r for n, r in lot.feuille["lignes"] if n == num), None)
         if cells is not None:
-            refs = _refs_du_lot(db, lot)
+            refs = _refs_du_lot(db, lot, montants_passes=False)
             brut = {c: _brut(cells[j]) if j < len(cells) else None
                     for c, j in colonnes(lot.feuille["entetes"], refs).items()}
             choix = {c: sorted(set(d.values()), key=norm) for c, d in (

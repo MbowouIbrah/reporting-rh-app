@@ -192,7 +192,7 @@ test('doublon : un seul tableau pour les deux lignes ; « Garder la ligne 41 » 
   pointsOuverts({ ...anomalie('DOUBLON', 'bloquant', 'Même employé deux fois.', 'MATRICULE'), ligne: 40, proposition: { lignes: [40, 41] } }, onLot)
   const liste = await screen.findByRole('combobox', { name: 'Employé sur plusieurs lignes du même mois : quelle ligne garder ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent)).toEqual([
-    'Choisir une solution…', 'Garder la ligne 40, supprimer la ligne 41', 'Garder la ligne 41, supprimer la ligne 40'])
+    'Choisir une solution…', 'Garder la ligne 40, retirer la ligne 41 de l’import', 'Garder la ligne 41, retirer la ligne 40 de l’import'])
   // Les deux lignes, dans l'ordre du fichier, sous un seul en-tête.
   const tableau = await screen.findByRole('table', { name: 'Lignes 40 et 41 du fichier' })
   expect(within(tableau).getAllByRole('columnheader', { name: 'MATRICULE' })).toHaveLength(1)
@@ -211,7 +211,7 @@ test('valeur manquante : « Remplacer » envoie la valeur du mois précédent', 
   pointsOuverts({ ...anomalie('VALEUR_MANQUANTE', 'bloquant', 'Obligatoire.', 'Type Contrat'), ligne: 40, valeur: null,
     proposition: { valeur: 'CDD', periode: 'juillet 2026' } })
   const liste = await screen.findByRole('combobox', { name: 'Type Contrat vide : que faire ?' })
-  expect(within(liste).getByRole('option', { name: 'Reprendre la valeur du mois précédent (CDD, juillet 2026)' })).toBeInTheDocument()
+  expect(within(liste).getByRole('option', { name: 'Reprendre la valeur de juillet 2026 (CDD)' })).toBeInTheDocument()
   fireEvent.change(liste, { target: { value: '0' } })
   // La valeur reprise s'affiche dans la cellule avant l'enregistrement.
   expect(within(screen.getByRole('table', { name: 'Ligne 40 du fichier' })).getByText('CDD')).toHaveClass('cellule-modifiee')
@@ -236,7 +236,7 @@ test('poste vide : « Laisser vide » n’est pas doublé par « Ignorer la vale
     proposition: { valeur: 'Comptable', periode: 'juillet 2026' } })
   const liste = await screen.findByRole('combobox', { name: 'Poste vide : que faire ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent))
-    .toEqual(['Choisir une solution…', 'Reprendre la valeur du mois précédent (Comptable, juillet 2026)', 'Laisser vide'])
+    .toEqual(['Choisir une solution…', 'Reprendre la valeur de juillet 2026 (Comptable)', 'Laisser vide'])
 })
 
 const MUTATION: AnomalieLot = { ...anomalie('MUTATION', 'avertissement',
@@ -249,7 +249,7 @@ test('changement d’affectation : « Changement à partir de ce mois » accepte
   pointsOuverts(MUTATION)
   const liste = await screen.findByRole('combobox', { name: 'Mutation ou erreur ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent)).toEqual([
-    'Choisir une solution…', 'Changement à partir de ce mois', 'Erreur : garder « Commerce » (juillet 2026)'])
+    'Choisir une solution…', 'Confirmer le changement à partir de ce mois', 'Reprendre la valeur de juillet 2026 (Commerce)'])
   fireEvent.change(liste, { target: { value: '0' } })
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, decisions({ ignores: ['40|Service'] })))
@@ -387,7 +387,7 @@ test('matricule douteux : « reprendre son matricule » vaut pour toutes les lig
     proposition: { lignes: [40, 52], employe: { matricule: 'EMP020', nom: 'Noel Essomba' } } })
   const liste = await screen.findByRole('combobox', { name: 'Matricule « 20 » inconnu : qui est-ce ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent)).toEqual([
-    'Choisir une solution…', "C'est Noel Essomba (EMP020) : reprendre son matricule", 'Nouvel employé : garder « 20 »'])
+    'Choisir une solution…', 'Rattacher à EMP020 — Noel Essomba', 'Créer un nouveau salarié avec le matricule « 20 »'])
   fireEvent.change(liste, { target: { value: '0' } })
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, decisions({
@@ -401,7 +401,7 @@ test('nom différent : « Mettre à jour le nom » pose le nom partout et accept
     proposition: { lignes: [40, 52], noms: ['Jean Dupond'], enregistre: 'Jean Dupont' } })
   const liste = await screen.findByRole('combobox', { name: 'Nom différent de celui enregistré (« Jean Dupont ») : lequel garder ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent)).toEqual([
-    'Choisir une solution…', 'Garder le nom enregistré « Jean Dupont »', 'Mettre à jour le nom en « Jean Dupond »'])
+    'Choisir une solution…', 'Remplacer par le nom enregistré « Jean Dupont »', 'Confirmer le nouveau nom « Jean Dupond »'])
   fireEvent.change(liste, { target: { value: '1' } })
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, decisions({
@@ -415,7 +415,7 @@ test('nom proche d’un autre employé : remplacer par cet employé ou personne 
     proposition: { lignes: [40], employe: { matricule: 'EMP009', nom: 'Awa Ngono' } } })
   const liste = await screen.findByRole('combobox', { name: 'Nom proche de Awa Ngono (EMP009) : même personne ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent)).toEqual([
-    'Choisir une solution…', "C'est Awa Ngono (EMP009) : remplacer par cet employé", 'Personne différente'])
+    'Choisir une solution…', 'Rattacher à EMP009 — Awa Ngono', 'Confirmer : personne différente'])
   fireEvent.change(liste, { target: { value: '0' } })
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, decisions({
@@ -431,8 +431,8 @@ test('Brut Réel faux : garder la valeur ou corriger en la somme', async () => {
   pointsOuverts(BRUT)
   const liste = await screen.findByRole('combobox', { name: 'Brut Réel différent de la somme : que faire ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent)).toEqual([
-    'Choisir une solution…', 'Garder le Brut Réel saisi', 'Corriger en 1 200'])
-  fireEvent.change(liste, { target: { value: '1' } })
+    'Choisir une solution…', 'Corriger en 1 200', 'Confirmer le Brut Réel du fichier'])
+  fireEvent.change(liste, { target: { value: '0' } })
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, decisions({ lignes: { 40: { 'Brut Réel': '1200' } } })))
 })

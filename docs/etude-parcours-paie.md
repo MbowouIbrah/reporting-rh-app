@@ -246,3 +246,23 @@ Un point bloquant d'un groupe 2 à 5 y reste (ex. service inconnu bloquant : gro
 **Groupe 0** : un problème du fichier entier (§10.4) s'affiche sur la même page, groupe 0 « Le fichier » ouvert seul, groupes 1 à 6 grisés sous « Après lecture du fichier », carte `CarteFichier` à droite.
 
 **Inchangé** : l'écran « Vérification et enregistrement » (aperçu du lot) garde ses volets ; seuls les titres des groupes y prennent le nouveau vocabulaire. Moins de 900 px : une colonne.
+
+## 13. Tranche 3 : cartes d'anomalie (conception, 04/12)
+
+**But** : dans la page de contrôle (groupes 1 à 5), le tableau des points et sa ligne dépliable laissent place aux cartes de la maquette (§9.5-9.6). Le groupe 6 et l'écran de vérification (lecture seule) gardent le tableau.
+
+**Carte** : titre (nature du problème + colonne) et niveau (⛔ Bloquant / ⚠ À vérifier), phrase du serveur, extrait de la ligne du fichier (toutes les colonnes, Ligne/Matricule/Nom figés, défilement jusqu'à la colonne en cause, flèches ‹ ›, cellule modifiable au clic = « Saisir »), bloc « Solution » : proposition en une phrase, solutions en choix exclusifs, la recommandée cochée d'office et marquée « Recommandé », un seul bouton « Appliquer ».
+
+**Une carte, plusieurs lignes** : les points d'un même code et d'une même colonne qui se décident ligne par ligne (valeur manquante, mutation, contrôles de montants, montant illisible…) forment une seule carte ; chaque ligne a sa case, cochée d'office si elle a une proposition (sinon « aucune proposition »). La solution s'applique aux lignes cochées ; les autres restent (« n ligne(s) déjà traitée(s) »). Les valeurs absentes d'une liste sont déjà une décision par valeur (serveur) : une carte par valeur.
+
+**Recommandée** : seule une solution tirée des données (valeur du mois précédent, valeur proche, lecture devinée, salarié reconnu, nom enregistré, ligne de total) est recommandée. Sans elle : « Aucune proposition : choisissez une solution », rien de coché, « Appliquer » inactif.
+
+**Solutions ajoutées par la carte** : « Saisir une autre valeur » (champ), « Laisser vide » (cellules qui peuvent l'être), « Retirer la ligne de l'import » (points bloquants). Libellés au vocabulaire §9.6 (Rattacher à, Remplacer par, Reprendre, Créer, Confirmer, Retirer la ligne de l'import) ; les libellés venus du serveur (lectures devinées) sont gardés.
+
+**Créer avec rattachement (§10.3)** : choisir « Créer » ouvre sous l'option le complément obligatoire : type du site, activité de l'emploi ; pour un service, le département est celui lu dans le fichier (choisir un autre département demande une évolution du serveur : hors tranche) et le rappel des droits est affiché. « Rattacher à » porte sa liste de valeurs dans l'option. « Appliquer » reste inactif tant que le complément manque.
+
+**Appliquer, Annuler** : « Appliquer » range la décision dans les changements en attente (mécanique existante, vérifiée par le serveur) ; la carte sort aussitôt de la liste et rejoint « Anomalies traitées (n) » avec « Annuler ». Si la vérification montre que le point reste, la carte revient avec un message. « Enregistrer » (pied) enregistre tout, comme avant ; la tranche 5 le remplacera par « Intégrer la paie de <mois> ». Un point réglé et enregistré figure dans les traités sans « Annuler ».
+
+**En bloc** : « Appliquer les N corrections proposées » en tête du groupe dès que 2 cartes au moins ont une solution recommandée sans complément ; seules les lignes qui ont une proposition sont traitées.
+
+**Hors tranche** : liste du groupe 6 par type avec « Refuser » (tranche 5) ; entrées, absents, mutations en tant que mouvements (tranche 4) ; choix du département d'un service créé (serveur).

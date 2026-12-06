@@ -6,6 +6,7 @@ import { Bouton } from '../../../components/Kit'
 import { MOIS, valeurBrute } from '../../../lib/format'
 import ListeChoix, { ID_LISTE, idOption } from './ListeChoix'
 import ControleGroupes, { TeteGroupe, type ItemGroupe } from './ControleGroupes'
+import CartesAnomalie from './CartesAnomalie'
 import Volet from './Volet'
 
 type Niveau = 'corriger' | 'confirmer' | 'auto' | 'info'
@@ -112,11 +113,11 @@ interface Props {
   disposition?: 'volets' | 'groupes'
 }
 
-const cle = (a: { ligne: number | null; colonne: string | null; code: string }) => `${a.ligne}|${a.colonne}|${a.code}`
-const cellule = (a: AnomalieLot) => `${a.ligne}|${a.colonne}`
+export const cle = (a: { ligne: number | null; colonne: string | null; code: string }) => `${a.ligne}|${a.colonne}|${a.code}`
+export const cellule = (a: AnomalieLot) => `${a.ligne}|${a.colonne}`
 
 /** Changements en attente jusqu'à « Enregistrer » : cellules saisies, solution choisie par point, valeurs ignorées. */
-interface Plan {
+export interface Plan {
   modifs: Record<number, Record<string, string | null>>
   choix: Record<string, { index: number; decision: Decision; ligne: number }>
   /** Type de chaque nouveau site, par nom de site. */
@@ -170,7 +171,7 @@ function corps(p: Plan): Decisions {
 }
 
 /** Ce que le détail d'un point lit et change dans le plan commun. */
-interface Edition {
+export interface Edition {
   plan: Plan
   lignes: Decisions['lignes']
   /** Clés des points encore présents (après vérification des changements en attente). */
@@ -223,6 +224,8 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
   const sansActivite = envoi?.ajouts.some((a) => a.dimension === 'poste' && !a.activite) ?? false
   const sansCible = Object.values(plan.choix).some(({ decision: { rattacher: r } }) => r && !plan.rattache[`${r.dimension}|${r.valeur}`])
   const edition: Edition = { plan, lignes: envoi?.lignes ?? {}, restants, occupe, setPlan, lectureSeule }
+  // Changements pas encore vérifiés par le serveur : une carte appliquée reste hors de la liste en attendant.
+  const enAttente = envoi != null && (texte !== JSON.stringify(verifie) || simulation.isFetching || !simulation.data)
   const erreur = enregistrer.error ?? (envoi ? simulation.error : null)
   // Barre des corrections : dans le pied de l'écran quand il est fourni, sinon sous les volets.
   const barre = lotId != null && afficherLigne && !lectureSeule && (n > 0 || erreur) ? (
@@ -284,7 +287,9 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
         {actif && (
           <>
             <TeteGroupe numero={actif.numero} titre={actif.titre} aide={actif.aide} />
-            {contenu(actif, tonDe(actif))}
+            {actif.niveau !== 'auto' && lotId != null && afficherLigne
+              ? <CartesAnomalie points={actif.lignes} tous={tous} lotId={lotId} edition={edition} enAttente={enAttente} />
+              : contenu(actif, tonDe(actif))}
             {termine && suivant && (
               <p className="fin-groupe">
                 <b>✓ Toutes les anomalies de ce groupe sont traitées.</b>
@@ -438,11 +443,14 @@ const LISTES: Record<string, { dimension: string; pluriel: string }> = {
   Poste: { dimension: 'poste', pluriel: 'postes' },
 }
 
-const TYPES_SITE = [['agence', 'Agence'], ['deporte', 'Site déporté'], ['principal', 'Siège / principal']]
-const ACTIVITES_POSTE = ['Front office', 'Back Office']
+/** Complément du verbe « Créer », selon la colonne. */
+const CREER: Record<string, string> = { Site: 'le site', Service: 'le service', 'Activité': 'l’activité', 'Type Contrat': 'le type de contrat', Poste: 'l’emploi' }
+
+export const TYPES_SITE = [['agence', 'Agence'], ['deporte', 'Site déporté'], ['principal', 'Siège / principal']]
+export const ACTIVITES_POSTE = ['Front office', 'Back Office']
 
 /** Décision possible sur un point : ce qu'elle change dans la ligne, ajoute à une liste ou retire du lot. */
-interface Decision {
+export interface Decision {
   libelle: string
   valeurs?: Record<string, string | null>
   ajout?: { dimension: string; valeur: string }
@@ -453,6 +461,10 @@ interface Decision {
   rattacher?: { dimension: string; valeur: string; colonne: string; lignes: number[] }
   /** Valeurs posées sur d'autres lignes (toutes celles du même employé). */
   parLigne?: Record<number, Record<string, string | null>>
+  /** Nature de la solution : la même sur chaque ligne d'une carte qui en regroupe plusieurs. */
+  sorte?: string
+  /** Solution tirée des données (mois précédent, valeur proche, lecture devinée…) : recommandée. */
+  propose?: boolean
 }
 
 /** Mêmes valeurs sur chaque ligne de l'employé. */
@@ -470,31 +482,31 @@ function decisionsNoms(point: AnomalieLot): { question: string; choix: Decision[
   if (point.code === 'MATRICULE_DOUTEUX' && emp) {
     return {
       question: `Matricule « ${point.valeur} » inconnu : qui est-ce ?`,
-      choix: [{ libelle: `C'est ${emp.nom} (${emp.matricule}) : reprendre son matricule`,
+      choix: [{ libelle: `Rattacher à ${emp.matricule} — ${emp.nom}`, sorte: 'employe', propose: true,
         parLigne: partout(lignes, { MATRICULE: emp.matricule }) },
-      { libelle: `Nouvel employé : garder « ${point.valeur} »`, accepter: `${n}|MATRICULE` }],
+      { libelle: `Créer un nouveau salarié avec le matricule « ${point.valeur} »`, sorte: 'confirmer', accepter: `${n}|MATRICULE` }],
     }
   }
   if (point.code === 'NOM_SIMILAIRE' && emp) {
     return {
       question: `Nom proche de ${emp.nom} (${emp.matricule}) : même personne ?`,
-      choix: [{ libelle: `C'est ${emp.nom} (${emp.matricule}) : remplacer par cet employé`,
+      choix: [{ libelle: `Rattacher à ${emp.matricule} — ${emp.nom}`, sorte: 'employe', propose: true,
         parLigne: partout(lignes, { MATRICULE: emp.matricule, Noms: emp.nom }) },
-      { libelle: 'Personne différente', accepter: `${n}|Noms` }],
+      { libelle: 'Confirmer : personne différente', sorte: 'confirmer', accepter: `${n}|Noms` }],
     }
   }
   if ((point.code === 'NOM_PROCHE' || point.code === 'NOM_INCOHERENT') && prop?.noms?.length) {
     const reg = prop.enregistre
-    const garder: Decision[] = reg ? [{ libelle: `Garder le nom enregistré « ${reg} »`, parLigne: partout(lignes, { Noms: reg }) }] : []
+    const garder: Decision[] = reg ? [{ libelle: `Remplacer par le nom enregistré « ${reg} »`, sorte: 'enregistre', propose: true, parLigne: partout(lignes, { Noms: reg }) }] : []
     return {
       question: reg ? `Nom différent de celui enregistré (« ${reg} ») : lequel garder ?` : 'Noms différents selon les lignes : lequel garder ?',
-      choix: [...garder, ...prop.noms.map((nom) => ({
-        libelle: reg ? `Mettre à jour le nom en « ${nom} »` : `Garder « ${nom} »`,
+      choix: [...garder, ...prop.noms.map((nom, i) => ({
+        libelle: reg ? `Confirmer le nouveau nom « ${nom} »` : `Remplacer par « ${nom} » sur toutes les lignes`, sorte: `nom#${i}`,
         parLigne: partout(lignes, { Noms: nom }), accepter: `${n}|Noms` }))],
     }
   }
   if (point.code === 'MATRICULE_NUMERIQUE' && point.valeur) {
-    return { question: `Matricule « ${point.valeur} » : que faire ?`, choix: [{ libelle: `Garder « ${point.valeur} »`, accepter: `${n}|MATRICULE` }] }
+    return { question: `Matricule « ${point.valeur} » : que faire ?`, choix: [{ libelle: `Confirmer le matricule « ${point.valeur} »`, sorte: 'confirmer', accepter: `${n}|MATRICULE` }] }
   }
   return null
 }
@@ -504,13 +516,13 @@ const CODES_AUTO = ['NORMALISE', 'TEXTE_CONVERTI']
 
 /** Contrôles de vraisemblance : [décision qui garde la valeur du fichier, question]. */
 const CONFIRMER: Record<string, [string, string]> = {
-  PERIODE_ISOLEE: ['Période confirmée', 'Mois différent du reste du fichier : que faire ?'],
-  MONTANT_X10: ['Montant confirmé', 'Montant inhabituel : que faire ?'],
-  MONTANT_DIV10: ['Montant confirmé', 'Montant inhabituel : que faire ?'],
-  MONTANT_MILLIERS: ['Montant confirmé', 'Montant en milliers ? Que faire ?'],
-  BRUT_REEL_ECART: ['Garder le Brut Réel saisi', 'Brut Réel différent de la somme : que faire ?'],
+  PERIODE_ISOLEE: ['Confirmer la période', 'Mois différent du reste du fichier : que faire ?'],
+  MONTANT_X10: ['Confirmer le montant', 'Montant inhabituel : que faire ?'],
+  MONTANT_DIV10: ['Confirmer le montant', 'Montant inhabituel : que faire ?'],
+  MONTANT_MILLIERS: ['Confirmer le montant', 'Montant en milliers ? Que faire ?'],
+  BRUT_REEL_ECART: ['Confirmer le Brut Réel du fichier', 'Brut Réel différent de la somme : que faire ?'],
   LIGNE_SANS_MONTANT: ['Confirmer : aucun montant ce mois', 'Ligne sans montant : que faire ?'],
-  SANS_MATRICULE: ['Continuer sans matricule', 'Employé sans matricule : que faire ?'],
+  SANS_MATRICULE: ['Confirmer sans matricule', 'Employé sans matricule : que faire ?'],
   SANS_MONTANT: ['Laisser vide (aucun montant)', 'Cellule lue comme vide : que faire ?'],
 }
 
@@ -525,22 +537,22 @@ function toutConserver(lignes: AnomalieLot[], p: Plan): Plan {
 }
 
 /** Question posée par la liste et décisions proposées, selon le code du point. Aucune n'est choisie d'office. */
-function decisions(point: AnomalieLot): { question: string; choix: Decision[] } | null {
+export function decisions(point: AnomalieLot): { question: string; choix: Decision[] } | null {
   const col = point.colonne ?? ''
   const prop = point.proposition
   const precedent: Decision[] = prop?.valeur
-    ? [{ libelle: `Reprendre la valeur du mois précédent (${prop.valeur}, ${prop.periode})`, valeurs: { [col]: prop.valeur } }]
+    ? [{ libelle: `Reprendre la valeur de ${prop.periode} (${prop.valeur})`, sorte: 'reprendre', propose: true, valeurs: { [col]: prop.valeur } }]
     : []
   if (point.code === 'LIGNE_TOTAL') {
-    return { question: 'Ligne de total : que faire ?', choix: [{ libelle: 'Supprimer la ligne', retirer: [point.ligne!] }] }
+    return { question: 'Ligne de total : que faire ?', choix: [{ libelle: 'Retirer la ligne de l’import', sorte: 'retirer', propose: true, retirer: [point.ligne!] }] }
   }
   const noms = decisionsNoms(point)
   if (noms) return noms
   if (point.code === 'MUTATION' && prop?.valeur && point.ligne != null) {
     return {
       question: 'Mutation ou erreur ?',
-      choix: [{ libelle: 'Changement à partir de ce mois', accepter: `${point.ligne}|${col}` },
-        { libelle: `Erreur : garder « ${prop.valeur} » (${prop.periode})`, valeurs: { [col]: prop.valeur } }],
+      choix: [{ libelle: 'Confirmer le changement à partir de ce mois', sorte: 'confirmer', accepter: `${point.ligne}|${col}` },
+        { libelle: `Reprendre la valeur de ${prop.periode} (${prop.valeur})`, sorte: 'reprendre', valeurs: { [col]: prop.valeur } }],
     }
   }
   if (CODES_AUTO.includes(point.code) && point.ligne != null && col) {
@@ -554,17 +566,17 @@ function decisions(point: AnomalieLot): { question: string; choix: Decision[] } 
   if (confirmer && point.ligne != null && col) {
     return {
       question: confirmer[1],
-      choix: [{ libelle: confirmer[0], accepter: `${point.ligne}|${col}` },
-        ...(prop?.corrections ?? []).map((c) => ({ libelle: c.libelle, valeurs: { [col]: c.valeur } })),
-        ...(point.code === 'LIGNE_SANS_MONTANT' ? [{ libelle: 'Supprimer la ligne', retirer: [point.ligne] }] : [])],
+      choix: [...(prop?.corrections ?? []).map((c, i) => ({ libelle: c.libelle, sorte: `corriger#${i}`, propose: true, valeurs: { [col]: c.valeur } })),
+        { libelle: confirmer[0], sorte: 'confirmer', accepter: `${point.ligne}|${col}` },
+        ...(point.code === 'LIGNE_SANS_MONTANT' ? [{ libelle: 'Retirer la ligne de l’import', sorte: 'retirer', retirer: [point.ligne] }] : [])],
     }
   }
   if (point.code === 'MONTANT_NEGATIF' && point.ligne != null && point.valeur) {
     const positif = point.valeur.trim().replace(/^[-−]\s*/, '')
     return {
       question: 'Montant négatif : régularisation ou erreur de signe ?',
-      choix: [{ libelle: 'Régularisation confirmée', accepter: `${point.ligne}|${col}` },
-        { libelle: `Corriger en ${positif}`, valeurs: { [col]: positif } }],
+      choix: [{ libelle: 'Confirmer la régularisation', sorte: 'confirmer', accepter: `${point.ligne}|${col}` },
+        { libelle: `Remplacer par ${positif}`, sorte: 'positif', valeurs: { [col]: positif } }],
     }
   }
   const liste = LISTES[col]
@@ -572,18 +584,18 @@ function decisions(point: AnomalieLot): { question: string; choix: Decision[] } 
     // Une seule décision pour toutes les lignes qui portent cette valeur.
     const lignes = prop?.lignes?.length ? prop.lignes : point.ligne != null ? [point.ligne] : []
     const remplacer: Decision[] = prop?.proche
-      ? [{ libelle: `Remplacer par « ${prop.proche} »`, parLigne: partout(lignes, { [col]: prop.proche }) }]
+      ? [{ libelle: `Remplacer par « ${prop.proche} »`, sorte: 'proche', propose: true, parLigne: partout(lignes, { [col]: prop.proche }) }]
       : []
     const sansActivite = point.code === 'POSTE_SANS_ACTIVITE'
     const dimension = prop?.dimension ?? liste.dimension
-    const rattacher: Decision[] = sansActivite ? [] : [{ libelle: `Rattacher « ${point.valeur} » à une valeur de la liste`,
+    const rattacher: Decision[] = sansActivite ? [] : [{ libelle: `Rattacher « ${point.valeur} » à une valeur de la liste`, sorte: 'rattacher',
       rattacher: { dimension, valeur: point.valeur, colonne: col, lignes } }]
     const plusieurs = lignes.length > 1 ? ` (${lignes.length} lignes)` : ''
     return {
       question: sansActivite ? `Poste « ${point.valeur} » sans activité${plusieurs} : que faire ?`
         : `${col} « ${point.valeur} » absent de la liste des ${liste.pluriel}${plusieurs} : que faire ?`,
       choix: [{ libelle: sansActivite ? `Choisir l’activité du poste « ${point.valeur} »`
-        : col === 'Poste' ? `Créer le poste « ${point.valeur} »` : `Ajouter « ${point.valeur} » à la liste des ${liste.pluriel}`,
+        : `Créer ${CREER[col] ?? `la valeur`} « ${point.valeur} »`, sorte: 'creer',
         ajout: { dimension, valeur: point.valeur } }, ...remplacer, ...rattacher, ...precedent],
     }
   }
@@ -591,11 +603,11 @@ function decisions(point: AnomalieLot): { question: string; choix: Decision[] } 
     return {
       question: point.code === 'SEPARATEUR_AMBIGU' ? `« ${point.valeur} » : quelle lecture ?`
         : point.valeur ? `« ${point.valeur} » : que faire ?` : `${col} vide : que faire ?`,
-      choix: prop.corrections.map((c) => ({ libelle: c.libelle, valeurs: { [col]: c.valeur } })),
+      choix: prop.corrections.map((c, i) => ({ libelle: c.libelle, sorte: `corriger#${i}`, propose: true, valeurs: { [col]: c.valeur } })),
     }
   }
   if (point.code === 'VALEUR_MANQUANTE' && point.gravite !== 'bloquant' && point.ligne != null && col) {
-    return { question: `${col} vide : que faire ?`, choix: [...precedent, { libelle: 'Laisser vide', accepter: `${point.ligne}|${col}` }] }
+    return { question: `${col} vide : que faire ?`, choix: [...precedent, { libelle: 'Laisser vide', sorte: 'vide', accepter: `${point.ligne}|${col}` }] }
   }
   if (point.code === 'VALEUR_MANQUANTE' && precedent.length) return { question: `${col} vide : que faire ?`, choix: precedent }
   if (point.code === 'DOUBLON' && prop?.lignes && prop.lignes.length > 1) {
@@ -604,7 +616,7 @@ function decisions(point: AnomalieLot): { question: string; choix: Decision[] } 
       choix: prop.lignes.map((n) => {
         const autres = prop.lignes!.filter((x) => x !== n)
         return {
-          libelle: `Garder la ligne ${n}, supprimer ${autres.length > 1 ? 'les lignes' : 'la ligne'} ${autres.join(', ')}`,
+          libelle: `Garder la ligne ${n}, retirer ${autres.length > 1 ? 'les lignes' : 'la ligne'} ${autres.join(', ')} de l’import`, sorte: `garder#${n}`,
           retirer: autres,
         }
       }),
@@ -617,7 +629,7 @@ function decisions(point: AnomalieLot): { question: string; choix: Decision[] } 
 const MONTANT_VIDE = ['SANS_MONTANT', 'NON_NUMERIQUE', 'SEPARATEUR_AMBIGU', 'MONTANT_HORS_BORNES']
 
 /** Seules les cellules qui peuvent rester vides s'ignorent (montants, nom, poste) ; jamais une colonne obligatoire. */
-function ignorable(a: AnomalieLot) {
+export function ignorable(a: AnomalieLot) {
   if (!a.colonne) return false
   if (MONTANT_VIDE.includes(a.code)) return !ATTRIBUTS.some(([n]) => n === a.colonne)
   return ['VALEUR_MANQUANTE', 'TEXTE_TROP_LONG'].includes(a.code) && ['Noms', 'Poste'].includes(a.colonne)
@@ -746,7 +758,7 @@ function DetailLigne({ lotId, num, cible, point, points, edition }: DetailProps)
 
 
 /** Ligne du fichier montrée sous le point ; plusieurs pour un doublon. */
-interface Rang {
+export interface Rang {
   num: number
   l: LigneLot
   points: AnomalieLot[]
@@ -766,9 +778,13 @@ interface LigneProps {
   /** Clés des points encore présents ; absent : tous. */
   restants?: Set<string>
   enCours?: boolean
+  /** Carte sur plusieurs lignes : une case par ligne ; « sans » : lignes sans proposition. */
+  coches?: { cochees: Set<number>; sans: Set<number>; basculer: (num: number) => void }
+  /** Flèches ‹ › au-dessus du tableau pour faire défiler les colonnes. */
+  fleches?: boolean
 }
 
-function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, enCours }: LigneProps) {
+export function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, enCours, coches, fleches }: LigneProps) {
   const [edition, setEdition] = useState<{ num: number; col: string; valeur: string; actif: number; saisi?: boolean } | null>(null)
   const [ancre, setAncre] = useState<HTMLElement | null>(null)
   const comparer = rangs.length > 1
@@ -825,7 +841,8 @@ function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, enCours
     }), doux ? 250 : 0)
     return () => window.clearTimeout(minuterie)
   }, [])
-  return (
+  const defiler = (sens: number) => cadre.current?.scrollBy?.({ left: sens * cadre.current.clientWidth * 0.6, behavior: 'smooth' })
+  const tableau = (
     <div className="ligne-fichier" ref={cadre}>
       <table className="dense points" aria-label={comparer ? `Lignes ${rangs.map((r) => r.num).join(' et ')} du fichier` : `Ligne ${signalee} du fichier`}>
         <thead>
@@ -844,7 +861,17 @@ function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, enCours
             const parColonne = new Map([...r.points].sort((a, b) => Number(reste(a)) - Number(reste(b))).map((p) => [p.colonne, p]))
             return (
               <tr key={num}>
-                {comparer && <th scope="row" className="fige num-ligne">{num}</th>}
+                {comparer && (
+                  <th scope="row" className="fige num-ligne">
+                    {coches ? (
+                      <label className="coche-ligne">
+                        <input type="checkbox" checked={coches.cochees.has(num)} onChange={() => coches.basculer(num)} aria-label={`Ligne ${num}`} />
+                        {num}
+                        {coches.sans.has(num) && <span className="sans-propo">aucune proposition</span>}
+                      </label>
+                    ) : num}
+                  </th>
+                )}
                 {cellules(l).map(([n, brute], j) => {
                   const i = j + (comparer ? 1 : 0)
                   const change = n in modifs
@@ -895,6 +922,19 @@ function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, enCours
           })}
         </tbody>
       </table>
+    </div>
+  )
+  if (!fleches) return tableau
+  return (
+    <div className="extrait">
+      <div className="defile-outils">
+        <span>Toutes les colonnes du fichier</span>
+        <span>
+          <button type="button" className="fleche" onClick={() => defiler(-1)} aria-label="Colonnes précédentes">‹</button>
+          <button type="button" className="fleche" onClick={() => defiler(1)} aria-label="Colonnes suivantes">›</button>
+        </span>
+      </div>
+      {tableau}
     </div>
   )
 }

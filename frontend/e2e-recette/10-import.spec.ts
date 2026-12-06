@@ -1,17 +1,18 @@
 import { expect, type Page, test } from '@playwright/test'
-import { ADMIN, choisirPeriode, connecter, corrigerCellule, deplier, fichiers, importer, lireJson, ouvrirVolet, reinitialiserFiltres } from './outils'
+import { ADMIN, appliquerCarte, choisirPeriode, connecter, corrigerCellule, deplier, fichiers, importer, lireJson, ouvrirVolet, reinitialiserFiltres } from './outils'
 
 // Import de juillet 2026 (avec erreurs) puis d'août 2026 (propre), dans l'ordre : l'état se transmet d'un test à l'autre.
 test.describe.serial('import de fichiers', () => {
   let f: ReturnType<typeof fichiers>
   test.beforeAll(() => { f = fichiers() })
 
-  // Les deux employés dont le site et le service ont changé en juillet : changement confirmé
+  // Les deux employés dont le site et le service ont changé en juillet : changement confirmé (une carte par colonne)
   async function confirmerChangements(page: Page) {
     await ouvrirVolet(page, /Mouvements du personnel/)
-    for (const mat of [f.manifeste.cibles.site_inconnu, f.manifeste.cibles.service_faute]) {
-      await page.getByRole('row', { name: new RegExp(`Détail de la ligne [0-9]+ ${mat}`) }).getByRole('button').first().click()
-      await page.getByLabel('Mutation ou erreur ?').selectOption({ label: 'Changement à partir de ce mois' })
+    const cartes = page.getByRole('article', { name: /Changement d’affectation/ })
+    for (let n = await cartes.count(); n > 0; n--) {
+      await appliquerCarte(page, /Changement d’affectation/, /Confirmer le changement à partir de ce mois/)
+      await expect(cartes).toHaveCount(n - 1)
     }
   }
 
@@ -28,7 +29,8 @@ test.describe.serial('import de fichiers', () => {
     const vus = new Set<string>()
     for (let i = 0, n = await groupes.getByRole('button').count(); i < n; i++) {
       await groupes.getByRole('button').nth(i).click()
-      for (const a of attendus) if (await page.getByRole('row', { name: new RegExp(a) }).count()) vus.add(a)
+      await expect(page.getByText('Chargement de la ligne…')).toHaveCount(0)
+      for (const a of attendus) if (await page.getByRole('article').filter({ hasText: new RegExp(a) }).count()) vus.add(a)
     }
     expect([...vus].sort()).toEqual([...attendus].sort())
 
@@ -65,18 +67,18 @@ test.describe.serial('import de fichiers', () => {
     await corrigerCellule(page, 6, 'Crédit téléphonique', '12000')
     // Site inconnu : ajouté à la liste, avec son type
     await deplier(page, 9)
-    await page.getByLabel(/Site « Bonamoussadi » absent de la liste des sites/).selectOption({ label: 'Ajouter « Bonamoussadi » à la liste des sites' })
-    await page.getByLabel('Type du nouveau site').selectOption({ label: 'Agence' })
+    await appliquerCarte(page, /Site « Bonamoussadi » absent de la liste/, /Créer le site « Bonamoussadi »/,
+      (c) => c.getByRole('combobox', { name: /Type du nouveau site/ }).selectOption({ label: 'Agence' }).then(() => {}))
     // Service mal orthographié : remplacé par le service proche
     await deplier(page, 12)
-    await page.getByLabel(/Service « Pneumatiques » absent de la liste des services/).selectOption({ label: 'Remplacer par « Pneumatique »' })
+    await appliquerCarte(page, /Service « Pneumatiques » absent de la liste/, /Remplacer par « Pneumatique »/)
     // Ligne sans matricule ni nom : on les retape
     await deplier(page, 15)
     await corrigerCellule(page, 15, 'MATRICULE', c.sans_matricule)
     await corrigerCellule(page, 15, 'Noms', f.manifeste.noms.sans_matricule)
     // Doublon : on garde la première ligne
-    await deplier(page, 18, false)
-    await page.getByLabel('Employé sur plusieurs lignes du même mois : quelle ligne garder ?').selectOption({ label: 'Garder la ligne 18, supprimer la ligne 19' })
+    await deplier(page, 18)
+    await appliquerCarte(page, /Salarié sur plusieurs lignes/, 'Garder la ligne 18, retirer la ligne 19 de l’import')
     // Mois mal écrit
     await deplier(page, 25)
     await corrigerCellule(page, 25, 'MOIS', 'Juillet')
@@ -84,21 +86,20 @@ test.describe.serial('import de fichiers', () => {
     // Les sept corrections sont bien prises en compte avant d'enregistrer
     await expect(page.getByRole('button', { name: /^Annuler \((?:[7-9]|\d\d) modifications\)$/ })).toBeVisible()
     await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
+    await expect(page.locator('.corrections-pied [role="alert"]')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Enregistrer', exact: true })).toHaveCount(0, { timeout: 30_000 })
 
     // Plus d'erreur bloquante : restent les points à confirmer
     await expect(page.getByRole('heading', { name: /CONTRÔLE DE LA PAIE/ })).toBeVisible()
     await expect(page.getByRole('alert')).toContainText('4 points à confirmer')
     // Site et service ont changé par rapport à juin : changement d'affectation confirmé
     await ouvrirVolet(page, /Mouvements du personnel/)
-    for (const ligne of [9, 12]) {
-      await deplier(page, ligne)
-      await page.getByLabel('Mutation ou erreur ?').selectOption({ label: 'Changement à partir de ce mois' })
-    }
+    await confirmerChangements(page)
     await ouvrirVolet(page, /Contrôles de cohérence des montants/)
     await deplier(page, 22)
-    await page.getByLabel('Mois différent du reste du fichier : que faire ?').selectOption({ label: 'Corriger en Juillet, comme les autres lignes' })
+    await appliquerCarte(page, /Mois différent du reste du fichier/, 'Corriger en Juillet, comme les autres lignes')
     await deplier(page, 28)
-    await page.getByLabel('Montant négatif : régularisation ou erreur de signe ?').selectOption({ label: 'Régularisation confirmée' })
+    await appliquerCarte(page, /Montant négatif/, 'Confirmer la régularisation')
     await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
 
     // Vérification avant enregistrement : toutes les lignes de juin à ajouter, aucun départ, aucun nouvel employé

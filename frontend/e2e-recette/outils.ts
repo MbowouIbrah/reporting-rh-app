@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { expect, type APIRequestContext, type Page, type Request, type Route } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page, type Request, type Route } from '@playwright/test'
 
 // Comptes de recette : tools/recette/comptes.local.csv (adresses et mots de passe générés, non suivis).
 type Compte = { identifiant: string; email: string; mdp: string }
@@ -112,12 +112,17 @@ export async function ouvrirSaisie(page: Page) {
   await expect(page.getByRole('heading', { name: 'RENSEIGNER DES DONNÉES' })).toBeVisible()
 }
 
-/** Cellule d'une ligne du fichier (tableau « Ligne N du fichier »), repérée par le titre de sa colonne. */
+/** Extrait du fichier qui montre la ligne N (« Ligne N du fichier », ou « Lignes … N … du fichier » pour une carte sur plusieurs lignes). */
+const extrait = (page: Page, ligne: number) =>
+  page.getByRole('table', { name: new RegExp(`^Lignes? (?:.* )?${ligne}(?: .*)? du fichier$`) }).first()
+
+/** Cellule d'une ligne du fichier, repérée par le titre de sa colonne. */
 export async function cellule(page: Page, ligne: number, colonne: string) {
-  const tableau = page.getByRole('table', { name: `Ligne ${ligne} du fichier` })
+  const tableau = extrait(page, ligne)
   await expect(tableau).toBeVisible()
   const rang = await tableau.getByRole('columnheader', { name: colonne, exact: true }).evaluate((th) => (th as HTMLTableCellElement).cellIndex)
-  return tableau.locator('tbody tr').first().locator('td').nth(rang)
+  const rangee = tableau.locator('tbody tr').filter({ has: page.locator('th', { hasText: new RegExp(`^${ligne}(?!\d)`) }) })
+  return ((await rangee.count()) ? rangee : tableau.locator('tbody tr')).first().locator('td, th').nth(rang)
 }
 
 /** Corrige une cellule du fichier directement dans l'écran. */
@@ -129,15 +134,25 @@ export async function corrigerCellule(page: Page, ligne: number, colonne: string
   await expect(champ).toHaveCount(0)
 }
 
-export async function deplier(page: Page, ligne: number, avecTableau = true) {
-  const bouton = page.getByRole('button', { name: `Détail de la ligne ${ligne}`, exact: true }).first()
-  // Contrôle de la paie : la ligne peut être dans un autre groupe que celui ouvert ; on parcourt la liste des groupes.
+/** Affiche la carte de la ligne N : on parcourt la liste des groupes jusqu'à la trouver. */
+export async function deplier(page: Page, ligne: number) {
+  const tableau = extrait(page, ligne)
   const groupes = page.getByRole('navigation', { name: 'Groupes d’anomalies' }).getByRole('button')
-  for (let i = 0, n = await groupes.count(); i < n && !(await bouton.isVisible()); i++) {
-    if (await groupes.nth(i).isEnabled()) await groupes.nth(i).click()
+  for (let i = 0, n = await groupes.count(); i < n && !(await tableau.isVisible()); i++) {
+    if (await groupes.nth(i).isEnabled()) {
+      await groupes.nth(i).click()
+      await expect(page.getByText('Chargement de la ligne…')).toHaveCount(0)
+    }
   }
-  if ((await bouton.getAttribute('aria-expanded')) !== 'true') await bouton.click()
-  if (avecTableau) await expect(page.getByRole('table', { name: `Ligne ${ligne} du fichier` })).toBeVisible()
+  await expect(tableau).toBeVisible()
+}
+
+/** Choisit une solution dans une carte d'anomalie, remplit son complément éventuel, puis « Appliquer ». */
+export async function appliquerCarte(page: Page, carte: RegExp, solution?: RegExp | string, complement?: (c: Locator) => Promise<void>) {
+  const article = page.getByRole('article', { name: carte }).first()
+  if (solution) await article.getByRole('radio', { name: solution }).check()
+  if (complement) await complement(article)
+  await article.getByRole('button', { name: /^Appliquer/ }).click()
 }
 
 /**
