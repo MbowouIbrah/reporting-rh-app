@@ -59,7 +59,7 @@ const GROUPES: Groupe[] = [
     aide: 'Une valeur inconnue créerait un nouveau service, établissement ou emploi dans les rapports.',
     retenir: REFERENTIELS },
   { id: 'montants', numero: 5, titre: 'Contrôles de cohérence des montants', niveau: 'confirmer',
-    aide: 'Ces montants sont lisibles mais inhabituels : vérifiez-les.',
+    aide: 'Ces montants sont lisibles mais inhabituels. Ils ne bloquent pas l’intégration ; vérifiez-les.',
     retenir: (a) => !AUTOMATIQUES(a) },
   { id: 'auto', numero: 6, titre: 'Corrections automatiques appliquées', niveau: 'auto',
     aide: 'Espaces, casse, nombres en texte, colonnes non utilisées, cellules liées : rien à faire.',
@@ -292,11 +292,10 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
         progression={{ faits, total: suivis.length, bloquants }}>
         {actif && (
           <>
-            <TeteGroupe numero={actif.numero} titre={actif.titre} aide={actif.aide} />
             {actif.niveau !== 'auto' && lotId != null && afficherLigne
-              ? <CartesAnomalie key={actif.id} points={actif.lignes} tous={tous} lotId={lotId} edition={edition} enAttente={enAttente}
+              ? <CartesAnomalie key={actif.id} tete={{ numero: actif.numero, titre: actif.titre, aide: actif.aide }} points={actif.lignes} tous={tous} lotId={lotId} edition={edition} enAttente={enAttente}
                 enregistres={new Set(anomalies.map(cle))} verifiable={!simulation.error} />
-              : contenu(actif, tonDe(actif))}
+              : <><TeteGroupe numero={actif.numero} titre={actif.titre} aide={actif.aide} />{contenu(actif, tonDe(actif))}</>}
             {termine && suivant && (
               <p className="fin-groupe">
                 <b>✓ Toutes les anomalies de ce groupe sont traitées.</b>

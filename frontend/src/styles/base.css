@@ -2322,7 +2322,11 @@ th[title] { cursor: help; }
 .controle-progression { height: 6px; background: var(--paper-3); }
 .controle-progression span { display: block; height: 100%; background: var(--success); transition: width .3s; }
 .controle-detail { min-width: 0; }
-.controle-tete { background: var(--paper); border: 1px solid var(--rule); padding: 12px 16px; margin-bottom: var(--sp-3); }
+.controle-tete { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-2) var(--sp-4); background: var(--paper); border: 1px solid var(--rule); padding: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-3); }
+.controle-tete > div { flex: 1 1 24rem; min-width: 0; }
+.controle-tete > .bouton { flex: none; }
+.bouton.bouton-valider:not(:disabled) { background: var(--navy); border-color: var(--navy); color: var(--paper); }
+.bouton.bouton-valider:hover:not(:disabled) { background: var(--navy-2); }
 .controle-tete h3 { margin: 0; font-size: var(--fs-base); color: var(--navy); }
 .controle-tete p { margin: 2px 0 0; }
 .controle-detail .carte-fichier { max-width: none; }
@@ -2362,7 +2366,6 @@ th[title] { cursor: help; }
 .compteur-menu { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 4px; background: var(--red); color: var(--paper); font-size: var(--fs-xs); font-weight: 700; }
 
 /* Contrôle de la paie : cartes d'anomalie (étude du parcours paie §13) */
-.controle-detail .actions-groupe { display: flex; justify-content: flex-end; margin: 0 0 var(--sp-3); }
 .controle-detail .annonce-action { margin: 0; min-height: 0; color: var(--success); font-weight: var(--fw-bold); }
 .controle-detail .annonce-action:not(:empty) { margin: 0 0 var(--sp-3); padding: var(--sp-2) 14px; background: var(--success-soft); border: 1px solid var(--rule); }
 .controle-detail button.lien { border: 0; background: none; padding: 0; margin-left: var(--sp-3); color: var(--navy-2); text-decoration: underline; cursor: pointer; font: inherit; font-weight: var(--fw-regular); }

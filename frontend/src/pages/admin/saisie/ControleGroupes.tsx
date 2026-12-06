@@ -55,11 +55,14 @@ export default function ControleGroupes({ items, actif, onChoisir, progression, 
 }
 
 /** En-tête du groupe ouvert : numéro, nom, ce qu'il réunit. */
-export function TeteGroupe({ numero, titre, aide }: { numero: number; titre: string; aide: string }) {
+export function TeteGroupe({ numero, titre, aide, children }: { numero: number; titre: string; aide: string; children?: ReactNode }) {
   return (
     <div className="controle-tete">
-      <h3>{`${numero}. ${titre}`}</h3>
-      <p className="muted">{aide}</p>
+      <div>
+        <h3>{`${numero}. ${titre}`}</h3>
+        <p className="muted">{aide}</p>
+      </div>
+      {children}
     </div>
   )
 }

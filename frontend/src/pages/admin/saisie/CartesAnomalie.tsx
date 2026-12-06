@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { lireLigne, type AnomalieLot, type LigneLot } from '../../../api/saisie'
 import { Bouton } from '../../../components/Kit'
+import { TeteGroupe } from './ControleGroupes'
 import {
   ACTIVITES_POSTE, cellule, cle, decisions, enumerer, ignorable, LigneFichier, TYPES_SITE,
   type Decision, type Edition, type Entree, type Plan,
@@ -167,6 +168,8 @@ function options(points: AnomalieLot[], multi: boolean, saisissable: boolean): O
 }
 
 interface Props {
+  /** En-tête du groupe ouvert : le bouton « Appliquer les N corrections proposées » s'y place. */
+  tete: { numero: number; titre: string; aide: string }
   /** Points du groupe ouvert. */
   points: AnomalieLot[]
   /** Tous les points du lot : couleur des cellules de l'extrait. */
@@ -182,7 +185,7 @@ interface Props {
 }
 
 /** Cartes d'anomalie du groupe ouvert (étude du parcours paie §9.5, §9.6, §13). */
-export default function CartesAnomalie({ points, tous, lotId, edition, enAttente, enregistres, verifiable }: Props) {
+export default function CartesAnomalie({ tete, points, tous, lotId, edition, enAttente, enregistres, verifiable }: Props) {
   const { plan, setPlan, restants } = edition
   // Dernière action annoncée : numéros des entrées du journal et texte.
   const [dernier, setDernier] = useState<{ texte: string; entrees: number[] } | null>(null)
@@ -230,13 +233,13 @@ export default function CartesAnomalie({ points, tous, lotId, edition, enAttente
   const nbTraites = entrees.length + autres.length
   return (
     <>
-      {enBloc.length > 1 && !edition.lectureSeule && (
-        <p className="actions-groupe">
-          <Bouton disabled={edition.occupe} onClick={() => appliquer(
+      <TeteGroupe {...tete}>
+        {enBloc.length > 1 && !edition.lectureSeule && (
+          <Bouton className="bouton-valider" disabled={edition.occupe} onClick={() => appliquer(
             enBloc.map((x) => ({ libelle: x.libelle, points: x.cibles.map(([a]) => a), poser: (p: Plan) => poser(x.cibles, p) })),
             `${enBloc.length} corrections proposées appliquées`)}>{`Appliquer les ${enBloc.length} corrections proposées`}</Bouton>
-        </p>
-      )}
+        )}
+      </TeteGroupe>
       <p className="annonce-action" aria-live="polite">
         {dernier && annonce && annonce.length > 0 && (
           <>
@@ -485,7 +488,7 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
                 </label>
               )
               : <span />}
-            <Bouton disabled={!pret || occupe} onClick={valider}>
+            <Bouton className="bouton-valider" disabled={!pret || occupe} onClick={valider}>
               {multi ? (nb === 1 ? 'Appliquer à la ligne cochée (1)' : `Appliquer aux lignes cochées (${nb})`) : 'Appliquer'}
             </Bouton>
           </div>
