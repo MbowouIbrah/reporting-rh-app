@@ -4,7 +4,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.admin import router as admin_router
-from app.api.synthese import router as synthese_router
 from app.api.auth import router as auth_router
 from app.api.budgets import router as budgets_router
 from app.api.donnees import router as donnees_router
@@ -18,6 +17,7 @@ from app.api.pilotage import router as pilotage_router
 from app.api.rapports import router as rapports_router
 from app.api.reglages import router as reglages_router
 from app.api.salaries import router as salaries_router
+from app.api.synthese import router as synthese_router
 from app.core.config import settings
 from app.imports import dossier
 

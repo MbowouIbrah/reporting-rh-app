@@ -33,14 +33,14 @@ COLONNES = {
 
 
 def _mois_ecoules(annee: int, aujourdhui: date) -> int:
-    """Mois terminés de l'année : tous pour une année passée, jusqu'au précédent pour l'année en cours."""
+    """Mois terminés : tous pour une année passée, jusqu'au précédent pour l'année en cours."""
     if annee < aujourdhui.year:
         return 12
     return aujourdhui.month - 1 if annee == aujourdhui.year else 0
 
 
 def _plage(stats: dict | None) -> list[tuple[int, int]]:
-    """Mois couverts par un lot, lus dans ses statistiques (« 2026-10 → 2026-11 ») ; [] si illisible."""
+    """Mois couverts par un lot (statistiques « 2026-10 → 2026-11 ») ; [] si illisible."""
     plage = (stats or {}).get("paie") or (stats or {}).get("plage") or ""
     try:
         bornes = [tuple(int(x) for x in b.strip().split("-")) for b in plage.split("→")]
