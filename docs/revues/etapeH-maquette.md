@@ -60,4 +60,4 @@ Passe de correction faite en une fois (07/12) : R1 à R24 corrigés. R2 : bande 
 | R24 | `tests/test_departements.py` | tests manquants | inactif 422 ; même nom deux casses → un seul ; > 200 car. ; lot annulé → rien créé ; alias |
 
 ## Contre-revue ciblée (07/12, passe 2, dernière)
-R1–R24 vérifiés : 22 conformes. Écarts corrigés : R8 (anciens noms de département envoyés à l’écran, `anciens_noms`, reconnus comme le même département) ; R18 (titre gardé tel quel s’il commence par un sigle). Régressions corrigées : liste des fichiers triée sur « Reçu le » ; fins de ligne de `CartesAnomalie.tsx`. Reste : captures R2 (1000 px, 800 px, zoom 200 
+R1–R24 vérifiés : 22 conformes. Écarts corrigés : R8 (anciens noms de département envoyés à l’écran, `anciens_noms`, reconnus comme le même département) ; R18 (titre gardé tel quel s’il commence par un sigle). Régressions corrigées : liste des fichiers triée sur « Reçu le » ; fins de ligne de `CartesAnomalie.tsx`. Reste : captures R2 (1000 px, 800 px, zoom 200 %) ; pas de test du 409 (R9).
