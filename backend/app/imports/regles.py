@@ -87,6 +87,7 @@ class Refs:
     postes_activite: dict[str, str | None] = field(default_factory=dict)
     noms_connus: dict[str, str] = field(default_factory=dict)  # matricule casefold -> nom norm
     annuaire: dict[str, tuple[str, str]] = field(default_factory=dict)  # matricule casefold -> (matricule, nom)
+    matricules: dict[str, str] = field(default_factory=dict)  # matricule casefold -> matricule, salariés sans nom compris
     # matricule casefold -> mois enregistrés (année, mois, {colonne: libellé}), du plus ancien au plus récent
     historique: dict[str, list[tuple[int, int, dict[str, str]]]] = field(default_factory=dict)
     # (matricule casefold, année, mois) -> montants enregistrés {rubrique: valeur}
@@ -437,7 +438,11 @@ def _brut_reel(lignes: list[Ligne], refs: Refs, add) -> None:
                 f"Primes sur ventes ({fr(s)}).")
 
 
-def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], dict]:
+def valider(feuille: Feuille, refs: Refs, mouvements: bool = False,
+            acceptes: frozenset[str] = frozenset()) -> tuple[list[Ligne], list[Anomalie], dict]:
+    """`mouvements` : fichier de paie complet, entrées et absents comparés au mois précédent (§14).
+    `acceptes` : points acceptés (« ligne|colonne ») ; une personne confirmée différente ne masque plus l'absent
+    qu'elle désignait."""
     anos: list[Anomalie] = []
     nb_bloq = 0
 
@@ -523,6 +528,7 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
     inconnus: dict[tuple[str, str], tuple[str, list[int]]] = {}
     postes_nouveaux: dict[str, tuple[str, list[int]]] = {}
     postes_sans_activite: dict[str, tuple[str, list[int]]] = {}
+    ecartees = 0  # lignes de salarié illisibles (matricule, année ou mois) : leur salarié est peut-être absent à tort
 
     for num, row in feuille.lignes:
         if ligne_vide(row, utiles):
@@ -641,6 +647,8 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
             par_matricule[mat.casefold()].append((num, norm(L.nom or ""), {
                 "Service": L.service, "Site": L.site, "Type Contrat": L.type_contrat,
                 "Activité": L.activite}, L.nom or "", mat))
+        else:
+            ecartees += 1
 
         for nom, unite, activite_ in ([(n, u, False) for n, u in refs.rubriques]
                                       + [(n, u, True) for n, u in refs.rubriques_activite]):
@@ -730,6 +738,7 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
     _ecarts_mois_precedent(par_matricule, by_num, refs, add)
     _brut_reel(lignes, refs, add)
     douteux: set[str] = set()  # matricules inconnus qui désignent sans doute un employé connu
+    cibles: set[str] = set()  # employés connus que ces matricules ou noms désignent sans doute : pas absents
     for (a, m, _mat), nums in cles.items():
         if len(nums) > 1:
             # Une seule erreur pour le groupe, ancrée sur la première ligne : les autres sont citées.
@@ -759,6 +768,8 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
         elif not connu and (probable := employe_probable(
                 occ[0][4], next((o[3] for o in occ if o[1]), ""), refs.annuaire)):
             douteux.add(mat)
+            if f"{occ[0][0]}|MATRICULE" not in acceptes:
+                cibles.add(probable[0].casefold())
             add(occ[0][0], "MATRICULE", "MATRICULE_DOUTEUX", AVERT, occ[0][4],
                 f"Le matricule « {occ[0][4]} » n’existe pas : c’est sans doute {probable[1]} ({probable[0]}).")
         elif not connu and noms:
@@ -766,6 +777,8 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
             trouve = plus_proche(next(o[3] for o in occ if o[1] == nom_norm), refs.annuaire, mat,
                                  SEUIL_NOUVEAU_PROCHE)
             if trouve:
+                if f"{occ[0][0]}|Noms" not in acceptes:
+                    cibles.add(trouve[0].casefold())
                 add(occ[0][0], "Noms", "NOM_SIMILAIRE", AVERT, occ[0][4],
                     f"Nouvel employé « {occ[0][3]} » ({_qui(occ[0][4])}) : nom très proche de « {trouve[1]} » "
                     f"({_qui(trouve[0])}). Même personne avec un matricule ou un nom mal saisi ?")
@@ -802,6 +815,7 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
         anos[:] = [a for a in anos if not (a.code == "MATRICULE_NUMERIQUE" and a.ligne in nums)]
     if not lignes:
         add(feuille.entete_ligne + 1, "DONNEES", "FICHIER_VIDE", BLOQUANT, None, "Aucune ligne de données.")
+    effectifs = _mouvements(cles, par_matricule, by_num, refs, anos, add, cibles, ecartees) if mouvements else {}
     periodes = Counter((k[0], k[1]) for k in cles)
     stats = {
         "lignes": len(lignes),
@@ -809,5 +823,63 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
         "salaries": len(par_matricule),
         "plage": (f"{min(periodes)[0]}-{min(periodes)[1]:02d} → {max(periodes)[0]}-{max(periodes)[1]:02d}"
                   if periodes else "—"),
+        **({"mouvements": effectifs} if effectifs else {}),
     }
     return lignes, anos, stats
+
+
+SEUIL_FICHIER_INCOMPLET = 10  # % des salariés du mois précédent absents du fichier : il semble incomplet
+CODES_IDENTITE_DOUTEUSE = ("MATRICULE_DOUTEUX", "NOM_SIMILAIRE")
+
+
+def _mouvements(cles, par_matricule, by_num, refs: Refs, anos, add, cibles: set[str], ecartees: int) -> dict:
+    """Entrées (payés ce mois, pas le précédent) et absents (l'inverse), pour un mois du fichier qui n'est pas
+    encore enregistré et dont le mois précédent l'est. Un salarié dont l'identité est en doute (groupe 2) n'est
+    ni une entrée ni l'absent qu'il désigne sans doute (`cibles`) ; ces points sont calculés avant les
+    acceptations du groupe 2, qui a déjà tranché : un « nouveau salarié » confirmé n'est pas repris en entrée.
+    Un salarié présent dans un mois suivant du fichier n'est pas absent. Renvoie, par mois, absents et effectif
+    du mois précédent, et `incertain` si des lignes illisibles (`ecartees`) ont pu cacher un absent."""
+    payes: dict[tuple[int, int], set[str]] = defaultdict(set)
+    for mat, hist in refs.historique.items():
+        for a, m, _attrs in hist:
+            payes[(a, m)].add(mat)
+    fichier: dict[tuple[int, int], set[str]] = defaultdict(set)
+    for a, m, mat in cles:
+        fichier[(a, m)].add(mat)
+    en_doute = {by_num[x.ligne].matricule.casefold() for x in anos
+                if x.code in CODES_IDENTITE_DOUTEUSE and x.ligne in by_num and by_num[x.ligne].matricule}
+    deja: set[str] = set()
+    effectifs = {}
+    for p in sorted(fichier):
+        prec = (p[0], p[1] - 1) if p[1] > 1 else (p[0] - 1, 12)
+        if prec not in payes or p in payes:
+            continue
+        mois, mois_prec = f"{MOIS[p[1] - 1].lower()} {p[0]}", f"{MOIS[prec[1] - 1].lower()} {prec[0]}"
+        for mat in sorted(fichier[p] - payes[prec] - en_doute):
+            occ = [o for o in par_matricule[mat] if (by_num[o[0]].annee, by_num[o[0]].mois) == p]
+            if not occ or est_sans_matricule(occ[0][4]):
+                continue
+            qui = next((o[3] for o in occ if o[3]), "") or refs.annuaire.get(mat, ("", ""))[1]
+            retour = "revient dans la paie" if mat in refs.historique else "apparaît pour la première fois dans la paie"
+            add(min(o[0] for o in occ), "Mouvement", "ENTREE", AVERT, mois,
+                f"{qui + ' ' if qui else ''}({_qui(occ[0][4])}) {retour} : entrée en {mois}.")
+        plus_tard = set().union(*(fichier[q] for q in fichier if q > p))
+        absents = sorted(payes[prec] - fichier[p] - deja - cibles - plus_tard)
+        effectifs[mois] = {"absents": len(absents), "effectif": len(payes[prec]),
+                           **({"incertain": True} if ecartees else {})}
+        incomplet = len(absents) * 100 > SEUIL_FICHIER_INCOMPLET * len(payes[prec])
+        for mat in absents:
+            deja.add(mat)
+            matricule = refs.matricules.get(mat) or refs.annuaire.get(mat, (mat, ""))[0]
+            nom = refs.annuaire.get(mat, ("", ""))[1]
+            attrs = next((h[2] for h in refs.historique[mat] if (h[0], h[1]) == prec), {})
+            details = ", ".join(v for v in (attrs.get("Service"), attrs.get("Type Contrat")) if v)
+            msg = (f"{nom + ' ' if nom else ''}({_qui(matricule)}{', ' + details if details else ''}) figurait dans "
+                   f"la paie de {mois_prec} et ne figure pas dans ce fichier.")
+            if incomplet:
+                msg += (f" {len(absents)} salariés sur {len(payes[prec])} manquent (plus de {SEUIL_FICHIER_INCOMPLET} %) :"
+                        " le fichier semble incomplet.")
+            elif ecartees:
+                msg += " Des lignes illisibles du fichier le concernent peut-être : corrigez-les avant de confirmer."
+            add(None, matricule, "ABSENT", AVERT, mois, msg)
+    return effectifs

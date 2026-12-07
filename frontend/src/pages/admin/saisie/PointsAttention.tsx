@@ -34,7 +34,7 @@ const codes = (...liste: string[]) => (a: AnomalieLot) => liste.includes(a.code)
 export const VOLET_ERREURS = 'donnees'
 
 const IDENTITE = codes('NOM_PROCHE', 'NOM_INCOHERENT', 'NOM_SIMILAIRE', 'MATRICULE_DOUTEUX', 'MATRICULE_NUMERIQUE')
-const MOUVEMENTS = codes('MUTATION')
+const MOUVEMENTS = codes('MUTATION', 'ENTREE', 'ABSENT', 'OUBLI_SIGNALE')
 const REFERENTIELS = codes('REFERENTIEL_INCONNU', 'POSTE_NOUVEAU', 'POSTE_SANS_ACTIVITE')
 const AUTOMATIQUES = codes('NORMALISE', 'TEXTE_CONVERTI', 'ENTETE_INCONNU', 'ENTETE_ALIAS', 'LIAISON_EXTERNE', 'LIGNES_IGNOREES',
   'CIVILITE_INCONNUE', 'COLONNE_EN_DOUBLE', 'ENCODAGE_LATIN1')
@@ -53,7 +53,7 @@ const GROUPES: Groupe[] = [
     aide: 'Le fichier écrit certains salariés autrement que le registre du personnel. Une erreur ici créerait une fausse entrée et une fausse sortie.',
     retenir: IDENTITE },
   { id: 'mouvements', numero: 3, titre: 'Mouvements du personnel', niveau: 'confirmer',
-    aide: 'Changements de service, d’établissement, de contrat ou d’activité depuis le mois précédent : mutation ou erreur du fichier ?',
+    aide: 'Ce qui a changé depuis la paie du mois précédent : entrées, sorties et changements de service, d’établissement, de contrat ou d’activité.',
     retenir: MOUVEMENTS },
   { id: 'referentiels', numero: 4, titre: 'Valeurs absentes des référentiels', niveau: 'confirmer',
     aide: 'Une valeur inconnue créerait un nouveau service, établissement ou emploi dans les rapports.',
@@ -114,7 +114,8 @@ interface Props {
 }
 
 export const cle = (a: { ligne: number | null; colonne: string | null; code: string }) => `${a.ligne}|${a.colonne}|${a.code}`
-export const cellule = (a: AnomalieLot) => `${a.ligne}|${a.colonne}`
+/** Point sans ligne (salarié absent du fichier) : « |colonne », comme côté serveur. */
+export const cellule = (a: AnomalieLot) => `${a.ligne ?? ''}|${a.colonne ?? ''}`
 
 /** Changements en attente jusqu'à « Enregistrer » : cellules saisies, solution choisie par point, valeurs ignorées. */
 export interface Plan {
@@ -517,6 +518,28 @@ function decisionsNoms(point: AnomalieLot): { question: string; choix: Decision[
   return null
 }
 
+/** Entrée, absent, oubli signalé (§14) : avertissements acceptés ; l'oubli (« !|matricule ») rend le fichier non intégrable. */
+function decisionsMouvement(point: AnomalieLot): { question: string; choix: Decision[] } | null {
+  const mois = point.valeur ?? 'ce mois'
+  if (point.code === 'ENTREE' && point.ligne != null) {
+    return { question: 'Nouveau salarié : entrée ?', choix: [{ libelle: `Confirmer l’entrée en ${mois}`, sorte: 'entree', propose: true, accepter: `${point.ligne}|${point.colonne}` }] }
+  }
+  const sortie: Decision = { libelle: `Confirmer la sortie en ${mois}`, sorte: 'sortie', accepter: `|${point.colonne}` }
+  if (point.code === 'ABSENT' && point.colonne) {
+    // Plus de 10 % d'absents (fichier qui semble incomplet) ou lignes illisibles qui le concernent peut-être :
+    // la sortie n'est plus proposée d'office.
+    return {
+      question: 'Sortie ou oubli ?',
+      choix: [{ ...sortie, propose: !point.proposition?.incomplet && !point.proposition?.incertain },
+        { libelle: 'Signaler un oubli : le fichier est incomplet', sorte: 'oubli', accepter: `!|${point.colonne}` }],
+    }
+  }
+  if (point.code === 'OUBLI_SIGNALE' && point.colonne) {
+    return { question: 'Fichier incomplet', choix: [{ ...sortie, libelle: `Confirmer finalement la sortie en ${mois}` }] }
+  }
+  return null
+}
+
 /** Valeurs corrigées d'office : « Conserver » ou « Refuser » (la cellule passe alors en erreur à corriger). */
 const CODES_AUTO = ['NORMALISE', 'TEXTE_CONVERTI']
 
@@ -558,12 +581,16 @@ export function decisions(point: AnomalieLot): { question: string; choix: Decisi
   const noms = decisionsNoms(point)
   if (noms) return noms
   if (point.code === 'MUTATION' && prop?.valeur && point.ligne != null) {
+    // Recommandée seulement quand le serveur la juge probable (`emploi` : §9.4, §14) ; même solution sinon.
+    const mois = prop.mois ?? 'ce mois'
     return {
       question: 'Mutation ou erreur ?',
-      choix: [{ libelle: 'Confirmer le changement à partir de ce mois', sorte: 'confirmer', accepter: `${point.ligne}|${col}` },
-        { libelle: `Reprendre la valeur de ${prop.periode} (${prop.valeur})`, sorte: 'reprendre', valeurs: { [col]: prop.valeur } }],
+      choix: [{ libelle: `Confirmer la mutation à partir de ${mois}`, sorte: 'confirmer', propose: !!prop.emploi, accepter: `${point.ligne}|${col}` },
+      { libelle: `Remplacer par ${prop.valeur} (erreur dans le fichier)`, sorte: 'reprendre', valeurs: { [col]: prop.valeur } }],
     }
   }
+  const mvt = decisionsMouvement(point)
+  if (mvt) return mvt
   if (CODES_AUTO.includes(point.code) && point.ligne != null && col) {
     return {
       question: 'Correction automatique : la garder ?',

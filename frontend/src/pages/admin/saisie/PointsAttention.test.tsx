@@ -249,7 +249,7 @@ test('changement d’affectation : « Changement à partir de ce mois » accepte
   pointsOuverts(MUTATION)
   const liste = await screen.findByRole('combobox', { name: 'Mutation ou erreur ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent)).toEqual([
-    'Choisir une solution…', 'Confirmer le changement à partir de ce mois', 'Reprendre la valeur de juillet 2026 (Commerce)'])
+    'Choisir une solution…', 'Confirmer la mutation à partir de ce mois', 'Remplacer par Commerce (erreur dans le fichier)'])
   fireEvent.change(liste, { target: { value: '0' } })
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, decisions({ ignores: ['40|Service'] })))

@@ -210,3 +210,78 @@ describe('oublier', () => {
     expect(reste.activitePoste).toEqual({ Soudeur: 'atelier' })
   })
 })
+
+describe('mouvements du personnel (§14)', () => {
+  const entree = (n: number) => point('ENTREE', n, 'Mouvement', { gravite: 'avertissement', valeur: 'août 2026', message: `Salarié ${n} : entrée en août 2026.` })
+  const absent = (mat: string, extra: Partial<AnomalieLot> = {}) => point('ABSENT', 0, mat, {
+    ligne: null, gravite: 'avertissement', valeur: 'août 2026', message: `${mat} figurait dans la paie de juillet 2026 et ne figure pas dans ce fichier.`, ...extra,
+  })
+
+  test('entrées : une carte, confirmation recommandée et cochée, en bloc avec la sortie', async () => {
+    const { appliquer } = serveur()
+    controle([entree(40), entree(41), absent('EMP118', { proposition: { incomplet: false } })])
+    expect(screen.getByRole('heading', { name: /Mouvements du personnel/ })).toBeInTheDocument()
+    const carte = screen.getByRole('article', { name: /Nouveau salarié/ })
+    expect(within(carte).getByText('Proposition pour 2 lignes sur 2 : Confirmer l’entrée en août 2026.')).toBeInTheDocument()
+    expect(screen.getByRole('article', { name: /Salarié absent du fichier/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Appliquer les 2 corrections proposées' }))
+    expect(screen.queryByRole('article', { name: /Nouveau salarié|absent/ })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
+    await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ ignores: ['40|Mouvement', '41|Mouvement', '|EMP118'] })))
+  })
+
+  test('absent : sortie recommandée ; « Signaler un oubli » envoie « !|matricule »', async () => {
+    const { appliquer } = serveur()
+    controle([absent('EMP118')])
+    const carte = screen.getByRole('article', { name: /Salarié absent du fichier/ })
+    expect(within(carte).queryByRole('table')).toBeNull()
+    expect(within(carte).getByRole('radio', { name: /Confirmer la sortie en août 2026/ })).toBeChecked()
+    fireEvent.click(within(carte).getByRole('radio', { name: /Signaler un oubli : le fichier est incomplet/ }))
+    fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
+    expect(screen.getByText('Salarié absent du fichier : Signaler un oubli : le fichier est incomplet')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
+    await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ ignores: ['!|EMP118'] })))
+  })
+
+  test('fichier qui semble incomplet : aucune sortie proposée d’office', () => {
+    serveur()
+    controle([absent('EMP118', { proposition: { incomplet: true } }), absent('EMP119', { proposition: { incomplet: true } })])
+    const cartes = screen.getAllByRole('article', { name: /Salarié absent du fichier/ })
+    expect(cartes).toHaveLength(2)
+    expect(within(cartes[0]).getByText('Aucune proposition : choisissez une solution.')).toBeInTheDocument()
+    expect(within(cartes[0]).getByRole('button', { name: 'Appliquer' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /corrections proposées/ })).toBeNull()
+  })
+
+  test('lignes illisibles qui concernent peut-être l’absent : sortie non proposée', () => {
+    serveur()
+    controle([absent('EMP118', { proposition: { incomplet: false, incertain: true } })])
+    const carte = screen.getByRole('article', { name: /Salarié absent du fichier/ })
+    expect(within(carte).getByText('Aucune proposition : choisissez une solution.')).toBeInTheDocument()
+  })
+
+  test('oubli enregistré : bloquant, « Confirmer finalement la sortie » reste possible', async () => {
+    const { appliquer } = serveur()
+    controle([absent('EMP118', { code: 'OUBLI_SIGNALE', gravite: 'bloquant' })])
+    const carte = screen.getByRole('article', { name: /Salarié oublié : fichier incomplet/ })
+    expect(within(carte).getByText('⛔ Bloquant')).toBeInTheDocument()
+    fireEvent.click(within(carte).getByRole('radio', { name: /Confirmer finalement la sortie en août 2026/ }))
+    fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
+    await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ ignores: ['|EMP118'] })))
+  })
+
+  test('mutation : une seule solution, recommandée seulement pour les lignes dont l’emploi a changé', () => {
+    serveur()
+    const mut = (n: number, emploi?: { avant: string; apres: string }) => point('MUTATION', n, 'Service', {
+      gravite: 'avertissement', proposition: { valeur: 'SAV PL', periode: 'juillet 2026', mois: 'août 2026', emploi },
+    })
+    controle([mut(40, { avant: 'Mécanicien', apres: 'Vendeur pièces' }), mut(41)])
+    const carte = screen.getByRole('article', { name: /Changement d’affectation : Service/ })
+    expect(within(carte).getByRole('radio', { name: /^Confirmer la mutation à partir de août 2026/ })).toBeChecked()
+    expect(within(carte).queryByRole('radio', { name: /Confirmer le changement/ })).toBeNull()
+    expect(within(carte).getByRole('radio', { name: /^Remplacer par SAV PL \(erreur dans le fichier\)/ })).toBeInTheDocument()
+    expect(within(carte).getAllByRole('radio')).toHaveLength(2)
+    expect(within(carte).getByText('Proposition pour 1 ligne sur 2 : Confirmer la mutation à partir de août 2026.')).toBeInTheDocument()
+  })
+})

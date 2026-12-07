@@ -12,6 +12,7 @@ from app.api.rapports import _mensuel
 from app.db.session import get_db
 from app.imports import dossier, service
 from app.imports.lecture import MAX_OCTETS
+from app.models.donnees import Salarie
 from app.models.imports import ImportAnomalie, LotImport, StagingLigne
 from app.security.deps import current_principal
 from app.security.policy import Principal, authorize
@@ -131,10 +132,21 @@ def anomalies(
     anos = list(db.scalars(q.offset(offset).limit(limit)))
     qui = service.employes_des_lignes(db, lot_id, {a.num_ligne for a in anos if a.num_ligne})
     personne = {"matricule": None, "nom": None}
+    # Absent (point sans ligne) : le salarié est dans la colonne, son nom est celui enregistré.
+    absents = {a.colonne.casefold() for a in anos
+               if a.code in ("ABSENT", "OUBLI_SIGNALE") and a.colonne}
+    enregistres = {s.matricule_norm: {"matricule": s.matricule, "nom": s.nom} for s in db.scalars(
+        select(Salarie).where(Salarie.matricule_norm.in_(absents)))} if absents else {}
     prop = service.propositions(db, lot_id, anos)
+
+    def employe(a):
+        if a.num_ligne is None and a.colonne and a.colonne.casefold() in enregistres:
+            return enregistres[a.colonne.casefold()]
+        return qui.get(a.num_ligne, personne)
+
     return [
         {"ligne": a.num_ligne, "colonne": a.colonne, "code": a.code, "gravite": a.gravite,
-         "valeur": a.valeur, "message": a.message, **qui.get(a.num_ligne, personne),
+         "valeur": a.valeur, "message": a.message, **employe(a),
          "proposition": prop.get(a.id)}
         for a in anos
     ]
@@ -232,6 +244,10 @@ def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session 
     ws.freeze_panes = "A2"
     ws2 = wb.create_sheet("SYNTHESE")
     for k, v in (lot.stats or {}).items():
+        if k == "mouvements":  # par mois : absents sur l'effectif du mois précédent
+            for mois, e in v.items():
+                ws2.append([f"absents en {mois}", f"{e['absents']} sur {e['effectif']}"])
+            continue
         ws2.append([k, str(v)])
     ws2.append(["bloquantes", lot.nb_bloquants])
     ws2.append(["avertissements", lot.nb_avert])

@@ -116,8 +116,12 @@ export interface Apercu {
   employes: { total: number; nouveaux: number; existants: number }
   total_lot: string
   /** Présents le mois précédent, absents du lot (100 premiers). */
-  absents: { annee: number; mois: number; matricule: string; nom: string }[]
+  absents: { annee: number; mois: number; matricule: string; nom: string; sortie?: boolean }[]
+  /** Absents sans décision (oubli ou départ ?) ; les sorties confirmées au contrôle sont comptées à part. */
   nb_absents: number
+  nb_sorties?: number
+  /** Fichier de paie complet : absents décidés au contrôle (colonne Décision). */
+  mouvements?: boolean
   lignes: LigneApercu[]
 }
 
@@ -140,6 +144,12 @@ export interface AnomalieLot {
     corrections?: { valeur: string; libelle: string }[]
     /** Noms et matricules : noms du fichier, nom enregistré, employé connu le plus probable. */
     noms?: string[]; enregistre?: string | null; employe?: { matricule: string; nom: string }
+    /** Mutation : mois de la ligne ; emploi changé en même temps (la mutation est alors probable). */
+    mois?: string; emploi?: { avant: string; apres: string }
+    /** Absent : plus de 10 % des salariés du mois précédent manquent, le fichier semble incomplet. */
+    incomplet?: boolean
+    /** Absent : des lignes illisibles du fichier le concernent peut-être, la sortie n'est pas recommandée. */
+    incertain?: boolean
   } | null
 }
 

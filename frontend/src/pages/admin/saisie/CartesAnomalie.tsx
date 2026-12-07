@@ -20,18 +20,22 @@ const TITRES: Record<string, string> = {
   POSTE_SANS_ACTIVITE: 'Emploi sans activité', MONTANT_X10: 'Montant inhabituel', MONTANT_DIV10: 'Montant inhabituel',
   MONTANT_MILLIERS: 'Montant en milliers ?', MONTANT_NEGATIF: 'Montant négatif', BRUT_REEL_ECART: 'Brut Réel différent de la somme',
   LIGNE_SANS_MONTANT: 'Ligne sans montant', SANS_MONTANT: 'Cellule lue comme vide', PERIODE_ISOLEE: 'Mois différent du reste du fichier',
+  ENTREE: 'Nouveau salarié', ABSENT: 'Salarié absent du fichier', OUBLI_SIGNALE: 'Salarié oublié : fichier incomplet',
 }
 /** Colonnes au féminin, pour « … non renseigné(e) ». */
 const FEMININ = ['Activité']
-const SANS_COLONNE = ['LIGNE_TOTAL', 'DOUBLON', 'LIGNE_SANS_MONTANT', 'MATRICULE_DOUTEUX', 'NOM_SIMILAIRE', 'NOM_PROCHE', 'NOM_INCOHERENT']
+const SANS_COLONNE = ['LIGNE_TOTAL', 'DOUBLON', 'LIGNE_SANS_MONTANT', 'MATRICULE_DOUTEUX', 'NOM_SIMILAIRE', 'NOM_PROCHE', 'NOM_INCOHERENT',
+  'ENTREE', 'ABSENT', 'OUBLI_SIGNALE']
 
 /** Codes qui se décident ligne par ligne : une seule carte pour toutes les lignes d'une même colonne. */
 const PAR_LIGNE = ['VALEUR_MANQUANTE', 'MUTATION', 'MONTANT_X10', 'MONTANT_DIV10', 'MONTANT_MILLIERS', 'BRUT_REEL_ECART',
-  'LIGNE_SANS_MONTANT', 'SANS_MONTANT', 'PERIODE_ISOLEE', 'MONTANT_NEGATIF', 'NON_NUMERIQUE', 'MONTANT_HORS_BORNES', 'SANS_MATRICULE']
+  'LIGNE_SANS_MONTANT', 'SANS_MONTANT', 'PERIODE_ISOLEE', 'MONTANT_NEGATIF', 'NON_NUMERIQUE', 'MONTANT_HORS_BORNES', 'SANS_MATRICULE', 'ENTREE']
 
 /** Libellé commun d'une solution quand il change d'une ligne à l'autre. */
 const GENERIQUES: Record<string, string> = {
   reprendre: 'Reprendre la valeur du mois précédent', corriger: 'Remplacer par la valeur proposée', positif: 'Remplacer par le montant positif',
+  'MUTATION:reprendre': 'Remplacer par la valeur du mois précédent (erreur dans le fichier)',
+  'MUTATION:confirmer': 'Confirmer la mutation à partir du mois de chaque ligne',
 }
 
 interface Carte { id: string; points: AnomalieLot[]; multi: boolean }
@@ -133,9 +137,14 @@ interface Option {
   propose: boolean
   /** Solution de chaque point (absente : pas de solution de cette nature pour la ligne). */
   pour: (a: AnomalieLot) => Decision | undefined
+  /** Lignes où la solution est recommandée (une mutation n'est recommandée que si l'emploi change aussi). */
+  conseil?: (a: AnomalieLot) => boolean
   /** Solutions ajoutées par la carte. */
   extra?: 'saisie' | 'vide' | 'retirer'
 }
+
+/** Solution recommandée pour cette ligne : recommandée par le point lui-même (solutions de la carte : partout où elles s'appliquent). */
+const conseille = (o: Option, a: AnomalieLot) => (o.conseil ? o.conseil(a) : Boolean(o.pour(a)))
 
 const RETIRER = (a: AnomalieLot): Decision => ({ libelle: 'Retirer la ligne de l’import', sorte: 'retirer', retirer: [a.ligne!] })
 
@@ -145,14 +154,16 @@ function options(points: AnomalieLot[], multi: boolean, saisissable: boolean): O
   toutes.forEach((ds) => ds.forEach((d, i) => {
     const sorte = d.sorte ?? `#${i}`
     const s = sortes.find((x) => x.sorte === sorte)
-    if (s) s.libelles.add(d.libelle)
+    if (s) { s.libelles.add(d.libelle); s.propose ||= Boolean(d.propose) }
     else sortes.push({ sorte, propose: Boolean(d.propose), libelles: new Set([d.libelle]) })
   }))
   sortes.sort((a, b) => Number(b.propose) - Number(a.propose))
   const liste: Option[] = sortes.map(({ sorte, propose, libelles }) => ({
     id: sorte, propose,
-    libelle: libelles.size === 1 ? [...libelles][0] : GENERIQUES[sorte.split('#')[0]] ?? [...libelles][0],
+    libelle: libelles.size === 1 ? [...libelles][0]
+      : GENERIQUES[`${points[0].code}:${sorte.split('#')[0]}`] ?? GENERIQUES[sorte.split('#')[0]] ?? [...libelles][0],
     pour: (a) => decisions(a)?.choix.find((d, i) => (d.sorte ?? `#${i}`) === sorte),
+    conseil: (a) => Boolean(decisions(a)?.choix.find((d, i) => (d.sorte ?? `#${i}`) === sorte)?.propose),
   }))
   const a0 = points[0]
   const aucune = (s: string) => !sortes.some((x) => x.sorte === s)
@@ -213,7 +224,7 @@ export default function CartesAnomalie({ tete, points, tous, lotId, edition, enA
     const reste = c.points.filter(present)
     const o = options(reste, c.multi, false).find((x) => x.propose)
     if (!o || o.id === 'creer' || o.id === 'rattacher') return []
-    const cibles = reste.map((a) => [a, o.pour(a)] as const).filter((x): x is Paire => x[1] != null)
+    const cibles = reste.map((a) => [a, conseille(o, a) ? o.pour(a) : undefined] as const).filter((x): x is Paire => x[1] != null)
     return cibles.length ? [{ libelle: o.libelle, cibles }] : []
   })
   /** Applique une solution à des points : leurs anciennes décisions sont retirées, puis la nouvelle est notée au journal. */
@@ -329,13 +340,13 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
   const [saisie, setSaisie] = useState('')
   const [complement, setComplement] = useState('')
   const avec = (o: Option | undefined) => (o ? points.filter((a) => o.pour(a) || o.extra === 'vide' || o.extra === 'saisie') : [])
-  const [cochees, setCochees] = useState<Set<number>>(() => new Set(avec(reco).map((a) => a.ligne!)))
+  const [cochees, setCochees] = useState<Set<number>>(() => new Set(avec(reco).filter((a) => conseille(reco!, a)).map((a) => a.ligne!)))
   const option = opts.find((o) => o.id === choisi)
   const d0 = option?.pour(a0)
   const ajout = option?.id === 'creer' ? d0?.ajout : undefined
   const rattache = option?.id === 'rattacher' ? d0?.rattacher : undefined
   const besoin = ajout?.dimension === 'site' ? 'type' : ajout?.dimension === 'poste' ? 'activite' : rattache ? 'cible' : null
-  const sans = new Set(multi && reco ? points.filter((a) => !reco.pour(a)).map((a) => a.ligne!) : [])
+  const sans = new Set(multi && reco ? points.filter((a) => !conseille(reco, a)).map((a) => a.ligne!) : [])
   const cibles = multi ? points.filter((a) => cochees.has(a.ligne!)) : points
   // Lignes cochées sans solution de cette nature : elles restent à traiter, on le dit.
   const extra = option?.extra === 'saisie' || option?.extra === 'vide'
@@ -376,11 +387,11 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
   const id = `pb-${carte.id.replace(/[^\w-]/g, '_')}`
   const titre = titreCarte(a0)
   const bloquant = a0.gravite === 'bloquant'
-  const nbReco = reco ? points.filter((a) => reco.pour(a)).length : 0
+  const nbReco = reco ? points.filter((a) => conseille(reco, a)).length : 0
   const listeRattache = rattache ? (donnees[0]?.choix?.[rattache.colonne] ?? []).filter((v) => v !== rattache.valeur) : []
   const deja = carte.points.length - points.length
   const toutes = points.every((a) => cochees.has(a.ligne!))
-  const choisirOption = (o: Option) => { setChoisi(o.id); setComplement(''); if (multi) setCochees(new Set(avec(o).map((a) => a.ligne!))) }
+  const choisirOption = (o: Option) => { setChoisi(o.id); setComplement(''); if (multi) setCochees(new Set(avec(o).filter((a) => o.id !== reco?.id || conseille(o, a)).map((a) => a.ligne!))) }
   const sansPoste = a0.code === 'POSTE_SANS_ACTIVITE'
   return (
     <article className={`pb ${bloquant ? 'bloquant' : 'verifier'}`} aria-labelledby={`${id}-t`}>

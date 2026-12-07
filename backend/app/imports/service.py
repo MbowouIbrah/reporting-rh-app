@@ -26,6 +26,7 @@ from app.imports.regles import (
     MOIS,
     NAISSANCE_COLONNE,
     REFERENCE_COLONNE,
+    SEUIL_FICHIER_INCOMPLET,
     Refs,
     colonnes,
     employe_probable,
@@ -115,6 +116,7 @@ def charger_refs(db: Session, montants_passes: bool = True) -> Refs:
         postes=set(idx_postes), noms_connus=noms,
         postes_activite={k: activite_du_poste.get(v) for k, v in idx_postes.items()},
         annuaire={s.matricule_norm: (s.matricule, s.nom) for s in salaries if s.nom},
+        matricules={s.matricule_norm: s.matricule for s in salaries},
         historique=historique, montants=montants,
     )
 
@@ -230,7 +232,7 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
     if probleme is not None:
         lot = _lot_probleme(db, user_id, nom, sha, len(contenu), chemin, probleme, confirme)
     else:
-        lot = analyser_feuille(db, user_id, nom, feuille, sha, len(contenu), refs, origine, chemin)
+        lot = analyser_feuille(db, user_id, nom, feuille, sha, len(contenu), refs, origine, chemin, mouvements=True)
         if confirme:
             lot.feuille = {**lot.feuille, "mois_confirme": True}
             audit.record(db, user_id, "import_mois_confirme", "lot_import", lot.id, None,
@@ -299,10 +301,11 @@ def _remplacer_version(db: Session, user_id: int | None, lot: LotImport) -> None
 
 def analyser_feuille(db: Session, user_id: int | None, nom: str, feuille: Feuille, sha: str,
                      taille: int, refs: Refs | None = None, origine: str = "manuel",
-                     chemin: str | None = None) -> LotImport:
-    lignes, anos, stats = valider(feuille, refs or charger_refs(db))
+                     chemin: str | None = None, mouvements: bool = False) -> LotImport:
+    """`mouvements` : fichier de paie complet (envoi, dossier), pas la grille ni la fiche d'un salarié."""
+    lignes, anos, stats = valider(feuille, refs or charger_refs(db), mouvements)
     lot = LotImport(fichier_nom=nom[:255], sha256=sha, taille=taille, cree_par=user_id,
-                    statut=_statut(anos), feuille=_feuille_json(feuille),
+                    statut=_statut(anos), feuille=_feuille_json(feuille) | ({"mouvements": True} if mouvements else {}),
                     origine=origine, chemin=chemin[:500] if chemin else None)
     db.add(lot)
     db.flush()
@@ -454,12 +457,13 @@ def _verifier_ajout(refs: Refs, dim: str, valeur: str, activite: str | None) -> 
 
 def _relancer(db: Session, lot: LotImport, feuille: Feuille, refs: Refs, **decisions) -> None:
     """Relance tous les contrôles ; les décisions du lot (ajouts, lignes retirées) sont conservées."""
-    lignes, anos, stats = _controler(feuille, refs, decisions.get("ignores", lot.feuille.get("ignores", [])))
+    lignes, anos, stats = _controler(feuille, refs, decisions.get("ignores", lot.feuille.get("ignores", [])),
+                                     lot.feuille.get("mouvements", False))
     if lot.statut == "rejete" and _statut(anos) == "pret" and db.scalar(select(LotImport.id).where(
             LotImport.sha256 == lot.sha256, LotImport.id != lot.id,
             LotImport.statut.in_(("pret", "valide")))) is not None:
         raise HTTPException(409, "Ce fichier est déjà en vérification ou importé : reprendre ce lot-là.")
-    gardees = {k: lot.feuille[k] for k in ("ajouts", "retirees", "ignores", "mois_confirme") if k in lot.feuille}
+    gardees = {k: lot.feuille[k] for k in ("ajouts", "retirees", "ignores", "mois_confirme", "mouvements") if k in lot.feuille}
     lot.feuille = {**_feuille_json(feuille), **gardees, **decisions}
     _ecrire(db, lot, lignes, anos, stats)
 
@@ -467,15 +471,21 @@ def _relancer(db: Session, lot: LotImport, feuille: Feuille, refs: Refs, **decis
 CODES_AUTO = ("NORMALISE", "TEXTE_CONVERTI")  # valeurs corrigées d'office, refusables
 
 
-def _controler(feuille: Feuille, refs: Refs, ignores):
+def _controler(feuille: Feuille, refs: Refs, ignores, mouvements: bool = False):
     """Contrôles du lot ; un avertissement sur une cellule que l'utilisateur a choisi d'ignorer n'est plus signalé.
-    « !ligne|colonne » : correction automatique refusée, la cellule passe en erreur à corriger."""
-    lignes, anos, stats = valider(feuille, refs)
+    « !ligne|colonne » : correction automatique refusée, la cellule passe en erreur à corriger ; sur un absent
+    (« !|matricule »), oubli signalé : le fichier est incomplet, il ne peut pas être intégré. Point sans ligne :
+    « |colonne »."""
+    lignes, anos, stats = valider(feuille, refs, mouvements, frozenset(ignores))
     ign = set(ignores)
     out = []
     for a in anos:
-        c = f"{a.ligne}|{a.colonne}"
-        if a.gravite != BLOQUANT and a.code in CODES_AUTO and f"!{c}" in ign:
+        c = f"{'' if a.ligne is None else a.ligne}|{'' if a.colonne is None else a.colonne}"
+        if a.code == "ABSENT" and f"!{c}" in ign and c not in ign:
+            a = replace(a, code="OUBLI_SIGNALE", gravite=BLOQUANT,
+                        message=f"{a.message} Oubli signalé : déposez le fichier complet de {a.valeur}, "
+                                "ou confirmez finalement la sortie.")
+        elif a.gravite != BLOQUANT and a.code in CODES_AUTO and f"!{c}" in ign:
             a = replace(a, code="CORRECTION_REFUSEE", gravite=BLOQUANT,
                         message=f"Correction automatique refusée ({a.message}) : saisir la bonne valeur.")
         elif a.gravite != BLOQUANT and c in ign:
@@ -544,7 +554,7 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
     saisies = {f"{p}{n}|{c}" for n, v in corrections.items() for c in v for p in ("", "!")}
     tous_ignores = sorted(set(lot.feuille.get("ignores", [])) - saisies | set(ignores))
     if simuler:
-        _, anos, _ = _controler(feuille, refs, tous_ignores)
+        _, anos, _ = _controler(feuille, refs, tous_ignores, lot.feuille.get("mouvements", False))
         db.rollback()
         return [{"ligne": a.ligne, "colonne": a.colonne, "code": a.code} for a in anos]
     _relancer(db, lot, feuille, refs, ajouts=tout, retirees=[*lot.feuille.get("retirees", []), *retirees],
@@ -775,6 +785,37 @@ def _valeur_avant_dans_lot(db: Session, lot_id: int, r: StagingLigne, cle: str) 
     return None
 
 
+def _valeurs_connues(db: Session) -> dict[str, set[str]]:
+    """Services et emplois déjà enregistrés (libellés et alias normalisés) : une mutation n'est recommandée que
+    vers des valeurs connues."""
+    out = {}
+    for dim, model in (("service", Service), ("poste", Poste)):
+        out[dim] = {norm(v) for v in db.scalars(select(model.libelle))} | set(
+            db.scalars(select(RefAlias.alias_norm).where(RefAlias.dimension == dim)))
+    return out
+
+
+def _mutation_probable(db: Session, lot_id: int, r: StagingLigne, a, connus: dict[str, set[str]]) -> dict:
+    """Mois du changement, et `emploi` (mutation recommandée, §9.4, §14) si le service change vers un service
+    connu en même temps que l'emploi, vers un emploi connu. Rien pour un écart entre lignes du même mois."""
+    siennes = list(db.scalars(select(StagingLigne).where(
+        StagingLigne.lot_id == lot_id, func.lower(StagingLigne.matricule) == r.matricule.casefold())
+        .order_by(StagingLigne.annee.desc(), StagingLigne.mois.desc(), StagingLigne.num_ligne.desc())))
+    if sum((p.annee, p.mois) == (r.annee, r.mois) for p in siennes) > 1:
+        return {}
+    prop: dict = {"mois": f"{MOIS[r.mois - 1].lower()} {r.annee}"}
+    emploi = (r.donnees or {}).get("poste")
+    if (a.colonne != "Service" or not a.valeur or norm(a.valeur) not in connus["service"]
+            or not emploi or norm(emploi) not in connus["poste"]):
+        return prop
+    avant = next((p.donnees["poste"] for p in siennes if p.annee is not None and p.mois is not None
+                  and (p.annee, p.mois) < (r.annee, r.mois) and (p.donnees or {}).get("poste")), None)
+    avant = avant or (_avant_en_base(db, r, "Poste") or (None,))[0]
+    if avant and norm(emploi) != norm(avant):
+        prop["emploi"] = {"avant": avant, "apres": emploi}
+    return prop
+
+
 def propositions(db: Session, lot_id: int, anos) -> dict[int, dict]:
     """Aide à la décision pour chaque point : lignes du doublon, valeur du mois précédent,
     liste où ajouter une valeur inconnue, lectures d'un nombre ambigu, période des autres lignes,
@@ -788,6 +829,8 @@ def propositions(db: Session, lot_id: int, anos) -> dict[int, dict]:
         StagingLigne.lot_id == lot_id, StagingLigne.num_ligne.in_(nums)))} if nums else {}
     periodes: dict[str, list[dict]] = {}
     nouvelles: tuple | None = None
+    effectifs: dict | None = None
+    connus: dict[str, set[str]] | None = None
     out: dict[int, dict] = {}
     for a in anos:
         prop: dict = {}
@@ -850,21 +893,38 @@ def propositions(db: Session, lot_id: int, anos) -> dict[int, dict]:
                 prop |= avant
             elif (a.code in ref or a.code == "MUTATION") and a.colonne in PRECEDENT and len(prop.get("lignes", [])) < 2:
                 # Valeur du dernier mois enregistré avant celui de la ligne : candidate au remplacement.
-                model, attr = PRECEDENT[a.colonne]
-                q = (select(model.libelle, Periode.annee, Periode.mois)
-                     .select_from(SituationMensuelle)
-                     .join(Periode, Periode.id == SituationMensuelle.periode_id)
-                     .join(Salarie, Salarie.id == SituationMensuelle.salarie_id)
-                     .join(model, model.id == getattr(SituationMensuelle, attr))
-                     .where(Salarie.matricule_norm == r.matricule.casefold(),
-                            (Periode.annee < r.annee) | ((Periode.annee == r.annee) & (Periode.mois < r.mois)))
-                     .order_by(Periode.annee.desc(), Periode.mois.desc()).limit(1))
-                trouve = db.execute(q).first()
+                trouve = _avant_en_base(db, r, a.colonne)
                 if trouve:
                     prop |= {"valeur": trouve[0], "periode": f"{MOIS[trouve[2] - 1].lower()} {trouve[1]}"}
+            if a.code == "MUTATION" and r.annee and r.mois:
+                if connus is None:
+                    connus = _valeurs_connues(db)
+                prop |= _mutation_probable(db, lot_id, r, a, connus)
+        if a.code in ("ABSENT", "OUBLI_SIGNALE"):
+            if effectifs is None:
+                effectifs = (db.get(LotImport, lot_id).stats or {}).get("mouvements", {})
+            e = effectifs.get(a.valeur or "")
+            if e:
+                prop["incomplet"] = e["absents"] * 100 > SEUIL_FICHIER_INCOMPLET * e["effectif"]
+                if e.get("incertain"):
+                    prop["incertain"] = True
         if prop:
             out[a.id] = prop
     return out
+
+
+def _avant_en_base(db: Session, r: StagingLigne, colonne: str) -> tuple | None:
+    """(libellé, année, mois) de la colonne au dernier mois enregistré avant celui de la ligne."""
+    model, attr = PRECEDENT[colonne]
+    q = (select(model.libelle, Periode.annee, Periode.mois)
+         .select_from(SituationMensuelle)
+         .join(Periode, Periode.id == SituationMensuelle.periode_id)
+         .join(Salarie, Salarie.id == SituationMensuelle.salarie_id)
+         .join(model, model.id == getattr(SituationMensuelle, attr))
+         .where(Salarie.matricule_norm == r.matricule.casefold(),
+                (Periode.annee < r.annee) | ((Periode.annee == r.annee) & (Periode.mois < r.mois)))
+         .order_by(Periode.annee.desc(), Periode.mois.desc()).limit(1))
+    return db.execute(q).first()
 
 
 CODES_NOMS = ("NOM_PROCHE", "NOM_INCOHERENT", "NOM_SIMILAIRE", "MATRICULE_DOUTEUX")
@@ -1009,6 +1069,9 @@ def publier_si_auto(db: Session, lot: LotImport) -> LotImport:
         return lot
     if (lot.feuille or {}).get("mois_confirme"):  # mois confirmé à la main : l'admin publie lui-même
         return lot
+    if any(e["absents"] * 100 > SEUIL_FICHIER_INCOMPLET * e["effectif"]
+           for e in ((lot.stats or {}).get("mouvements") or {}).values()):
+        return lot  # fichier qui semble incomplet : l'admin décide
     if apercu(db, lot.id)["modifiee"]:
         return lot
     try:
@@ -1073,14 +1136,28 @@ def apercu(db: Session, lot_id: int) -> dict:
         lignes.append(ligne)
     nouveaux = {x["matricule"] for x in lignes if x["nouveau_salarie"]}
     tous = {x["matricule"] for x in lignes}
+    # Sortie confirmée au contrôle (« |matricule » accepté) : départ décidé, plus un oubli possible.
+    sorties = {k[1:].casefold() for k in (lot.feuille or {}).get("ignores", []) if k.startswith("|")}
     absents = _absents_du_lot(db, {_cle(r) for r in rows}, {(r.annee, r.mois) for r in rows})
+    mouvements = bool((lot.feuille or {}).get("mouvements"))
+    if mouvements:
+        # Fichier de paie complet : seuls les absents signalés au contrôle (ni salarié désigné par une ligne
+        # douteuse, ni présent un mois suivant du fichier) ou dont la sortie est confirmée.
+        signales = {c.casefold() for c in db.scalars(select(ImportAnomalie.colonne).where(
+            ImportAnomalie.lot_id == lot.id, ImportAnomalie.code.in_(("ABSENT", "OUBLI_SIGNALE")))) if c}
+        absents = [x for x in absents if x["matricule"].casefold() in signales | sorties]
+    for x in absents:
+        x["sortie"] = x["matricule"].casefold() in sorties
+    absents.sort(key=lambda x: x["sortie"])
+    nb_sorties = sum(x["sortie"] for x in absents)
     return {"lot": lot_dict(lot), **compte,
             "effaces": sum(1 for x in lignes for c in x["changements"]
                            if c["apres"] is None and c["avant"] is not None),
             "nouveaux_salaries": sorted(nouveaux),
             "employes": {"total": len(tous), "nouveaux": len(nouveaux), "existants": len(tous - nouveaux)},
             "total_lot": str(sum((Decimal(x["total_apres"]) for x in lignes), Decimal(0))),
-            "absents": absents[:100], "nb_absents": len(absents),
+            "absents": absents[:100], "nb_absents": len(absents) - nb_sorties, "nb_sorties": nb_sorties,
+            "mouvements": mouvements,
             "lignes": lignes}
 
 

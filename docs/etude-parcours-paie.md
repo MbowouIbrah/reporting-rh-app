@@ -266,3 +266,36 @@ Un point bloquant d'un groupe 2 à 5 y reste (ex. service inconnu bloquant : gro
 **En bloc** : « Appliquer les N corrections proposées » en tête du groupe dès que 2 cartes au moins ont une solution recommandée sans complément ; seules les lignes qui ont une proposition sont traitées. Décision du 06/12 : toute solution recommandée (donc tirée des données, §9.4) entre dans le bloc ; une solution qui demande un complément n'y entre pas.
 
 **Hors tranche** : liste du groupe 6 par type avec « Refuser » (tranche 5) ; entrées, absents, mutations en tant que mouvements (tranche 4) ; choix du département d'un service créé (serveur) ; lecture groupée des lignes d'une carte (aujourd'hui une requête par ligne, `ligne_du_lot` allégé) ; activité d'un nouvel emploi pré-remplie.
+
+## 14. Tranche 4 : entrées, absents, mutations (conception, 06/12)
+
+**But** : le groupe 3 « Mouvements du personnel » montre, en cartes, ce qui a changé depuis le mois précédent : nouveaux salariés, salariés absents du fichier (sortie ou oubli), changements d'affectation (maquette, groupe Mouvements).
+
+**Existant** : entrées et sorties ne sont pas enregistrées ; les indicateurs les déduisent de la présence d'un mois à l'autre (`kpi/charges.py`). L'aperçu du lot liste déjà les absents (`_absents_du_lot`), en lecture seule. Seul `MUTATION` est un point du contrôle. Rien à stocker donc : confirmer une entrée ou une sortie est un avertissement accepté (mécanique `ignores` existante, gardée dans le lot).
+
+**Nouveaux points** (fichiers déposés ou envoyés seulement ; jamais pour la grille ou la fiche d'un salarié, qui ne saisissent qu'une partie de l'effectif) :
+| Code | Gravité | Ligne / colonne | Quand |
+|---|---|---|---|
+| `ENTREE` | à vérifier | 1ʳᵉ ligne du salarié / « Mouvement » | payé ce mois, pas le mois précédent ; sauf matricule déjà en cause au groupe 2 (non reconnu, nom proche) |
+| `ABSENT` | à vérifier | sans ligne / matricule | payé le mois précédent, ni dans le fichier ni déjà enregistré pour le mois ; un seul point par salarié (premier mois manquant) |
+| `OUBLI_SIGNALE` | bloquant | sans ligne / matricule | absent pour lequel l'utilisateur a choisi « Signaler un oubli » |
+
+Comparaison faite seulement pour un mois dont le mois précédent est déjà enregistré et qui n'est pas lui-même déjà enregistré (un renvoi corrigé ne redemande pas les mouvements). Valeur du point : le mois en clair (« août 2026 »).
+
+**Décisions** :
+- Entrées : une carte pour toutes les lignes, « Confirmer l'entrée en <mois> » recommandée (donc dans « Appliquer les N corrections proposées »).
+- Absent : « Confirmer la sortie en <mois> » recommandée ; « Signaler un oubli : le fichier est incomplet ». L'oubli est gardé dans le lot (`!|matricule`) : le point devient `OUBLI_SIGNALE`, bloquant, et le fichier ne peut pas être intégré ; la carte invite à déposer le fichier complet et garde « Confirmer finalement la sortie ». Pas d'absent pour un salarié que le groupe 2 désigne sans doute (matricule douteux, nom proche), ni pour un salarié présent un mois suivant du fichier ; ces salariés ne comptent pas dans le seuil. Si des lignes du fichier sont illisibles (matricule, année ou mois), la phrase le dit et la sortie n'est pas recommandée.
+- **Seuil 10 %** (décidé le 04/12) : si les absents d'un mois dépassent 10 % des salariés payés le mois précédent, la phrase le dit (« le fichier semble incomplet ») et la sortie n'est plus recommandée : chaque absent se décide à la main.
+- Mutation : une seule solution « Confirmer la mutation à partir de <mois> » / « Remplacer par <valeur précédente> (erreur dans le fichier) ». Elle est recommandée seulement (§9.4) pour un changement de **service** vers un service connu, avec un changement d'**emploi** vers un emploi connu ; ailleurs, même solution, sans recommandation. Une carte de plusieurs lignes ne recommande (et n'applique en bloc) la mutation que pour les lignes où elle l'est. Deux lignes du même mois qui diffèrent : ni mois ni recommandation.
+
+**Clé d'un point sans ligne** : « |colonne » côté serveur et écran (avant : « None|… » / « null|… », jamais utilisée).
+
+**Hors tranche** : rappel de la ligne du mois précédent dans la carte d'un absent (la phrase donne nom, service, contrat) ; date de fin de CDD (non importée) ; entrée qui ressemble à un sortant (changement de matricule, §9.4 : le groupe 2 le traite déjà par le nom proche) ; comparaison des mois suivants d'un fichier de plusieurs mois.
+
+**Vérification et publication** : l'écran de vérification compte à part les sorties confirmées (« sortie confirmée », sans alerte) ; la publication automatique ne s'applique jamais à un fichier qui semble incomplet.
+
+**Limites connues** :
+- Un oubli signalé ne s'annule que par « Confirmer finalement la sortie » (ou en déposant le fichier complet).
+- Un fichier déjà en contrôle avant cette tranche n'a pas de mouvements (drapeau posé à l'analyse) : le déposer à nouveau pour les avoir.
+- Un mois précédent saisi en partie dans la grille fausse la comparaison (salariés non saisis vus comme entrées).
+- Fichier par filiale (une partie de l'effectif seulement) : non géré, tous les autres salariés seraient absents.

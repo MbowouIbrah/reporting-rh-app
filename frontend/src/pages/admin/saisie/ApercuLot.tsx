@@ -119,6 +119,7 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
             <li><Badge>{d.employes.existants}</Badge> déjà connu{s(d.employes.existants)}</li>
             <li><Badge ton={d.employes.nouveaux ? 'info' : 'neutre'}>{d.employes.nouveaux}</Badge> nouvel{s(d.employes.nouveaux)} employé{s(d.employes.nouveaux)} (à créer)</li>
             <li><Badge ton={d.nb_absents ? 'erreur' : 'neutre'}>{d.nb_absents}</Badge> <span className="saisie-oubli">oubli{s(d.nb_absents)}</span> ou départ{s(d.nb_absents)} (présent{s(d.nb_absents)} le mois précédent, sans ligne ici)</li>
+            {!!d.nb_sorties && <li><Badge>{d.nb_sorties}</Badge> sortie{s(d.nb_sorties)} confirmée{s(d.nb_sorties)}</li>}
           </ul>
           {dernier && <p className="saisie-chiffre"><span>Effectif {periode(dernier)} : <strong>{effectif}</strong></span></p>}
         </section>
@@ -139,15 +140,17 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
       {voirMois && <ApercuDuMois lotId={lot.id} garder={garderCles()} choix={moisChoisi} onChoix={setMoisChoisi} />}
       <div className="panneau" hidden={voirMois}>
         <div ref={volets} className="panneau-corps volets" role="region" aria-label="Détail de l'aperçu">
-          {d.nb_absents > 0 && (
-            <Volet titre={<><span className="saisie-oubli">Oublis</span> ou départs</>} valeur={d.nb_absents} ton="ko"
-              resume="présents le mois précédent, sans ligne ici : à ajouter si oubli, sinon départ"
+          {(d.nb_absents > 0 || !!d.nb_sorties) && (
+            <Volet titre={d.nb_absents > 0 ? <><span className="saisie-oubli">Oublis</span> ou départs</> : 'Sorties confirmées'}
+              valeur={d.nb_absents > 0 ? d.nb_absents : d.nb_sorties} ton={d.nb_absents > 0 ? 'ko' : undefined}
+              resume={d.nb_absents > 0 ? 'présents le mois précédent, sans ligne ici : à ajouter si oubli, sinon départ'
+                : 'présents le mois précédent, sortie confirmée au contrôle'}
               ouvert={ouvert === 'absents'} onOuvrir={() => setChoixVolet('absents')}>
               <table className="dense">
-                <thead><tr><th scope="col">Matricule</th><th scope="col">Nom</th><th scope="col">Mois</th></tr></thead>
+                <thead><tr><th scope="col">Matricule</th><th scope="col">Nom</th><th scope="col">Mois</th>{d.mouvements && <th scope="col">Décision</th>}</tr></thead>
                 <tbody>
                   {d.absents.map((a) => (
-                    <tr key={`${a.annee}-${a.mois}-${a.matricule}`}><td>{matriculeAffiche(a.matricule) || "—"}</td><td>{a.nom}</td><td>{periode(a)}</td></tr>
+                    <tr key={`${a.annee}-${a.mois}-${a.matricule}`}><td>{matriculeAffiche(a.matricule) || "—"}</td><td>{a.nom}</td><td>{periode(a)}</td>{d.mouvements && <td>{a.sortie ? 'Sortie confirmée' : 'À décider'}</td>}</tr>
                   ))}
                 </tbody>
               </table>

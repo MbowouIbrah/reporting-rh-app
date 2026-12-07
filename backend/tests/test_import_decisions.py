@@ -96,7 +96,7 @@ def test_mutation_propose_la_valeur_enregistree_puis_acceptee(make_client):
     lot = up(c, [ligne(MOIS="Février", Service="Pneumatique")]).json()
     mut = [a for a in c.get(f"{API}/imports/{lot['id']}/anomalies").json() if a["code"] == "MUTATION"]
     assert [(a["ligne"], a["colonne"]) for a in mut] == [(2, "Service")]
-    assert mut[0]["proposition"] == {"valeur": "SAV PL", "periode": "janvier 2026"}
+    assert mut[0]["proposition"] == {"valeur": "SAV PL", "periode": "janvier 2026", "mois": "février 2026"}
     sim = c.post(f"{API}/imports/{lot['id']}/decisions", json={"ignores": ["2|Service"], "simuler": True})
     assert not any(a["code"] == "MUTATION" for a in sim.json()["anomalies"])
 
@@ -105,7 +105,7 @@ def test_mutation_dans_le_fichier_propose_le_mois_precedent_du_fichier(make_clie
     c = make_client(ADMIN)
     lot = up(c, [ligne(), ligne(MOIS="Février", Service="Pneumatique")]).json()
     mut = [a for a in c.get(f"{API}/imports/{lot['id']}/anomalies").json() if a["code"] == "MUTATION"]
-    assert [(a["ligne"], a["proposition"]) for a in mut] == [(3, {"valeur": "SAV PL", "periode": "janvier 2026"})]
+    assert [(a["ligne"], a["proposition"]) for a in mut] == [(3, {"valeur": "SAV PL", "periode": "janvier 2026", "mois": "février 2026"})]
 
 
 def test_valeur_manquante_sans_historique_pas_de_proposition(make_client):

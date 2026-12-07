@@ -6,12 +6,14 @@ test.describe.serial('import de fichiers', () => {
   let f: ReturnType<typeof fichiers>
   test.beforeAll(() => { f = fichiers() })
 
-  // Les deux employés dont le site et le service ont changé en juillet : changement confirmé (une carte par colonne)
+  /** Mouvements du personnel : changements d'affectation, entrées et sorties confirmés, carte par carte. */
   async function confirmerChangements(page: Page) {
     await ouvrirVolet(page, /Mouvements du personnel/)
-    const cartes = page.getByRole('article', { name: /Changement d’affectation/ })
+    const cartes = page.getByRole('article', { name: /Changement d’affectation|Nouveau salarié|Salarié absent du fichier/ })
     for (let n = await cartes.count(); n > 0; n--) {
-      await appliquerCarte(page, /Changement d’affectation/, /Confirmer le changement à partir de ce mois/)
+      const carte = cartes.first()
+      await carte.getByRole('radio', { name: /Confirmer (la mutation|la sortie|l’entrée)/ }).first().check()
+      await carte.getByRole('button', { name: /^Appliquer/ }).click()
       await expect(cartes).toHaveCount(n - 1)
     }
   }
@@ -95,7 +97,7 @@ test.describe.serial('import de fichiers', () => {
 
     // Plus d'erreur bloquante : restent les points à confirmer
     await expect(page.getByRole('heading', { name: /CONTRÔLE DE LA PAIE/ })).toBeVisible()
-    await expect(page.getByRole('alert')).toContainText('4 points à confirmer')
+    await expect(page.getByRole('alert')).toContainText('5 points à confirmer')
     // Site et service ont changé par rapport à juin : changement d'affectation confirmé
     await ouvrirVolet(page, /Mouvements du personnel/)
     await confirmerChangements(page)
@@ -153,15 +155,17 @@ test.describe.serial('import de fichiers', () => {
     await importer(page, f.aout)
     // Le site et le service créés en juillet pour deux employés s'y retrouvent : c'est un changement par rapport à juin
     await expect(page.getByRole('heading', { name: /CONTRÔLE DE LA PAIE — aout_2026\.xlsx/ })).toBeVisible()
-    await expect(page.getByRole('alert')).toContainText('2 points à confirmer')
+    await expect(page.getByRole('alert')).toContainText('5 points à confirmer')
     await confirmerChangements(page)
     await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
     await expect(page.getByRole('heading', { name: /VÉRIFICATION AVANT ENREGISTREMENT — aout_2026\.xlsx/ })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByRole('heading', { name: `Lignes (${f.manifeste.lignes_aout})` })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Employés' })).toContainText('1 nouvel employé')
-    await expect(page.getByRole('region', { name: 'Employés' })).toContainText('2 oublis ou départs')
+    // Sorties confirmées au contrôle : comptées à part, plus d'oubli possible.
+    await expect(page.getByRole('region', { name: 'Employés' })).toContainText('0 oubli ou départ')
+    await expect(page.getByRole('region', { name: 'Employés' })).toContainText('2 sorties confirmées')
     await expect(page.getByRole('region', { name: 'Contrôles' })).toContainText('0 erreur bloquante')
-    await page.getByRole('button', { name: /Oublis ou départs/ }).click()
+    await page.getByRole('button', { name: /Sorties confirmées/ }).click()
     for (const m of f.manifeste.departs_aout) await expect(page.getByRole('region', { name: "Détail de l'aperçu" })).toContainText(m)
     await page.getByRole('button', { name: /Nouveaux employés/ }).click()
     await expect(page.getByRole('region', { name: "Détail de l'aperçu" })).toContainText(f.manifeste.nouveau.matricule)
