@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.admin import router as admin_router
+from app.api.synthese import router as synthese_router
 from app.api.auth import router as auth_router
 from app.api.budgets import router as budgets_router
 from app.api.donnees import router as donnees_router
@@ -47,6 +48,7 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(auth_router, prefix=settings.API_PREFIX)
 app.include_router(admin_router, prefix=settings.API_PREFIX)
+app.include_router(synthese_router, prefix=settings.API_PREFIX)
 app.include_router(imports_router, prefix=settings.API_PREFIX)
 app.include_router(periodes_router, prefix=settings.API_PREFIX)
 app.include_router(parametrage_router, prefix=settings.API_PREFIX)
