@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ApiError } from '../../../api/client'
 import { analyserFichierDossier, reglerPublicationAuto, useFichiersDossier, usePublicationAuto, type EtatFichier, type FichierDossier } from '../../../api/saisie'
 import { Badge, Bouton } from '../../../components/Kit'
-import { MOIS } from '../../../lib/format'
+import { MOIS, recuLe } from '../../../lib/format'
 
 const ETATS: Record<EtatFichier, { libelle: string; ton: 'neutre' | 'succes' | 'alerte' | 'erreur' | 'info' }> = {
   a_traiter: { libelle: 'À analyser', ton: 'info' },
@@ -14,7 +14,9 @@ const ETATS: Record<EtatFichier, { libelle: string; ton: 'neutre' | 'succes' | '
   trop_volumineux: { libelle: 'Trop volumineux (20 Mo maximum)', ton: 'erreur' },
 }
 
-const recu = (iso: string) => new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+/** Fichier qui ne peut pas avancer sans l'admin : ligne sur fond rouge (maquette du parcours paie). */
+const A_CORRIGER: EtatFichier[] = ['fichier_a_regler', 'mois_introuvable', 'trop_volumineux']
+
 
 interface Props {
   /** Ouvre le lot d'un fichier du dossier, comme après l'envoi d'un fichier. */
@@ -80,9 +82,11 @@ export default function FichiersDossier({ onOuvrir }: Props) {
       ) : fichiers.length === 0 ? (
         <p className="note">Aucun fichier dans le dossier.</p>
       ) : (
-        <table className="dense">
+        <>
+        <p className="note">Les imports à traiter sont toujours en tête de liste.</p>
+        <table className="dense dossier-paie-liste">
           <thead>
-            <tr><th className="libelle">Nom</th><th className="libelle">Mois</th><th className="libelle">Reçu le</th><th className="libelle">État</th><th className="libelle">Action</th></tr>
+            <tr><th className="libelle">Mois</th><th className="libelle">Fichier</th><th className="libelle">Reçu le</th><th className="libelle">Statut</th><th className="libelle"><span className="sr-only">Action</span></th></tr>
           </thead>
           <tbody>
             {fichiers.map((f) => (
@@ -90,6 +94,7 @@ export default function FichiersDossier({ onOuvrir }: Props) {
             ))}
           </tbody>
         </table>
+        </>
       )}
     </section>
   )
@@ -105,10 +110,10 @@ function Ligne({ f, occupe, analyse, onVoir, onAnalyser }: {
   const [choix, setChoix] = useState({ annee: String(new Date().getFullYear()), mois: '' })
   const etat = ETATS[f.etat]
   return (
-    <tr>
-      <td>{f.nom}</td>
+    <tr className={A_CORRIGER.includes(f.etat) ? 'a-corriger' : undefined}>
       <td>{f.mois && f.annee ? `${MOIS[f.mois - 1]} ${f.annee}` : '—'}</td>
-      <td>{recu(f.modifie_le)}</td>
+      <td>{f.nom}</td>
+      <td>{recuLe(f.recu_le ?? f.modifie_le, true)}</td>
       <td><Badge ton={etat.ton}>{etat.libelle}</Badge></td>
       <td>
         {f.etat === 'en_verification' && f.lot_id !== null && (

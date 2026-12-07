@@ -167,7 +167,10 @@ function corps(p: Plan): Decisions {
     if (d.ajout) {
       const typeSite = d.ajout.dimension === 'site' ? p.typeSite[d.ajout.valeur] ?? null : null
       const activite = d.ajout.dimension === 'poste' ? { activite: p.activitePoste[d.ajout.valeur] ?? null } : {}
-      const departement = d.ajout.dimension === 'service' ? { departement: p.departementService[d.ajout.valeur] || null } : {}
+      // Département hors de la liste proposée : « Nouveau département », créé à l'intégration.
+      const dep = d.ajout.dimension === 'service' ? p.departementService[d.ajout.valeur] || null : null
+      const departement = d.ajout.dimension === 'service'
+        ? { departement: dep, ...(dep && !(d.ajout.departements ?? []).includes(dep) ? { departement_nouveau: true } : {}) } : {}
       const { dimension, valeur } = d.ajout
       ajouts.set(`${dimension}|${valeur}`, { dimension, valeur, type_site: typeSite, ...activite, ...departement })
     }
@@ -718,7 +721,7 @@ export function decisions(point: AnomalieLot): { question: string; choix: Decisi
         : `${col} « ${point.valeur} » absent de la liste des ${liste.pluriel}${plusieurs} : que faire ?`,
       choix: [{ libelle: sansActivite ? `Choisir l’activité de l’emploi « ${point.valeur} »`
         : `Créer ${CREER[col] ?? `la valeur`} « ${point.valeur} »`, sorte: 'creer',
-        ajout: { dimension, valeur: point.valeur, ...(dimension === 'service' && prop?.departements?.length ? { departements: prop.departements } : {}) } },
+        ajout: { dimension, valeur: point.valeur, ...(dimension === 'service' && prop?.departements ? { departements: prop.departements } : {}) } },
         ...remplacer, ...rattacher, ...precedent],
     }
   }
@@ -779,7 +782,10 @@ function DetailLigne({ lotId, num, cible, point, points, edition }: DetailProps)
   const ignore = plan.ignores.includes(c)
   const nouveauSite = choisi?.decision.ajout?.dimension === 'site' ? choisi.decision.ajout.valeur : null
   const nouveauPoste = choisi?.decision.ajout?.dimension === 'poste' ? choisi.decision.ajout.valeur : null
-  const nouveauService = choisi?.decision.ajout?.dimension === 'service' && choisi.decision.ajout.departements?.length ? choisi.decision.ajout : null
+  const depService = choisi?.decision.ajout?.dimension === 'service' ? plan.departementService[choisi.decision.ajout.valeur] ?? '' : ''
+  // Département à créer (choisi dans une carte ou cité par le fichier) : affiché dans la liste, avec la mention « nouveau ».
+  const depNouveau = depService && !(choisi?.decision.ajout?.departements ?? []).includes(depService) ? depService : ''
+  const nouveauService = choisi?.decision.ajout?.dimension === 'service' && (choisi.decision.ajout.departements?.length || depNouveau) ? choisi.decision.ajout : null
   const rattache = choisi?.decision.rattacher
   const cleRattache = rattache ? `${rattache.dimension}|${rattache.valeur}` : ''
   const regle = !edition.restants.has(k) && choisi == null && !ignore
@@ -790,7 +796,9 @@ function DetailLigne({ lotId, num, cible, point, points, edition }: DetailProps)
     const a = proposees!.choix[i].ajout
     const q = elaguer({ ...p, ignores: p.ignores.filter((x) => x !== c),
       choix: { ...p.choix, [k]: { index: i, decision: proposees!.choix[i], ligne: num } } })
-    const dep = a?.dimension === 'service' && !q.departementService[a.valeur] && point.proposition?.departement
+    // Département du fichier absent de la liste : proposé comme nouveau département (§10.3).
+    const dep = a?.dimension === 'service' && !q.departementService[a.valeur]
+      && (point.proposition?.departement || point.proposition?.departement_nouveau)
     return dep ? { ...q, departementService: { ...q.departementService, [a!.valeur]: dep } } : q
   })
   // Sans valeur : annule le choix fait sur ce point seulement.
@@ -869,13 +877,14 @@ function DetailLigne({ lotId, num, cible, point, points, edition }: DetailProps)
                   )}
                   {nouveauService && (
                     <label className="decision">
-                      <span>Département de rattachement <span className="oblig">obligatoire</span></span>
-                      <select value={plan.departementService[nouveauService.valeur] ?? ''} disabled={occupe} aria-required="true"
+                      <span>Département de rattachement {(nouveauService.departements?.length ?? 0) > 0 && <span className="oblig">obligatoire</span>}</span>
+                      <select value={depService} disabled={occupe} aria-required={(nouveauService.departements?.length ?? 0) > 0}
                         onChange={(e) => setPlan((p) => ({ ...p, departementService: { ...p.departementService, [nouveauService.valeur]: e.target.value } }))}>
-                        <option value="" disabled>Choisir…</option>
-                        {nouveauService.departements!.map((v) => <option key={v} value={v}>{v}</option>)}
+                        <option value="" disabled={(nouveauService.departements?.length ?? 0) > 0}>{(nouveauService.departements?.length ?? 0) > 0 ? 'Choisir…' : 'Aucun (service sans département)'}</option>
+                        {depNouveau && <option value={depNouveau}>{`${depNouveau} (nouveau, créé à l’intégration)`}</option>}
+                        {(nouveauService.departements ?? []).map((v) => <option key={v} value={v}>{v}</option>)}
                       </select>
-                      {point.proposition?.departement && plan.departementService[nouveauService.valeur] === point.proposition.departement && (
+                      {depService && (depService === point.proposition?.departement || depService === point.proposition?.departement_nouveau) && (
                         <span className="note">Pré-rempli avec le département du fichier.</span>
                       )}
                     </label>
@@ -926,7 +935,7 @@ interface LigneProps {
   restants?: Set<string>
   enCours?: boolean
   /** Carte sur plusieurs lignes : une case par ligne ; « sans » : lignes sans proposition. */
-  coches?: { cochees: Set<number>; sans: Set<number>; basculer: (num: number) => void }
+  coches?: { cochees: Set<number>; sans: Set<number>; basculer: (num: number) => void; toutes?: boolean; basculerToutes?: () => void }
   /** Flèches ‹ › au-dessus du tableau pour faire défiler les colonnes. */
   fleches?: boolean
   /** Colonne « Ligne » figée même pour une seule ligne (cartes d'anomalie). */
@@ -999,7 +1008,13 @@ export function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, 
       <table className="dense points" aria-label={rangs.length > 1 ? `Lignes ${enumerer(rangs.map((r) => r.num))} du fichier` : `Ligne ${rangs[0]?.num ?? signalee} du fichier`}>
         <thead>
           <tr>
-            {comparer && <th scope="col" className="fige num-ligne">Ligne</th>}
+            {comparer && (
+              <th scope="col" className="fige num-ligne">
+                {coches?.basculerToutes
+                  ? <label className="coche-ligne"><input type="checkbox" checked={Boolean(coches.toutes)} disabled={enCours} onChange={coches.basculerToutes} aria-label="Cocher toutes les lignes" />Ligne</label>
+                  : 'Ligne'}
+              </th>
+            )}
             {noms.map((n, j) => {
               const i = j + (comparer ? 1 : 0)
               return <th key={n} scope="col" className={cx(i < figees && 'fige', i === figees - 1 && 'fige-bord')}>{n}</th>

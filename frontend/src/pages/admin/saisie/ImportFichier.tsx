@@ -4,7 +4,7 @@ import { ApiError, queryRetry } from '../../../api/client'
 import { deciderFichier, envoyerFichier, lireAnomalies, lireLot, problemeDuLot, urlRapport, type Lot, type ProblemeFichier } from '../../../api/saisie'
 import Etat from '../../../components/Etat'
 import { Bouton, ChoixFichier } from '../../../components/Kit'
-import { MOIS, PaieDe } from '../../../lib/format'
+import { MOIS, PaieDe, recuLe } from '../../../lib/format'
 import BarreParcours from './BarreParcours'
 import CarteFichier, { type DecisionFichier } from './CarteFichier'
 import Etapes from './Etapes'
@@ -31,6 +31,17 @@ interface Props {
 export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour }: Props) {
   // `probleme` : fichier entier non lu (groupe 0) ; `lot` s'il vient du dossier de paie, rien pour un envoi manuel.
   const [etat, setEtat] = useState<{ lot?: Lot; erreur?: string; modifications?: number; moisAChoisir?: boolean; probleme?: { pb: ProblemeFichier; lot?: Lot } }>({})
+  // Hauteur de la bande collante, reprise par la liste des groupes (collante sous la bande).
+  const bandeRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const b = bandeRef.current
+    if (!b || typeof ResizeObserver === 'undefined') return
+    const mesurer = () => b.parentElement?.style.setProperty('--bande', `${b.offsetHeight}px`)
+    mesurer()
+    const o = new ResizeObserver(mesurer)
+    o.observe(b)
+    return () => o.disconnect()
+  }, [])
   const [occupe, setOccupe] = useState(false)
   const qc = useQueryClient()
   // Choix fait pour ce fichier-là seulement : un autre fichier repose la question.
@@ -107,17 +118,34 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
   const nbConfirmer = anomalies.data?.filter(aConfirmer).length ?? 0
   const moisPaie = lot?.mois
   const Paie = PaieDe(moisPaie)
+  // Sous-titre de la bande : fichier, mois confirmé, réception, salariés, rapport ; « rien n’est enregistré » s'il n'est pas lu.
+  const lotFichier = lot ?? etat.probleme?.lot
+  const recu = recuLe(lotFichier?.cree_le, true)
+  const sous = [
+    lotFichier?.fichier_nom ?? fichier.name,
+    lot?.mois_confirme && moisPaie ? `mois confirmé par vous : ${moisPaie}` : '',
+    recu ? `reçu le ${recu}` : '',
+    lot ? `${lot.nb_lignes} ligne${lot.nb_lignes > 1 ? 's' : ''}` : etat.probleme ? 'rien n’est enregistré' : '',
+  ].filter(Boolean).join(' · ')
 
   return (
     <section className="page-ecran rapport-excel saisie-apercu">
-      <BarreParcours libelle="Renseigner des données" onRetour={onRetour}>
+      {/* Bande collante (maquette du parcours paie) : retour, titre du mois, sous-titre ; étapes à droite. */}
+      <div className="bande-controle" ref={bandeRef}>
+        <div>
+          <BarreParcours libelle="Renseigner des données" onRetour={onRetour} />
+          <h2 className="bandeau-titre">{etat.probleme || lot ? 'CONTRÔLE DE LA PAIE' : etat.erreur ? 'FICHIER NON INTÉGRÉ' : 'LECTURE DU FICHIER'} — {moisPaie ? moisPaie.toUpperCase() : fichier.name}</h2>
+          <p className="note bandeau-sous">
+            {sous}
+            {lot && <> · <a className="bouton bouton-lien" href={urlRapport(lot.id)} download><span aria-hidden="true">⭳ </span>Rapport d’anomalies<span className="sr-only"> (fichier Excel)</span></a></>}
+          </p>
+        </div>
         <Etapes parcours="fichier" actuelle={lot ? 2 : 1} />
-      </BarreParcours>
-      <h2 className="bandeau-titre">{etat.probleme || lot ? 'CONTRÔLE DE LA PAIE' : etat.erreur ? 'FICHIER NON INTÉGRÉ' : 'LECTURE DU FICHIER'} — {moisPaie ? moisPaie.toUpperCase() : fichier.name}</h2>
-      {moisPaie && <p className="note bandeau-sous">{fichier.name}</p>}
+      </div>
+      {/* Région toujours montée : « fichier non lu » est annoncé dès que le problème apparaît (WCAG 4.1.3). */}
+      <p className="sr-only" role="status">{etat.probleme ? `Fichier non lu : ${etat.probleme.pb.titre}. Rien n’est enregistré.` : ''}</p>
       {etat.probleme && (
         <>
-          <p className="bandeau ko" role="status">Fichier non lu : choisissez une solution, puis Appliquer. Rien n’est enregistré pour l’instant.</p>
           <ControleGroupes onChoisir={() => {}} actif="fichier" progression="Les lignes seront contrôlées une fois le fichier lisible."
             items={[{ id: 'fichier', numero: 0, titre: 'Le fichier', compte: { texte: '1 à traiter', ton: 'ko' } },
               ...GROUPES_CONTROLE.map((g) => ({ ...g, desactive: true }))]}>
@@ -158,7 +186,7 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
       {!lot && !etat.erreur && !etat.probleme && etat.modifications === undefined && !etat.moisAChoisir && <Etat type="chargement" />}
       {(lot || etat.erreur) && (
         <p className={pret && !etat.erreur ? 'bandeau' : 'bandeau ko'} role={pret && !etat.erreur ? 'status' : 'alert'}>
-          {etat.erreur ?? (pret ? `${Paie} est prête à intégrer. Toutes les anomalies bloquantes sont traitées${nbConfirmer > 0 ? ` ; ${nbConfirmer > 1 ? `${nbConfirmer} points restent` : 'un point reste'} à vérifier, puis cliquez` : ' : cliquez'} sur « Intégrer ». Rien n’est intégré pour l’instant.` : formules ? 'Fichier refusé : des formules n’ont pas de valeur utilisable. Corrigez le fichier dans Excel, puis importez-le de nouveau. Rien n’est enregistré.' : `${Paie} est bloquée : ${lot!.nb_bloquants} anomalie${lot!.nb_bloquants > 1 ? 's' : ''} bloquante${lot!.nb_bloquants > 1 ? 's' : ''} à corriger. Rien n’est intégré pour l’instant.`)}
+          {etat.erreur ?? (pret ? `${Paie} est prête à intégrer. Toutes les anomalies bloquantes sont traitées${nbConfirmer > 0 ? ` ; ${nbConfirmer > 1 ? `${nbConfirmer} points restent` : 'un point reste'} à vérifier, puis cliquez` : ' : cliquez'} sur « Intégrer ». Rien n’est intégré pour l’instant.` : formules ? 'Fichier refusé : des formules n’ont pas de valeur utilisable. Corrigez le fichier dans Excel, puis importez-le de nouveau. Rien n’est enregistré.' : `${Paie} est bloquée : ${lot!.nb_bloquants ? `${lot!.nb_bloquants} anomalie${lot!.nb_bloquants > 1 ? 's' : ''} bloquante${lot!.nb_bloquants > 1 ? 's' : ''} à corriger` : 'contrôle à reprendre'}. Rien n’est intégré pour l’instant.`)}
         </p>
       )}
       {lot && formules && <FormulesRefusees anomalies={anomalies.data!} />}
@@ -170,7 +198,6 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
       {/* Liens à gauche ; à droite, les actions posées par le contrôle (« Intégrer » est dans la colonne des groupes). */}
       <div className="saisie-pied">
         <span className="pied-liens">
-          {lot && <a className="bouton bouton-lien" href={urlRapport(lot.id)} download>Télécharger le rapport d’erreurs (xlsx)</a>}
           {(lot || etat.erreur || etat.moisAChoisir || etat.probleme) && <ChoixFichier variante="lien" libelle="Choisir un autre fichier" accept={ACCEPT_IMPORT} inputRef={input} onFichier={onAutre} />}
         </span>
         <span ref={setPied} className="pied-actions" />

@@ -278,3 +278,12 @@ def test_a_traiter_lot_bloque_donne_mois_et_nombre_de_bloquants(paie, db, make_c
     (x,) = make_client(ADMIN).get("/api/v1/imports/a-traiter").json()
     assert (x["statut"], x["mois"], x["nb_bloquants"], x["action"]) == ("rejete", "septembre 2026", lot.nb_bloquants, "Corriger")
     assert x["nb_bloquants"] >= 1
+    assert x["recu_le"] and x["dernier_mois"] is None  # aucun mois encore intégré
+
+
+def test_a_traiter_donne_le_dernier_mois_integre(paie, db, make_client):  # noqa: F811
+    integrer(paie, db, "BrutFinal0826.csv", trois())
+    ecrire(paie, "BrutFinal0926.csv", trois(BRUT="1") + [employe(Matricule="", Nom="SANS", Prénom="Mat")])
+    dossier.traiter(db, "BrutFinal0926.csv")
+    (x,) = make_client(ADMIN).get("/api/v1/imports/a-traiter").json()
+    assert x["dernier_mois"] == "août 2026"

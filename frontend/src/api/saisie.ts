@@ -57,6 +57,8 @@ export interface Lot {
   nb_lignes: number
   nb_bloquants: number
   nb_avert: number
+  /** Réception du fichier (ISO). */
+  cree_le?: string | null
   stats: Record<string, unknown> | null
   /** Envoi manuel ou fichier déposé dans le dossier de paie. */
   origine?: 'manuel' | 'dossier'
@@ -64,6 +66,8 @@ export interface Lot {
   mois?: string | null
   /** Informations sur le fichier entier, sans point d'attention (ex. encodage Latin-1). */
   avis?: { code: string; message: string }[]
+  /** Mois confirmé par l'admin (le nom du fichier en indiquait un autre). */
+  mois_confirme?: boolean
 }
 
 /** Option d'un problème de fichier : `lire` (mois donné), `autre_mois` (mois à choisir), écarter, garder, remplacer. */
@@ -115,6 +119,9 @@ export interface Apercu {
   identique: number
   effaces: number
   nouveaux_salaries: string[]
+  /** Valeurs ajoutées aux listes (départements d'abord), créées à l'intégration ; `precision` : type de site,
+   *  activité de l'emploi ou département du service. */
+  creations?: { liste: string; valeur: string; precision: string | null }[]
   employes: { total: number; nouveaux: number; existants: number }
   total_lot: string
   /** Présents le mois précédent, absents du lot (100 premiers). */
@@ -148,8 +155,12 @@ export interface AnomalieLot {
     avant?: { valeur: string; periode: string }
     /** Emploi nouveau ou sans activité : activité majoritaire des emplois du département (§9.4). */
     activite?: { valeur: string; part: number; departement: string | null; sur: boolean }
-    /** Service inconnu : départements où le rattacher et celui que le fichier lui donne (§16). */
-    departements?: string[]; departement?: string
+    /** Service inconnu : départements où le rattacher (liste vide possible) et celui que le fichier lui donne (§16) ;
+     *  `departement_nouveau` : département du fichier absent de la liste, proposé à la création ;
+     *  `longueur_max` : longueur maximale d'un nom de département. */
+    departements?: string[]; departement?: string; departement_nouveau?: string; longueur_max?: number
+    /** Anciens noms (normalisés) des départements actifs -> libellé actuel. */
+    anciens_noms?: Record<string, string>
     /** Noms et matricules : noms du fichier, nom enregistré, employé connu le plus probable. */
     noms?: string[]; enregistre?: string | null; employe?: { matricule: string; nom: string }
     /** Mutation : mois de la ligne ; emploi changé en même temps (la mutation est alors probable). */
@@ -226,6 +237,8 @@ export interface FichierDossier {
   nom: string
   taille: number
   modifie_le: string
+  /** « Reçu le » : réception du lot quand le fichier en a un, sinon dépôt dans le dossier (ISO). */
+  recu_le: string
   annee: number | null
   mois: number | null
   etat: EtatFichier
@@ -249,6 +262,10 @@ export interface ImportATraiter {
   code: ProblemeFichier['code'] | null
   raison: string
   action: string
+  /** Réception du fichier (ISO). */
+  recu_le?: string | null
+  /** Dernier mois intégré (« juillet 2026 ») : les rapports restent dessus ; null s'il n'y en a pas. */
+  dernier_mois?: string | null
 }
 
 /** Imports à traiter (alerte en haut des pages) ; relus chaque minute et à chaque changement de page. */
@@ -286,7 +303,7 @@ export const retirerLigne = (id: number, num: number) => api<Lot>(`/imports/${id
 /** Toutes les décisions de l'écran Vérification, enregistrées ensemble. */
 export interface Decisions {
   lignes: Record<number, Record<string, string | null>>
-  ajouts: { dimension: string; valeur: string; type_site: string | null; activite?: string | null; departement?: string | null }[]
+  ajouts: { dimension: string; valeur: string; type_site: string | null; activite?: string | null; departement?: string | null; departement_nouveau?: boolean }[]
   retirees: number[]
   ignores: string[]
   /** Valeurs du fichier rattachées à une valeur connue de la liste (reconnues d'office ensuite). */

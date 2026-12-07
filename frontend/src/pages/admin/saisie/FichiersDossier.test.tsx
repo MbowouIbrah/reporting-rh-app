@@ -35,7 +35,7 @@ test('tableau des fichiers : mois, état et action de chaque ligne', async () =>
     ],
   }))
   const table = within(await screen.findByRole('table'))
-  expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Nom', 'Mois', 'Reçu le', 'État', 'Action'])
+  expect(table.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Mois', 'Fichier', 'Reçu le', 'Statut', 'Action'])
   const ligne = (nom: string) => within(table.getByText(nom).closest('tr')!)
   expect(ligne('BrutFinal1026.csv').getByText('Octobre 2026')).toBeTruthy()
   expect(ligne('BrutFinal1026.csv').getByText('En vérification')).toBeTruthy()

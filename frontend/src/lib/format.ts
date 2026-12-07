@@ -185,3 +185,11 @@ export const largeurEntete = (t: string) => {
   }
   return Math.round(meilleur * 9.6 + 14)
 }
+
+/** Réception d'un fichier : « 04/09 à 07:55 », ou « 04/09/2026 à 07:55 » avec l'année ; '' sans date. */
+export function recuLe(iso: string | null | undefined, annee = false): string {
+  const d = iso ? new Date(iso) : null
+  if (!d || Number.isNaN(d.getTime())) return ''
+  const z = (n: number) => String(n).padStart(2, '0')
+  return `${z(d.getDate())}/${z(d.getMonth() + 1)}${annee ? `/${d.getFullYear()}` : ''} à ${z(d.getHours())}:${z(d.getMinutes())}`
+}

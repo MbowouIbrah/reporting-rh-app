@@ -126,9 +126,10 @@ function lotLu(lot: Record<string, unknown>) {
 }
 
 test('paie prête : titre du mois, nom du fichier en sous-titre, bandeau « prête » annoncé poliment', async () => {
-  lotLu({ id: 7, statut: 'pret', fichier_nom: 'BrutFinal0826.csv', mois: 'août 2026', nb_bloquants: 0, nb_avert: 0 })
+  lotLu({ id: 7, statut: 'pret', fichier_nom: 'BrutFinal0826.csv', mois: 'août 2026', nb_bloquants: 0, nb_avert: 0, nb_lignes: 143, cree_le: '2026-09-04T07:55:00' })
   expect(await screen.findByRole('heading', { name: 'CONTRÔLE DE LA PAIE — AOÛT 2026' })).toBeTruthy()
-  expect(screen.getByText('BrutFinal0826.csv', { selector: '.bandeau-sous' })).toBeTruthy()
+  expect(document.querySelector('.bandeau-sous')!.textContent).toBe('BrutFinal0826.csv · reçu le 04/09/2026 à 07:55 · 143 lignes · ⭳ Rapport d’anomalies (fichier Excel)')
+  expect(screen.getByRole('link', { name: 'Rapport d’anomalies (fichier Excel)' })).toHaveAttribute('href', expect.stringContaining('/imports/7/rapport.xlsx'))
   const bandeau = await screen.findByText(/La paie d’août 2026 est prête à intégrer/)
   expect(bandeau).toHaveAttribute('role', 'status')
   expect(bandeau.textContent).toBe('La paie d’août 2026 est prête à intégrer. Toutes les anomalies bloquantes sont traitées ; un point reste à vérifier, puis cliquez sur « Intégrer ». Rien n’est intégré pour l’instant.')

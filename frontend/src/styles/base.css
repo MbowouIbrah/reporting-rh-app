@@ -1462,6 +1462,22 @@ table.tableau-squelette td { height: 2.1em; }
 .barre-retour:hover { background: rgba(0, 0, 0, 0.05); color: var(--red); }
 .barre-retour:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
 .barre-retour:disabled { opacity: .5; cursor: not-allowed; }
+/* Bande collante de l'écran de contrôle (maquette du parcours paie) : retour, titre, sous-titre ; étapes à droite,
+   titre et étapes resserrés pour tenir sur une ligne à 1280 px. Sous 1100 px, la barre du haut est collante :
+   la bande et la liste des groupes défilent avec la page, les étapes passent à la ligne. */
+.bande-controle { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--sp-2) var(--sp-4); padding: 4px 0 var(--sp-2); margin: 0 0 var(--sp-3); background: var(--surface-sunken); border-bottom: 1px solid var(--rule-strong); }
+.bande-controle .barre-parcours { margin: 0 0 2px; padding: 0; border: 0; }
+.rapport-excel .bande-controle .bandeau-titre { margin: 0; font-size: var(--fs-xl); }
+.rapport-excel .bande-controle .bandeau-sous { margin: 2px 0 0; padding: 0; }
+.bande-controle .bandeau-sous .bouton-lien { padding: 0; min-height: 0; vertical-align: baseline; }
+.bande-controle .saisie-etapes { margin: 0; flex-wrap: nowrap; gap: var(--sp-1) var(--sp-2); }
+.bande-controle .saisie-etapes li + li::before { width: 14px; }
+.bande-controle ~ * .controle-groupes { top: calc(var(--bande, 0px) + var(--sp-3)); max-height: calc(100vh - var(--bande, 0px) - 2 * var(--sp-3)); }
+@media (max-width: 1099px) {
+  .bande-controle { position: static; }
+  .bande-controle .saisie-etapes { flex-wrap: wrap; }
+  .bande-controle ~ * .controle-groupes { position: static; max-height: none; }
+}
 .barre-parcours .saisie-etapes { margin: 0; }
 /* Départ : mois concerné au-dessus des deux façons de faire, action principale dans chaque carte */
 :is(.rapport-excel, .resume-excel) .filtres.saisie-periode { margin-bottom: 0; }
@@ -2364,6 +2380,12 @@ th[title] { cursor: help; }
 /* Alerte « Import à traiter » (toutes les pages sauf l'écran d'import) : non fermable, un seul bouton. */
 .alerte-import { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); padding: 8px 16px; background: var(--red-soft); color: var(--red-deep); border-bottom: 1px solid var(--red); font-size: var(--fs-sm); }
 .alerte-import p { margin: 0; }
+.dossier-paie-liste tr.a-corriger td { background: var(--red-soft); }
+.dossier-paie-liste tr.a-corriger .badge { background: var(--paper); box-shadow: inset 0 0 0 1px currentColor; } /* badge lisible sur le fond rouge */
+.dossier-paie-liste td:last-child { text-align: right; }
+.alerte-import strong { color: var(--red-deep); }
+.alerte-import.prete { background: var(--warning-soft); color: var(--ink); border-bottom-color: var(--warning); }
+.alerte-import.prete strong { color: var(--warning); }
 .compteur-menu { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 4px; background: var(--red); color: var(--paper); font-size: var(--fs-xs); font-weight: 700; }
 
 /* Contrôle de la paie : cartes d'anomalie (étude du parcours paie §13) */

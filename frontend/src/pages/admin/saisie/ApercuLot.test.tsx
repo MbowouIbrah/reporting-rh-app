@@ -71,3 +71,31 @@ test('fichier du dossier : titre « INTÉGRATION — <mois> », ou le nom du fic
   rendre(lot({ origine: 'dossier', mois: null, fichier_nom: 'BrutFinal.csv' }))
   expect(await screen.findByRole('heading', { name: 'INTÉGRATION — BrutFinal.csv' })).toBeTruthy()
 })
+
+test('volet « Ajouts aux listes » : valeurs créées à l’intégration, avec leur précision', async () => {
+  const l = lot()
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json(200, { ...apercu(l), creations: [
+    { liste: 'departement', valeur: 'Énergie', precision: null },
+    { liste: 'service', valeur: 'Lubrifiants', precision: 'Énergie' },
+    { liste: 'site', valeur: 'Kribi', precision: 'Agence' },
+    { liste: 'poste', valeur: 'Soudeur', precision: 'Atelier' },
+  ] }))
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ApercuLot lot={l} parcours="fichier" onRetour={vi.fn()} onFini={vi.fn()} />
+    </QueryClientProvider>,
+  )
+  const bouton = await screen.findByRole('button', { name: /Ajouts aux listes/ })
+  expect(bouton).toHaveTextContent('4')
+  if (bouton.getAttribute('aria-expanded') !== 'true') fireEvent.click(bouton)
+  const lignes = screen.getAllByRole('row').map((r) => r.textContent)
+  expect(lignes).toEqual(expect.arrayContaining([
+    'DépartementÉnergie—', 'ServiceLubrifiantsdépartement Énergie', 'SiteKribitype Agence', 'EmploiSoudeuractivité Atelier',
+  ]))
+})
+
+test('sans valeur nouvelle : pas de volet « Ajouts aux listes »', async () => {
+  rendre(lot())
+  await screen.findByRole('button', { name: 'Confirmer l’intégration' })
+  expect(screen.queryByRole('button', { name: /Ajouts aux listes/ })).toBeNull()
+})

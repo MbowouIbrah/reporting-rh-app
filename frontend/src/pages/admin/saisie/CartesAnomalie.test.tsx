@@ -4,7 +4,7 @@ import { vi } from 'vitest'
 import * as saisie from '../../../api/saisie'
 import type { AnomalieLot } from '../../../api/saisie'
 import PointsAttention, { cle, repartir, type Plan } from './PointsAttention'
-import { oublier } from './CartesAnomalie'
+import { departementVoisin, oublier } from './CartesAnomalie'
 
 const LOT = { id: 7, statut: 'pret' } as saisie.Lot
 const envoi = (d: Partial<saisie.Decisions>): saisie.Decisions => ({ lignes: {}, ajouts: [], retirees: [], ignores: [], alias: [], ...d })
@@ -140,13 +140,33 @@ test('créer un service sans département dans le fichier : choix obligatoire av
   expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeEnabled()
 })
 
-test('aucun département défini : pas de choix, le service est créé sans département', () => {
+test('créer un service : « ＋ Nouveau département… » demande un nom, envoyé comme nouveau', async () => {
+  const { appliquer } = serveur()
+  controle([SERVICE()])
+  const carte = screen.getByRole('article', { name: /Service « Lubrifiants » absent de la liste/ })
+  fireEvent.click(within(carte).getByRole('radio', { name: /Créer le service « Lubrifiants »/ }))
+  fireEvent.change(within(carte).getByRole('combobox', { name: /Département de rattachement/ }), { target: { value: '__nouveau__' } })
+  const nom = within(carte).getByRole('textbox', { name: /Nom du nouveau département/ })
+  expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeDisabled()
+  fireEvent.change(nom, { target: { value: ' Énergie ' } })
+  fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
+  await vi.waitFor(() => expect(screen.getByText(/Anomalies traitées/).closest('details')).toHaveTextContent('rattaché au nouveau département Énergie'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
+  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7,
+    envoi({ ajouts: [{ dimension: 'service', valeur: 'Lubrifiants', type_site: null, departement: 'Énergie', departement_nouveau: true }] })))
+})
+
+test('aucun département défini : « Aucun » par défaut, création d’un département possible', () => {
   serveur()
   controle([point('REFERENTIEL_INCONNU', 40, 'Service', { valeur: 'Lubrifiants', proposition: { dimension: 'service', lignes: [40] } })])
   const carte = screen.getByRole('article', { name: /Service « Lubrifiants » absent de la liste/ })
   fireEvent.click(within(carte).getByRole('radio', { name: /Créer le service « Lubrifiants »/ }))
-  expect(within(carte).queryByRole('combobox', { name: /Département de rattachement/ })).toBeNull()
-  expect(within(carte).getByText('Aucun département n’est défini : le service est créé sans département.')).toBeInTheDocument()
+  const choix = within(carte).getByRole('combobox', { name: /Département de rattachement/ })
+  expect(choix).toHaveAttribute('aria-required', 'false')
+  expect(choix).toHaveValue('')
+  expect(within(choix).getByRole('option', { name: 'Aucun (service sans département)' })).toBeInTheDocument()
+  expect(within(choix).getByRole('option', { name: '＋ Nouveau département…' })).toBeInTheDocument()
+  expect(within(carte).getByText('Aucun département n’est défini : le service est créé sans département, sauf si vous en créez un.')).toBeInTheDocument()
   expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeEnabled()
   expect(screen.getByText(/« Remplacer par » ne vaut que pour ce fichier/)).toBeInTheDocument()
 })
@@ -349,7 +369,7 @@ describe('mouvements du personnel (§14)', () => {
     const { appliquer } = serveur()
     controle([absent('EMP118', { code: 'OUBLI_SIGNALE', gravite: 'bloquant' })])
     const carte = screen.getByRole('article', { name: /Salarié oublié : fichier incomplet/ })
-    expect(within(carte).getByText('⛔ Bloquant')).toBeInTheDocument()
+    expect(within(carte).getByText('Bloquant')).toBeInTheDocument()
     fireEvent.click(within(carte).getByRole('radio', { name: /Confirmer finalement la sortie en août 2026/ }))
     fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
@@ -369,4 +389,15 @@ describe('mouvements du personnel (§14)', () => {
     expect(within(carte).getAllByRole('radio')).toHaveLength(2)
     expect(within(carte).getByText('Proposition pour 1 ligne sur 2 : Confirmer la mutation à partir de août 2026.')).toBeInTheDocument()
   })
+})
+
+test('departementVoisin : même nom (accents, casse, espaces), nom proche, ou rien', () => {
+  const deps = ['Après-vente', 'Énergie', 'Direction générale']
+  expect(departementVoisin('  apres-VENTE ', deps)).toEqual({ meme: 'Après-vente' })
+  expect(departementVoisin('Energi', deps)).toEqual({ proche: 'Énergie' })
+  expect(departementVoisin('Direction', deps)).toEqual({ proche: 'Direction générale' })
+  expect(departementVoisin('Logistique', deps)).toEqual({})
+  expect(departementVoisin('   ', deps)).toEqual({})
+  // ancien nom (renommage) : le même département, jamais « nouveau »
+  expect(departementVoisin('Pièces  Détachées', deps, { 'pieces detachees': 'Winpart' })).toEqual({ meme: 'Winpart' })
 })

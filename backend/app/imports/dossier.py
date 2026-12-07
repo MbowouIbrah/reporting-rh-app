@@ -131,17 +131,24 @@ def lister(db: Session, dossier: str | Path | None = None) -> list[dict]:
         del _empreintes[cle]
     lots = _lots_par_empreinte(db, {t[3] for t in trouves if t[3]})
     sortie = []
+    # « Reçu le » : réception du lot quand le fichier en a un (même date que l'alerte et l'écran du lot),
+    # sinon dépôt dans le dossier.
+    ids = {i for ls in lots.values() for i, _s in ls}
+    recus = dict(db.execute(select(LotImport.id, LotImport.cree_le).where(LotImport.id.in_(ids))).all()) if ids else {}
     for nom, _chemin, st, sha in trouves:
         periode = paie.mois_du_nom(nom)
         etat, lot_id = ("trop_volumineux", None) if sha is None else _etat(lots.get(sha, []), periode)
         sortie.append({
             "nom": nom, "taille": st.st_size,
             "modifie_le": datetime.fromtimestamp(st.st_mtime, UTC).isoformat(),
+            "recu_le": (recus[lot_id].isoformat() if recus.get(lot_id)
+                        else datetime.fromtimestamp(st.st_mtime, UTC).isoformat()),
             "annee": periode[0] if periode else None, "mois": periode[1] if periode else None,
             "etat": etat, "lot_id": lot_id})
     # Fichiers qui attendent l'admin en tête, puis du plus récent au plus ancien.
-    sortie.sort(key=lambda f: (f["modifie_le"], f["nom"]), reverse=True)
-    return sorted(sortie, key=lambda f: f["etat"] not in ("fichier_a_regler", "en_verification"))
+    sortie.sort(key=lambda f: (f["recu_le"], f["nom"]), reverse=True)
+    return sorted(sortie, key=lambda f: f["etat"] not in ("fichier_a_regler", "en_verification", "mois_introuvable",
+                                                          "trop_volumineux"))
 
 
 # ---- analyse ----

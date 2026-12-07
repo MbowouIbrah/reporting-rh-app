@@ -226,10 +226,12 @@ test('alerte : la paie du mois prête à intégrer, ou bloquée', () => {
   const base = { fichier_nom: 'BrutFinal0826.csv', code: null, raison: '', action: 'Terminer l’intégration' }
   const { unmount } = render(<MemoryRouter><AlerteImport lots={[{ id: 1, statut: 'pret', mois: 'août 2026', ...base }]} /></MemoryRouter>)
   expect(screen.getByText('La paie d’août 2026 est prête à intégrer.')).toBeInTheDocument()
-  expect(screen.getByText(/il reste à cliquer sur « Terminer l’intégration »/)).toBeInTheDocument()
+  expect(screen.getByText(/il reste à cliquer sur « Intégrer »/)).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveClass('alerte-import', 'prete')
   unmount()
-  render(<MemoryRouter><AlerteImport lots={[{ id: 1, statut: 'rejete', mois: 'août 2026', nb_bloquants: 2, ...base }]} /></MemoryRouter>)
-  expect(screen.getByText('La paie d’août 2026 est bloquée : 2 anomalies bloquantes à corriger')).toBeInTheDocument()
+  render(<MemoryRouter><AlerteImport lots={[{ id: 1, statut: 'rejete', mois: 'août 2026', nb_bloquants: 2, ...base,
+    recu_le: '2026-09-04T07:55:00', dernier_mois: 'juillet 2026' }]} /></MemoryRouter>)
+  expect(screen.getByRole('status').textContent).toBe('⛔ La paie d’août 2026 est bloquée : 2 anomalies bloquantes à corriger (BrutFinal0826.csv, reçu le 04/09/2026 à 07:55). Les rapports restent sur juillet 2026.Terminer l’intégration')
 })
 
 test('complément manquant (activité d’un emploi) : la carte ne s’applique pas, rien d’incomplet n’est intégré', () => {

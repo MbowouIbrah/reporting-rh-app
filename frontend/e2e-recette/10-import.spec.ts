@@ -40,7 +40,7 @@ test.describe.serial('import de fichiers', () => {
 
     const [dl] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('link', { name: /Télécharger le rapport d.erreurs/ }).click(),
+      page.getByRole('link', { name: /Rapport d.anomalies/ }).click(),
     ])
     expect(dl.suggestedFilename()).toMatch(/\.xlsx$/)
     const chemin = await dl.path()

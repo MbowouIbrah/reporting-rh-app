@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from openpyxl.comments import Comment
 from openpyxl.styles import Font, PatternFill
 from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import notifications
@@ -130,32 +131,45 @@ def lot_dict(lot: LotImport) -> dict:
         "nb_lignes": lot.nb_lignes, "nb_bloquants": lot.nb_bloquants, "nb_avert": lot.nb_avert,
         "stats": lot.stats, "origine": lot.origine, "mois": mois_du_lot(lot.stats),
         "avis": [{"code": c, "message": m} for c, m in (lot.feuille or {}).get("avis", [])],
+        "mois_confirme": bool((lot.feuille or {}).get("mois_confirme")),
     }
 
 
+# Longueur maximale d'un nom de liste (département, service, site…), lue du modèle et donnée à l'écran.
+LONGUEUR_LIBELLE = Departement.libelle.type.length
 ACTIONS_MODIF = ("import_correction", "import_ajout_referentiel", "import_ligne_retiree", "import_ignore")
 
 
 def a_traiter(db: Session) -> list[dict]:
     """Fichiers du dossier de paie qui attendent l'admin (alerte de toutes les pages), le plus récent
     d'abord : lot non lu (décision sur le fichier), refusé (erreurs) ou prêt (intégration à terminer).
+    `recu_le` : réception du fichier ; `dernier_mois` : dernier mois intégré (les rapports restent dessus).
     Les envois manuels n'y figurent pas : l'admin est déjà sur l'écran."""
-    sortie = []
-    for lot_id, nom, statut, stats, nb_bloquants in db.execute(
-            select(LotImport.id, LotImport.fichier_nom, LotImport.statut, LotImport.stats, LotImport.nb_bloquants)
+    sortie, dernier_mois = [], None
+    for lot_id, nom, statut, stats, nb_bloquants, cree_le in db.execute(
+            select(LotImport.id, LotImport.fichier_nom, LotImport.statut, LotImport.stats, LotImport.nb_bloquants,
+                   LotImport.cree_le)
             .where(LotImport.origine == "dossier", LotImport.statut.in_(("pret", "rejete")))
             .order_by(LotImport.id.desc())):  # sans la feuille : route relue chaque minute
+        if not sortie:  # dernier mois intégré : lu seulement s'il y a un fichier à signaler
+            dernier = db.execute(select(Periode.annee, Periode.mois)
+                                 .join(SituationMensuelle, SituationMensuelle.periode_id == Periode.id)
+                                 .order_by(Periode.annee.desc(), Periode.mois.desc()).limit(1)).first()
+            dernier_mois = f"{MOIS[dernier[1] - 1].lower()} {dernier[0]}" if dernier else None
         pb = (stats or {}).get("fichier")
         if pb:
             action = "Confirmer le mois" if pb["code"].startswith("MOIS_") else "Corriger"
             raison = pb["titre"]
         elif statut == "rejete":
-            action, raison = "Corriger", f"{nb_bloquants} erreur(s) à corriger"
+            s = "s" if (nb_bloquants or 0) > 1 else ""
+            action, raison = "Corriger", (f"{nb_bloquants} anomalie{s} bloquante{s} à corriger" if nb_bloquants
+                                          else "Contrôle à reprendre")
         else:
             action, raison = "Terminer l’intégration", "Prêt à intégrer"
         sortie.append({"id": lot_id, "fichier_nom": nom, "statut": statut, "nb_bloquants": nb_bloquants,
                        "mois": mois_du_lot(stats), "code": pb["code"] if pb else None, "raison": raison,
-                       "action": action})
+                       "action": action, "recu_le": cree_le.isoformat() if cree_le else None,
+                       "dernier_mois": dernier_mois})
     return sortie
 
 
@@ -450,8 +464,8 @@ def _refs_du_lot(db: Session, lot: LotImport, ajouts: dict | None = None, montan
 def _verifier_ajout(refs: Refs, dim: str, valeur: str, activite: str | None) -> str | None:
     """Valeur à ajouter à sa liste. Un poste déjà connu mais sans activité peut recevoir la sienne.
     Renvoie l'activité retenue (poste seulement)."""
-    if not valeur or len(valeur) > 200:
-        raise HTTPException(422, "Valeur attendue (200 caractères au plus)")
+    if not valeur or len(valeur) > LONGUEUR_LIBELLE:
+        raise HTTPException(422, f"Valeur attendue ({LONGUEUR_LIBELLE} caractères au plus)")
     if dim != "poste":
         if norm(valeur) in getattr(refs, DIM_REFS[dim]):
             raise HTTPException(409, f"« {valeur} » est déjà dans la liste")
@@ -524,8 +538,9 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
         if dim == "poste":
             type_site = activite  # pour un poste, la valeur gardée est l'activité choisie
         elif dim == "service":
-            type_site = _departement_choisi(db, a.get("departement"))  # pour un service : son département
-            a = {**a, "departement": type_site}  # la trace garde le libellé retenu
+            type_site, cree = _departement_choisi(db, a.get("departement"), bool(a.get("departement_nouveau")))
+            # la trace garde le libellé retenu ; un nom déjà connu rattache au département existant
+            a = {**a, "departement": type_site, **({"departement_nouveau": cree} if "departement_nouveau" in a else {})}
         elif dim != "site":
             type_site = None
         elif type_site not in TYPES_SITE and not simuler:
@@ -593,15 +608,26 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
     return lot
 
 
-def _departement_choisi(db: Session, libelle: str | None) -> str | None:
+def _departement_choisi(db: Session, libelle: str | None, nouveau: bool = False) -> tuple[str | None, bool]:
     """Département choisi pour un service créé (facultatif) : libellé ou ancien nom d'un département actif,
-    sinon 422. Renvoie le libellé actuel."""
+    sinon 422. Renvoie (libellé actuel, à créer). `nouveau` : nom d'un département à créer à l'intégration,
+    espaces réduits (un nom déjà connu désigne ce département, qui n'est pas créé ; inactif : 422)."""
+    libelle = " ".join((libelle or "").split())
     if not libelle:
-        return None
+        if nouveau:
+            raise HTTPException(422, "Nom du nouveau département obligatoire")
+        return None, False
+    if len(libelle) > LONGUEUR_LIBELLE:
+        raise HTTPException(422, f"Nom de département trop long ({LONGUEUR_LIBELLE} caractères au plus)")
     dep = _index_departements(db).get(norm(libelle))
-    if dep is None or not dep.actif:
-        raise HTTPException(422, f"Département « {libelle} » inconnu ou inactif")
-    return dep.libelle
+    if dep is None and nouveau:
+        return libelle, True
+    if dep is None:
+        raise HTTPException(422, f"Département « {libelle} » inconnu")
+    if not dep.actif:
+        raise HTTPException(422, f"Le département « {dep.libelle} » existe mais est désactivé : "
+                                 "réactivez-le dans Paramétrage")
+    return dep.libelle, False
 
 
 def _index_departements(db: Session) -> dict:
@@ -672,8 +698,8 @@ def ajouter_referentiel(db: Session, user_id: int, lot_id: int, dimension: str, 
     if dimension not in DIM_REFS:
         raise HTTPException(422, "Liste inconnue")
     valeur = (valeur or "").strip()
-    if not valeur or len(valeur) > 200:
-        raise HTTPException(422, "Valeur attendue (200 caractères au plus)")
+    if not valeur or len(valeur) > LONGUEUR_LIBELLE:
+        raise HTTPException(422, f"Valeur attendue ({LONGUEUR_LIBELLE} caractères au plus)")
     if dimension == "site":
         if type_site not in TYPES_SITE:
             raise HTTPException(422, "Type de site obligatoire : " + ", ".join(TYPES_SITE))
@@ -1121,22 +1147,28 @@ def _nouvelles_valeurs(db: Session, lot_id: int) -> tuple:
     """Lignes brutes du lot, position des colonnes et valeurs existantes de chaque liste (ajouts du lot compris)."""
     lot = _get_lot(db, lot_id)
     if not lot.feuille:
-        return [], {}, {}, ([], {})
+        return [], {}, {}, ([], {}, {})
     refs = _refs_du_lot(db, lot)
     existantes = {c: sorted(set(getattr(refs, DIM_REFS[d]).values()), key=norm)
                   for c, (d, _m, _f) in COLONNES_REF.items()}
     existantes["Poste"] = sorted(set(_ids(db, Poste)) | set((lot.feuille.get("ajouts") or {}).get("poste", {})), key=norm)
     deps = {d.id: d.libelle for d in db.scalars(select(Departement).where(Departement.actif))}
     du_fichier = {s: deps[i] for s, i in _departements_des_services(db, lot).items() if i in deps}
+    # département cité par le fichier mais absent de la liste : proposé comme nouveau département (§10.3)
+    idx = _index_departements(db)
+    du_fichier |= {s: (" ".join(d.split()), True) for s, d in ((lot.feuille or {}).get("departements") or {}).items()
+                   if d and d.strip() and norm(d) not in idx}
+    # anciens noms (alias de renommage) des départements actifs : l'écran les reconnaît comme le même département
+    anciens = {n: d.libelle for n, d in idx.items() if d.actif and n != norm(d.libelle)}
     return (lot.feuille["lignes"], colonnes(lot.feuille["entetes"], refs), existantes,
-            (sorted(deps.values(), key=norm), du_fichier))
+            (sorted(deps.values(), key=norm), du_fichier, anciens))
 
 
 def _proposition_nouvelle(nouvelles: tuple, col: str | None, valeur: str) -> dict:
     """Valeur absente d'une liste : liste où l'ajouter, toutes ses lignes (la décision vaut pour toutes) et la
     valeur existante la plus ressemblante, à proposer en remplacement. Service : départements où le rattacher et
     celui que le fichier lui donne (§16)."""
-    rows, cols, existantes, (deps, du_fichier) = nouvelles
+    rows, cols, existantes, (deps, du_fichier, anciens) = nouvelles
     prop: dict = {"dimension": "poste" if col == "Poste" else COLONNES_REF[col][0]} if col in PRECEDENT else {}
     j = cols.get(col)
     if j is not None:
@@ -1145,10 +1177,15 @@ def _proposition_nouvelle(nouvelles: tuple, col: str | None, valeur: str) -> dic
     meilleur = max(scores, default=(0, None))
     if meilleur[0] >= SEUIL_VALEUR_PROCHE:
         prop["proche"] = meilleur[1]
-    if prop.get("dimension") == "service" and deps:
-        prop["departements"] = deps
+    if prop.get("dimension") == "service":  # liste vide comprise : « Nouveau département » reste possible
+        prop["departements"], prop["longueur_max"] = deps, LONGUEUR_LIBELLE
+        if anciens:
+            prop["anciens_noms"] = anciens
         if dep := du_fichier.get(norm(valeur)):
-            prop["departement"] = dep
+            if isinstance(dep, tuple):
+                prop["departement_nouveau"] = dep[0]
+            else:
+                prop["departement"] = dep
     return prop
 
 
@@ -1347,6 +1384,7 @@ def apercu(db: Session, lot_id: int) -> dict:
             "effaces": sum(1 for x in lignes for c in x["changements"]
                            if c["apres"] is None and c["avant"] is not None),
             "nouveaux_salaries": sorted(nouveaux),
+            "creations": _creations(db, lot),
             "employes": {"total": len(tous), "nouveaux": len(nouveaux), "existants": len(tous - nouveaux)},
             "total_lot": str(sum((Decimal(x["total_apres"]) for x in lignes), Decimal(0))),
             "absents": absents[:100], "nb_absents": len(absents) - nb_sorties, "nb_sorties": nb_sorties,
@@ -1370,6 +1408,21 @@ def _absents_du_lot(db: Session, presents: set[Cle], periodes: set[tuple[int, in
         sortie += [{"annee": a, "mois": m, "matricule": mat, "nom": nom}
                    for mat, mn, nom in db.execute(q) if (a, m, mn) not in presents]
     return sortie
+
+
+def _creations(db: Session, lot: LotImport) -> list[dict]:
+    """Valeurs ajoutées aux listes dans le lot, encore absentes : créées à l'intégration (visibles avant)."""
+    sortie, deps = [], {}
+    idx_deps = _index_departements(db)
+    for dim, valeurs in ((lot.feuille or {}).get("ajouts") or {}).items():
+        connus = {norm(k) for k in _ids(db, DIM_MODELS[dim])}
+        for v, comp in valeurs.items():
+            if norm(v) in connus:
+                continue
+            sortie.append({"liste": dim, "valeur": v, "precision": comp})
+            if dim == "service" and comp and norm(comp) not in idx_deps:
+                deps.setdefault(norm(comp), comp)
+    return [*({"liste": "departement", "valeur": d, "precision": None} for d in deps.values()), *sortie]
 
 
 def _departements_des_services(db: Session, lot: LotImport) -> dict[str, int]:
@@ -1479,7 +1532,23 @@ def valider_lot(db: Session, user_id: int | None, lot_id: int, garder: set[Cle] 
         connus = {norm(k) for k in _ids(db, model)}
         dep_de = _departements_des_services(db, lot) if dim == "service" else {}
         # département choisi encore actif ; sinon (désactivé depuis) celui du fichier
-        dep_id = {k: d.id for k, d in _index_departements(db).items() if d.actif} if dim == "service" else {}
+        idx_deps = _index_departements(db) if dim == "service" else {}
+        dep_id = {k: d.id for k, d in idx_deps.items() if d.actif}
+        if dim == "service":  # « Nouveau département » choisi pour un service créé : créé maintenant seulement
+            for v, dep in valeurs.items():
+                if dep and norm(v) not in connus and norm(dep) not in idx_deps:
+                    obj = Departement(libelle=dep)
+                    try:
+                        with db.begin_nested():
+                            db.add(obj)
+                            db.flush()
+                    except IntegrityError:
+                        raise HTTPException(409, f"Le département « {dep} » vient d'être créé par ailleurs : "
+                                                 "relancez l'intégration") from None
+                    audit.record(db, user_id, "create", "ref_departement", obj.id, None,
+                                 {"libelle": dep, "lot_import": lot.id})
+                    idx_deps[norm(dep)] = obj
+                    dep_id[norm(dep)] = obj.id
         for v, type_site in valeurs.items():
             if norm(v) not in connus:
                 if dim == "site":

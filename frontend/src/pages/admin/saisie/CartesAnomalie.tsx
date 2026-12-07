@@ -40,6 +40,36 @@ const GENERIQUES: Record<string, string> = {
 
 interface Carte { id: string; points: AnomalieLot[]; multi: boolean }
 
+/** Valeur de la liste des départements qui ouvre le champ « Nom du nouveau département ». */
+const NOUVEAU_DEP = '__nouveau__'
+
+/** Nom comparable : sans accents, espaces réduits, minuscules (comme le serveur). */
+const comparable = (v: string) => v.normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase()
+
+/** Distance d'édition entre deux noms comparables. */
+function distance(a: string, b: string) {
+  let prec = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    const cour = [i]
+    for (let j = 1; j <= b.length; j++) cour[j] = Math.min(prec[j] + 1, cour[j - 1] + 1, prec[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    prec = cour
+  }
+  return prec[b.length]
+}
+
+/** Nouveau département saisi : département existant de même nom ou d'ancien nom, sinon le plus proche (faute de frappe probable). */
+export function departementVoisin(nom: string, deps: string[], anciens: Record<string, string> = {}): { meme?: string; proche?: string } {
+  const n = comparable(nom)
+  if (!n) return {}
+  const meme = deps.find((d) => comparable(d) === n) ?? Object.entries(anciens).find(([a]) => comparable(a) === n)?.[1]
+  if (meme) return { meme }
+  const proche = deps.find((d) => {
+    const c = comparable(d)
+    return c.includes(n) || n.includes(c) || distance(c, n) <= Math.max(1, Math.floor(Math.max(c.length, n.length) / 5))
+  })
+  return proche ? { proche } : {}
+}
+
 export function titreCarte(a: AnomalieLot) {
   const t = TITRES[a.code] ?? 'Point à vérifier'
   if (a.code === 'REFERENTIEL_INCONNU' && a.colonne) return `${a.colonne} « ${a.valeur ?? ''} » absent de la liste`
@@ -346,6 +376,9 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
   const [choisi, setChoisi] = useState<string | null>(reco?.id ?? null)
   const [saisie, setSaisie] = useState('')
   const [complement, setComplement] = useState('')
+  // « ＋ Nouveau département… » : nom saisi, créé à l'intégration seulement.
+  const [nomDep, setNomDep] = useState('')
+
   const avec = (o: Option | undefined) => (o ? points.filter((a) => o.pour(a) || o.extra === 'vide' || o.extra === 'saisie') : [])
   const [cochees, setCochees] = useState<Set<number>>(() => new Set(avec(reco).filter((a) => conseille(reco!, a)).map((a) => a.ligne!)))
   const option = opts.find((o) => o.id === choisi)
@@ -353,7 +386,11 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
   const ajout = option?.id === 'creer' ? d0?.ajout : undefined
   const rattache = option?.id === 'rattacher' ? d0?.rattacher : undefined
   const deps = ajout?.dimension === 'service' ? ajout.departements ?? [] : []
-  const besoin = ajout?.dimension === 'site' ? 'type' : ajout?.dimension === 'poste' ? 'activite' : deps.length ? 'departement'
+  // Nom saisi égal à un département existant : le service y est rattaché, rien n'est créé.
+  const voisin: { meme?: string; proche?: string } = complement === NOUVEAU_DEP ? departementVoisin(nomDep, deps, a0.proposition?.anciens_noms) : {}
+  const comp = complement === NOUVEAU_DEP ? voisin.meme ?? nomDep.replace(/\s+/g, ' ').trim() : complement
+  const besoin = ajout?.dimension === 'site' ? 'type' : ajout?.dimension === 'poste' ? 'activite'
+    : deps.length || complement === NOUVEAU_DEP ? 'departement'
     : rattache ? 'cible' : null
   const sans = new Set(multi && reco ? points.filter((a) => !conseille(reco, a)).map((a) => a.ligne!) : [])
   const cibles = multi ? points.filter((a) => cochees.has(a.ligne!)) : points
@@ -362,7 +399,7 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
   const paires = option && !extra ? cibles.map((a) => [a, option.pour(a)] as const).filter((x): x is Paire => x[1] != null) : []
   const exclues = option && !extra ? cibles.filter((a) => !option.pour(a)) : []
   const nb = extra ? cibles.length : paires.length
-  const pret = option != null && nb > 0 && (!besoin || complement !== '') && (option.extra !== 'saisie' || saisie.trim() !== '')
+  const pret = option != null && nb > 0 && (!besoin || comp !== '') && (option.extra !== 'saisie' || saisie.trim() !== '')
   const { setPlan, occupe, lectureSeule } = edition
   // Revenir à la valeur du fichier efface la modification (comme dans le détail d'un point).
   const modifier = (n: number, brut: Record<string, string | null>) => (col: string, v: string | null) => setPlan((p) => {
@@ -383,7 +420,7 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
     const pts = partout ? a0.proposition!.lignes!.filter((n) => n === a0.ligne || !retirees.has(n)).map((n) => ({ ...a0, ligne: n }))
       : extra ? cibles : paires.map(([a]) => a)
     // Valeur créée : son complément figure dans le journal (« …, rattaché au département X »).
-    const suite = ajout && complement ? (ajout.dimension === 'service' ? `, rattaché au département ${complement}`
+    const suite = ajout && comp ? (ajout.dimension === 'service' ? `, rattaché au ${complement === NOUVEAU_DEP && !voisin.meme ? 'nouveau ' : ''}département ${comp}`
       : ajout.dimension === 'site' ? `, type ${TYPES_SITE.find(([v]) => v === complement)?.[1] ?? complement}`
         : ajout.dimension === 'poste' ? `, activité ${complement}` : '') : ''
     const texte = `${libelle}${suite}${lignesTxt(pts)}`
@@ -398,7 +435,7 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
       const s = poser(paires, p)
       if (ajout?.dimension === 'site') return { ...s, typeSite: { ...s.typeSite, [ajout.valeur]: complement } }
       if (ajout?.dimension === 'poste') return { ...s, activitePoste: { ...s.activitePoste, [ajout.valeur]: complement } }
-      if (ajout?.dimension === 'service' && complement) return { ...s, departementService: { ...s.departementService, [ajout.valeur]: complement } }
+      if (ajout?.dimension === 'service' && comp) return { ...s, departementService: { ...s.departementService, [ajout.valeur]: comp } }
       if (rattache) return { ...s, rattache: { ...s.rattache, [`${rattache.dimension}|${rattache.valeur}`]: complement } }
       return s
     }, texte)
@@ -412,13 +449,16 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
   const toutes = points.every((a) => cochees.has(a.ligne!))
   // Emploi nouveau : activité majoritaire du département présélectionnée quand elle est sûre (§9.4, §15).
   const act = a0.proposition?.activite
-  // Service créé : département que le fichier donne au service, s'il est dans la liste (§16).
+  // Service créé : département que le fichier donne au service, s'il est dans la liste (§16) ;
+  // absent de la liste : « Nouveau département » pré-rempli avec ce nom (§10.3).
   const depFichier = a0.proposition?.departement && a0.proposition.departements?.includes(a0.proposition.departement) ? a0.proposition.departement : ''
+  const depNouveauFichier = a0.proposition?.departement_nouveau ?? ''
   const activiteSure = act?.sur ? ACTIVITES_POSTE.find((v) => v.toLowerCase() === act.valeur.toLowerCase()) ?? '' : ''
   const choisirOption = (o: Option) => {
     setChoisi(o.id)
     const dim = o.id === 'creer' ? o.pour(a0)?.ajout?.dimension : undefined
-    setComplement(dim === 'poste' ? activiteSure : dim === 'service' ? depFichier : '')
+    setComplement(dim === 'poste' ? activiteSure : dim === 'service' ? depFichier || (depNouveauFichier ? NOUVEAU_DEP : '') : '')
+    if (dim === 'service' && !depFichier && depNouveauFichier) setNomDep(depNouveauFichier)
     if (multi) setCochees(new Set(avec(o).filter((a) => o.id !== reco?.id || conseille(o, a)).map((a) => a.ligne!)))
   }
   // Valeur que la solution choisie mettrait dans chaque cellule de la ligne (lignes cochées seulement).
@@ -439,7 +479,7 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
   return (
     <article className={`pb ${bloquant ? 'bloquant' : 'verifier'}`} aria-labelledby={`${id}-t`}>
       <div className="pb-tete">
-        <h4 id={`${id}-t`}>{titre}<span className={`niveau ${bloquant ? 'bloquant' : 'verifier'}`}>{bloquant ? '⛔ Bloquant' : '⚠ À vérifier'}</span></h4>
+        <h4 id={`${id}-t`}>{titre}<span className={`niveau ${bloquant ? 'bloquant' : 'verifier'}`}><span aria-hidden="true">{bloquant ? '⛔ ' : '⚠ '}</span>{bloquant ? 'Bloquant' : 'À vérifier'}</span></h4>
         <span className="rang">{deja > 0 ? `${pluriel(deja, 'ligne')} déjà traitée${deja > 1 ? 's' : ''} · ` : ''}{rang}</span>
       </div>
       {multi
@@ -455,7 +495,8 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
         ? (
           <LigneFichier fleches numeros signalee={a0.ligne ?? nums[0]} cible={a0.colonne} restants={edition.restants} enCours={occupe}
             colonnes={nums.length > 1 ? [...new Set(donnees.flatMap((d) => Object.keys(d.montants)))] : undefined}
-            coches={multi ? { cochees, sans, basculer: (n) => setCochees((s) => { const t = new Set(s); if (t.has(n)) t.delete(n); else t.add(n); return t }) } : undefined}
+            coches={multi ? { cochees, sans, basculer: (n) => setCochees((s) => { const t = new Set(s); if (t.has(n)) t.delete(n); else t.add(n); return t }),
+              toutes, basculerToutes: () => setCochees(new Set(toutes ? [] : points.map((a) => a.ligne!))) } : undefined}
             rangs={donnees.map((l) => ({
               num: l.ligne, l, points: tous.filter((x) => x.ligne === l.ligne), modifs: edition.lignes[l.ligne],
               onModifie: l.brut && !lectureSeule ? modifier(l.ligne, l.brut) : undefined, proposes: proposes(l.ligne),
@@ -520,22 +561,35 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
                     {ajout?.dimension === 'poste' && act && (
                       <p className="note">{`Les emplois ${act.departement ? `du département ${act.departement}` : 'de ce département'} sont à ${act.part} % en ${act.valeur}${act.sur ? ' : activité présélectionnée.' : '.'}`}</p>
                     )}
-                    {ajout?.dimension === 'service' && deps.length > 0 && (
-                      <label>Département de rattachement <span className="oblig">obligatoire</span>
-                        <select value={complement} aria-required="true" onChange={(e) => setComplement(e.target.value)}>
-                          <option value="" disabled>Choisir…</option>
+                    {ajout?.dimension === 'service' && (
+                      <label>Département de rattachement {deps.length > 0 && <span className="oblig">obligatoire</span>}
+                        <select value={complement} aria-required={deps.length > 0} onChange={(e) => setComplement(e.target.value)}>
+                          {deps.length > 0 ? <option value="" disabled>Choisir…</option> : <option value="">Aucun (service sans département)</option>}
                           {deps.map((v) => <option key={v} value={v}>{v}</option>)}
+                          <option value={NOUVEAU_DEP}>＋ Nouveau département…</option>
                         </select>
                       </label>
                     )}
+                    {ajout?.dimension === 'service' && complement === NOUVEAU_DEP && (
+                      <label>Nom du nouveau département <span className="oblig">obligatoire</span>
+                        <input type="text" size={22} maxLength={a0.proposition?.longueur_max} value={nomDep} aria-required="true"
+                          aria-describedby={`${id}-dep`} onChange={(e) => setNomDep(e.target.value)} />
+                      </label>
+                    )}
+                    {ajout?.dimension === 'service' && complement === NOUVEAU_DEP && (
+                      <p className="note" id={`${id}-dep`} role="status">{voisin.meme
+                        ? `« ${voisin.meme} » existe déjà : le service y sera rattaché, aucun département n’est créé.`
+                        : voisin.proche ? `Nom proche de « ${voisin.proche} » : vérifiez qu’il ne s’agit pas du même département.`
+                          : depNouveauFichier && nomDep === depNouveauFichier ? 'Pré-rempli avec le département du fichier, absent de la liste.' : ''}</p>
+                    )}
                     {ajout?.dimension === 'service' && (
-                      <p className="note">{deps.length === 0
-                        ? 'Aucun département n’est défini : le service est créé sans département.'
+                      <p className="note">{deps.length === 0 && complement !== NOUVEAU_DEP
+                        ? 'Aucun département n’est défini : le service est créé sans département, sauf si vous en créez un.'
                         : `${depFichier && complement === depFichier ? 'Pré-rempli avec le département du fichier. ' : ''}Le service sera visible par les comptes qui voient tout ou ce département ; les comptes limités à certains services ne le verront que si vous le leur accordez.`}</p>
                     )}
                     <p className="note">{sansPoste
                       ? 'L’activité est enregistrée avec la paie ; « Annuler » la retire.'
-                      : 'Créé seulement à l’enregistrement ; « Annuler » le retire.'}</p>
+                      : 'Créé seulement à l’intégration ; « Annuler » le retire.'}</p>
                   </div>
                 )}
               </div>
@@ -546,13 +600,7 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
           )}
           <div className="solution-pied">
             {multi
-              ? (
-                <label className="aide-coche">
-                  <input type="checkbox" checked={toutes} disabled={occupe}
-                    onChange={() => setCochees(new Set(toutes ? [] : points.map((a) => a.ligne!)))} />
-                  Cocher toutes les lignes
-                </label>
-              )
+              ? <span className="aide-coche">Les lignes traitées disparaissent ; les autres restent ici.</span>
               : <span />}
             <Bouton className="bouton-valider" disabled={!pret || occupe} onClick={valider}>
               {multi ? (nb === 1 ? 'Appliquer à la ligne cochée (1)' : `Appliquer aux lignes cochées (${nb})`) : 'Appliquer'}

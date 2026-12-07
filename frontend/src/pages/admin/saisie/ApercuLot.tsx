@@ -14,6 +14,8 @@ import Volet from './Volet'
 const cle = (l: LigneApercu) => `${l.annee}-${l.mois}-${l.matricule}`
 const periode = (l: { annee: number; mois: number }) => `${MOIS[l.mois - 1]} ${l.annee}`
 const s = (n: number) => (n > 1 ? 's' : '')
+/** Nom affiché des listes où le lot ajoute des valeurs. */
+const LISTES: Record<string, string> = { departement: 'Département', service: 'Service', site: 'Site', poste: 'Emploi', activite: 'Activité', type_contrat: 'Type de contrat' }
 const val = (v: string | null) => (v === null ? '(vide)' : /^-?\d/.test(v) ? valeurBrute(v) : v)
 
 interface Props {
@@ -235,6 +237,20 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
                 <tbody>
                   {d.nouveaux_salaries.map((m) => (
                     <tr key={m}><td>{matriculeAffiche(m) || "—"}</td><td>{d.lignes.find((l) => l.matricule === m)?.nom}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </Volet>
+          )}
+          {(d.creations?.length ?? 0) > 0 && (
+            <Volet titre="Ajouts aux listes" valeur={d.creations!.length} resume="valeurs nouvelles : créées à l’intégration seulement"
+              ouvert={ouvert === 'creations'} onOuvrir={() => setChoixVolet('creations')}>
+              <table className="dense">
+                <thead><tr><th scope="col">Liste</th><th scope="col">Valeur</th><th scope="col">Précision</th></tr></thead>
+                <tbody>
+                  {d.creations!.map((c) => (
+                    <tr key={`${c.liste}|${c.valeur}`}><td>{LISTES[c.liste] ?? c.liste}</td><td>{c.valeur}</td>
+                      <td>{c.precision ? (c.liste === 'service' ? `département ${c.precision}` : c.liste === 'site' ? `type ${c.precision}` : `activité ${c.precision}`) : '—'}</td></tr>
                   ))}
                 </tbody>
               </table>
