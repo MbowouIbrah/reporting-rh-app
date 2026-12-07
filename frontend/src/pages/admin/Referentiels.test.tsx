@@ -30,7 +30,7 @@ const servir = (a: Appel) => {
   if (a.url.endsWith('/departement')) return { valeurs: DEPARTEMENTS, alias: [] }
   return { valeurs: a.url.endsWith('/site') ? SITES : SERVICES, alias: [] }
 }
-const page = <Referentiels />
+const page = <Referentiels page="sites" />
 const ecritures = (appels: Appel[]) => appels.filter((a) => a.method !== 'GET')
 
 afterEach(() => vi.restoreAllMocks())
@@ -59,7 +59,7 @@ test('types de contrat : liste fixe en lecture seule, Stage compris', async () =
 test('sans droit sur les sites et services : renvoyé au premier onglet d’administration permis', async () => {
   monter(
     <Routes>
-      <Route path="/admin/referentiels" element={<RequireAuth perm="referentiel:write"><Referentiels /></RequireAuth>} />
+      <Route path="/admin/referentiels" element={<RequireAuth perm="referentiel:write"><Referentiels page="sites" /></RequireAuth>} />
       <Route path="/admin" element={<p>Données</p>} />
     </Routes>,
     ['saisie:write'], servir, '/admin/referentiels',

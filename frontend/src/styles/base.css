@@ -1576,13 +1576,66 @@ table.tableau-squelette td { height: 2.1em; }
   .filtres-titre { flex-basis: 100%; border-right: 0; padding-right: 0; }
 }
 
-/* Administration : barre d'onglets soulignés au-dessus de l'en-tête qu'ils pilotent (titre + rôle de la section) */
-.admin-onglets { display: flex; flex-wrap: wrap; margin: 0 0 var(--sp-3); border-bottom: 1px solid var(--rule-strong); }
-.admin-onglets a { margin-bottom: -1px; padding: 10px 18px 8px; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; color: var(--muted); font-size: var(--fs-md); font-weight: var(--fw-bold); text-decoration: none; }
-.admin-onglets a:hover { background: var(--surface-hover); color: var(--navy); }
-.admin-onglets a[aria-current='page'] { border-bottom-color: var(--red); color: var(--navy); }
-.admin-onglets a:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
-.admin-excel .admin-entete { margin: 0 0 var(--sp-3); }
+/* Administration */
+/* Fil d'Ariane « Administration › Page ▾ » : le nom de la page ouvre la liste groupée des pages (fermée par défaut) */
+.fil { position: relative; z-index: 50; display: flex; gap: 8px; align-items: center; margin: 0 0 10px; color: var(--muted); font-size: var(--fs-sm); }
+.fil > a { min-height: 24px; display: inline-flex; align-items: center; color: var(--navy-3); font-weight: var(--fw-bold); text-decoration: none; }
+.fil > a:hover { text-decoration: underline; }
+.fil .sep { color: var(--muted); }
+.fil .selecteur { display: inline-flex; gap: 8px; align-items: center; min-height: 24px; padding: 3px 10px; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); font: inherit; font-weight: var(--fw-bold); cursor: pointer; }
+.fil .selecteur:hover { background: var(--surface-hover); }
+.menu-pages { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; width: 640px; max-width: calc(100vw - 32px); padding: 6px 0; background: var(--paper); border: 1px solid var(--rule-strong); box-shadow: 0 8px 24px rgba(15, 23, 42, .18); }
+.menu-pages[hidden] { display: none; }
+.menu-pages .groupes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.groupe-pages h3 { margin: 10px 14px 4px; color: var(--muted); font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; }
+.groupe-pages a { display: grid; grid-template-columns: 1fr 14px; gap: 2px 10px; align-items: center; padding: 8px 14px; border-left: 3px solid transparent; color: var(--ink); text-decoration: none; }
+.groupe-pages a:hover { background: var(--surface-hover); }
+.groupe-pages a[aria-current='page'] { border-left-color: var(--red); background: var(--paper-3); }
+.groupe-pages .chev { color: var(--muted); }
+@media (max-width: 720px) { .menu-pages .groupes { grid-template-columns: 1fr; } }
+.admin-excel .admin-entete { display: flex; align-items: flex-end; gap: var(--sp-4); margin: 0 0 var(--sp-3); }
+.admin-entete .droite { margin-left: auto; display: flex; gap: 8px; }
+
+/* Accueil de l'Administration : cartes qui naviguent (liseré = état), puis le tableau des mois de l'année */
+.hub-cartes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; align-items: stretch; }
+@media (max-width: 900px) { .hub-cartes { grid-template-columns: 1fr; } .hierarchie { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 8px; } }
+.hc { min-width: 0; padding: 10px 14px; background: var(--paper); border: 1px solid var(--rule); border-top: 3px solid var(--rule-strong); }
+.hc.struct { grid-column: 1 / -1; }
+.hc.ko { border-top-color: var(--red); } .hc.att { border-top-color: var(--warning); } .hc.info { border-top-color: var(--info); } .hc.ok { border-top-color: var(--success); }
+.hc-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.hc h2 { margin: 0; color: var(--muted); font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; }
+.hc h2 a { min-height: 24px; display: inline-flex; align-items: center; color: inherit; text-decoration: none; }
+.hc h2 a:hover { color: var(--ink); text-decoration: underline; }
+.hc-chiffre { margin: 0; white-space: nowrap; color: var(--muted); font-size: var(--fs-sm); }
+.hc-val { color: var(--ink); font: 700 var(--fs-xl)/1 var(--font-display); }
+.hc-sous { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-xs); }
+.hc-sous a { color: var(--navy-3); text-decoration: none; } .hc-sous a:hover { text-decoration: underline; }
+.hc-pb { list-style: none; display: grid; gap: 4px; margin: 8px 0 0; padding: 0; }
+.hc-pb a { display: grid; grid-template-columns: 16px 1fr 8px; gap: 6px; align-items: center; padding: 4px 8px; background: var(--paper-3); color: var(--ink); font-size: var(--fs-sm); text-decoration: none; }
+.hc-pb a:hover { background: var(--surface-hover); } .hc-pb a:hover span:nth-child(2) { text-decoration: underline; }
+.hc-pb .ic { text-align: center; } .hc-pb li.ko .ic { color: var(--red); } .hc-pb li.att .ic { color: var(--warning); } .hc-pb li.info .ic { color: var(--info); }
+.hc-pb li.ko a { background: var(--red-soft); color: var(--red-deep); font-weight: 700; }
+.hc-pb .chev { color: var(--muted); }
+.hc-ok { margin: 8px 0 0; color: var(--success); font-size: var(--fs-sm); font-weight: 700; }
+.hierarchie { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 8px 0 0; padding: 0; }
+.hierarchie li { position: relative; display: grid; gap: 1px; min-width: 0; padding: 0 10px 0 0; }
+.hierarchie li + li { padding-left: 16px; } .hierarchie li + li::before { content: '›'; position: absolute; left: 2px; top: -2px; color: var(--muted); font-size: 18px; }
+.hierarchie a { color: var(--ink); font-size: var(--fs-sm); text-decoration: none; } .hierarchie a:hover { text-decoration: underline; }
+.hierarchie small { color: var(--muted); font-size: 11px; line-height: 1.3; }
+.admin-accueil .bloc { position: relative; overflow-x: clip; margin-bottom: 20px; background: var(--paper); border: 1px solid var(--rule); }
+.admin-accueil .bloc > h2 { display: flex; gap: 8px; align-items: center; margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--rule); font-size: var(--fs-sm); letter-spacing: .05em; text-transform: uppercase; }
+.admin-accueil .bloc > h2 .lien-droite { margin-left: auto; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.admin-accueil .bloc > h2 a { color: var(--navy-3); }
+.admin-accueil .bloc-vide { margin: 0; padding: 12px 16px; color: var(--muted); }
+.annee th { text-align: left; }
+.annee tbody tr { cursor: pointer; } .annee tbody th a { color: var(--ink); text-decoration: none; } .annee tbody tr:hover th a { text-decoration: underline; }
+.annee td:last-child { color: var(--muted); }
+.annee .c { white-space: nowrap; } .annee .c.ok { color: var(--success); } .annee .c.att { color: var(--warning); font-weight: 700; } .annee .c.ko { color: var(--red-deep); font-weight: 700; } .annee .c.vide { color: var(--muted); }
+.admin-accueil .statut { padding: 2px 8px; font-size: var(--fs-xs); font-weight: 700; white-space: nowrap; }
+.admin-accueil .statut.actif { background: var(--success-soft); color: var(--success); }
+.admin-accueil .statut.inactif { background: var(--paper-3); color: var(--muted); }
+.admin-accueil .statut.manque { background: var(--warning-soft); color: var(--warning); }
+.admin-accueil .statut.ko { background: var(--red); color: #fff; }
 .admin-excel .admin-entete .bandeau-titre { margin: 0 0 2px; }
 .admin-entete p { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 .admin-excel .panneau { flex: 0 1 auto; margin-bottom: var(--sp-3); }

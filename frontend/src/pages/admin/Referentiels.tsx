@@ -9,7 +9,7 @@ import {
   type DimensionRef,
   type ValeurRef,
 } from '../../api/admin'
-import AdminNav from '../../components/AdminNav'
+import EnteteAdmin, { type PageAdmin } from '../../components/EnteteAdmin'
 import { Panneau } from '../../components/BlocsRapport'
 import Etat, { etatErreur } from '../../components/Etat'
 import { LIBELLE_TYPE_SITE } from '../../components/FiltresPeriode'
@@ -313,10 +313,11 @@ function Postes() {
   )
 }
 
-export default function Referentiels() {
+/** Sites, services, postes et rubriques : écran commun en attendant leurs pages propres (étapes I5, I6). */
+export default function Referentiels({ page }: { page: Extract<PageAdmin, 'sites' | 'services' | 'postes' | 'rubriques'> }) {
   return (
     <section className="page-ecran rapport-excel admin-excel">
-      <AdminNav />
+      <EnteteAdmin page={page} phrase="Sites, services et colonnes des fichiers d’import, utilisés dans les rapports et les droits." />
       <div className="admin-duo admin-trio">
         <Bloc dim="site" titre="Sites" singulier="site" />
         <Bloc dim="service" titre="Services" singulier="service" />

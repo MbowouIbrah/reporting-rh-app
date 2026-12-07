@@ -206,4 +206,13 @@ Ordre demandé par l'utilisateur (04/12) : accueil, puis Renseigner des données
 ## 10. Décisions (v5)
 Tranchées par l'utilisateur le 04/12 : accueil à cartes puis tableau ; fil d'Ariane « Administration › Page ▾ », pas de menu latéral ; « Mois renseignés » et « Imports de la paie » fondus dans « Renseigner des données » ; cartes filtrantes et filtres seulement dans Employés ; bouton « Modifier » en fin de ligne ; Utilisateurs et Données identiques à l'écran actuel. Reste : validation de la maquette haute fidélité (registre, étape 5).
 
+Tranche 1, implémentation (07/12) :
+- Mois du tableau = mois terminés de l'année (jusqu'au mois précédent pour l'année en cours).
+- Groupe « ✓ Validé » = chaque indicateur a une valeur complète (cases du périmètre) ; un groupe en partie renseigné est « ⚠ Manquant » ; Objectifs = objectifs CA/marge + objectifs d'activité ; colonnes financières masquées sans droit marge.
+- Budgets « ✓ Validé » = au moins un budget saisi pour le mois.
+- « Validé le » = date d'intégration du dernier lot de paie du mois, affichée seulement si le mois est validé (pas de notion de validation en base).
+- Carte « Renseigner des données » : « N à traiter » = mois non validés ayant au moins une donnée attendue ; bloquant = paie à corriger. La pastille « colonnes de paie sans rubrique » attend la tranche 6.
+- « Sans service » = employé payé le dernier mois dont la fiche n'a pas de service. « Établissement sans site » n'est pas compté par l'accueil : il reste porté par l'alerte d'import.
+- Sites, Services, Postes, Rubriques ont déjà leur adresse (`/admin/sites`…) et montrent l'écran commun actuel jusqu'aux tranches 5 et 6 ; `/admin/referentiels` y renvoie.
+
 Sources : Personio, nouvelle page d'accueil des paramètres (community.personio.com, *New in Personio: the new settings homepage*) ; Shopify, *Interstitial nav* (shopify.dev/docs/api/app-home/latest/patterns/compositions/interstitial-nav) ; NN/g, *Local navigation* (nngroup.com/articles/local-navigation) ; NN/g, *Mobile navigation patterns* (nngroup.com/articles/mobile-navigation-patterns) ; modules et forum Odoo sur le menu « Configuration » (apps.odoo.com, odoo.com/forum).

@@ -171,3 +171,35 @@ export const useModifierCorrespondance = () =>
     api<LigneCorrespondance>(`/parametrage/correspondance-paie/${id}`, json('PUT', b)))
 export const useSupprimerCorrespondance = () =>
   useEcriture((id: number) => api(`/parametrage/correspondance-paie/${id}`, { method: 'DELETE' }))
+
+// ---- accueil de l'Administration ----
+/** État d'une case du tableau « Données de l'année » (calculé par le serveur). */
+export type EtatCase = 'ok' | 'att' | 'vide' | 'ko' | 'conf' | 'enc'
+export type EtatMois = 'valide' | 'a_corriger' | 'a_confirmer' | 'en_cours' | 'incomplet' | 'aucune'
+export type GroupeSynthese = 'financier' | 'activite' | 'objectifs'
+export interface MoisSynthese {
+  mois: number
+  paie: EtatCase
+  financier?: EtatCase
+  activite?: EtatCase
+  objectifs?: EtatCase
+  budgets: EtatCase
+  etat: EtatMois
+  valide_le: string | null
+}
+export interface Synthese {
+  annee: number
+  donnees?: { colonnes: GroupeSynthese[]; mois: MoisSynthese[]; mois_urgent: number; aucune_paie: boolean }
+  employes?: { annee: number | null; mois: number | null; actifs: number; arrivees: number; departs: number; sans_service: number }
+  utilisateurs?: { total: number; actifs: number; desactives: number; provisoires: number }
+  structure?: {
+    sites: Partial<Record<'principal' | 'agence' | 'deporte', number>>
+    departements: string[]
+    services: number
+    productifs: number
+    postes: number
+    postes_a_classer: number
+  }
+}
+export const useSynthese = () =>
+  useQuery({ queryKey: ['admin', 'synthese'], queryFn: () => api<Synthese>('/admin/synthese'), retry: queryRetry })

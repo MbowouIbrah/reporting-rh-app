@@ -7,7 +7,7 @@ import {
   useSupprimerCorrespondance,
   type LigneCorrespondance,
 } from '../../api/admin'
-import AdminNav from '../../components/AdminNav'
+import EnteteAdmin from '../../components/EnteteAdmin'
 import { Panneau } from '../../components/BlocsRapport'
 import Etat, { etatErreur } from '../../components/Etat'
 import { Bouton, Champ, Confirmer } from '../../components/Kit'
@@ -67,7 +67,7 @@ export default function Correspondance() {
   const lignes = q.data ?? []
   return (
     <section className="page-ecran rapport-excel admin-excel">
-      <AdminNav />
+      <EnteteAdmin page="correspondance" phrase="Colonnes du fichier de paie additionnées dans chaque rubrique de l’application." />
       <Panneau titre="Colonnes de paie et rubriques">
         <p className="note">
           Chaque colonne du fichier de paie listée ici est additionnée dans la rubrique choisie. Plusieurs colonnes peuvent aller

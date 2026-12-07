@@ -153,7 +153,8 @@ def _donnees(
         ligne = {"mois": m, "paie": paie}
         for k, gs in colonnes.items():
             e = _etat_groupes(db, scope, pid, gs) if pid else None
-            ligne[k] = e or ("vide" if paie != "ok" else "att")
+            # Groupe en partie renseigné : « Manquant », comme un groupe vide d'un mois payé.
+            ligne[k] = "ok" if e == "ok" else "att" if e == "partiel" or paie == "ok" else "vide"
         budget = (
             pid is not None
             and db.scalar(select(Budget.id).where(Budget.periode_id == pid).limit(1)) is not None

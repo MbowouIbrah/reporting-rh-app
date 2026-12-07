@@ -10,6 +10,7 @@ import { Bouton, Carte, ChoixFichier, Confirmer } from '../../components/Kit'
 import { MOIS } from '../../lib/format'
 import type { Ligne } from '../../lib/grille'
 import ApercuLot from './saisie/ApercuLot'
+import EnteteAdmin from '../../components/EnteteAdmin'
 import BarreParcours from './saisie/BarreParcours'
 import CartesMois from './saisie/CartesMois'
 import SaisieBudgets from './saisie/SaisieBudgets'
@@ -81,7 +82,7 @@ export default function Saisie() {
     grille.current = null
     apresImport(qc)
     const enregistrement: Enregistrement = { lot: lot.id, fichier: lot.fichier_nom, lignes: enregistrees }
-    navigate('/admin', { state: { enregistrement } })
+    navigate('/admin/donnees', { state: { enregistrement } })
   }
 
   const annees = Array.from({ length: 5 }, (_, i) => auj.getFullYear() - 3 + i)
@@ -89,8 +90,7 @@ export default function Saisie() {
   if (etape.e === 'depart') {
     return (
       <section className="page-ecran rapport-excel saisie-depart">
-        <BarreParcours libelle="Administration" vers="/admin" />
-        <h2 className="bandeau-titre">RENSEIGNER DES DONNÉES</h2>
+        <EnteteAdmin page="saisie" />
         <div className="filtres saisie-periode" role="group" aria-label="Période à renseigner">
           <label>
             Année

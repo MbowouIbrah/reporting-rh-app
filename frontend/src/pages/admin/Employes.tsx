@@ -10,7 +10,7 @@ import {
   type Fiche,
   type FicheIn,
 } from '../../api/admin'
-import AdminNav from '../../components/AdminNav'
+import EnteteAdmin from '../../components/EnteteAdmin'
 import { Panneau } from '../../components/BlocsRapport'
 import BoutonReinitialiser from '../../components/BoutonReinitialiser'
 import Etat, { etatErreur } from '../../components/Etat'
@@ -111,7 +111,7 @@ export default function Employes() {
 
   return (
     <section className="page-ecran rapport-excel admin-excel">
-      <AdminNav />
+      <EnteteAdmin page="employes" phrase="Fiches des salariés : création, rattachement au service et au site." />
       <div className="filtres" role="group" aria-label="Recherche">
         <label>
           Recherche

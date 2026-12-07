@@ -15,7 +15,7 @@ import {
   type Portee,
 } from '../../api/admin'
 import { useAuth } from '../../auth/AuthContext'
-import AdminNav from '../../components/AdminNav'
+import EnteteAdmin from '../../components/EnteteAdmin'
 import { Panneau } from '../../components/BlocsRapport'
 import BoutonReinitialiser from '../../components/BoutonReinitialiser'
 import Etat, { etatErreur } from '../../components/Etat'
@@ -518,7 +518,7 @@ export default function Utilisateurs() {
 
   return (
     <section className="page-ecran rapport-excel admin-excel">
-      <AdminNav />
+      <EnteteAdmin page="utilisateurs" phrase="Comptes de connexion : qui accède à l’application et ce que chacun voit." />
       <div className="filtres" role="group" aria-label="Recherche">
         <label>
           Recherche

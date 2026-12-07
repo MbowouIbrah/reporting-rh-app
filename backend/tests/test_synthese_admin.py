@@ -35,3 +35,13 @@ def test_mois_payes_arrivees_departs(make_client):
     assert d["mois_urgent"] == 1
     e = j["employes"]
     assert (e["mois"], e["actifs"], e["arrivees"], e["departs"]) == (2, 2, 1, 1)
+
+
+def test_groupe_partiel_affiche_manquant(make_client, monkeypatch):
+    from app.api import synthese as module
+
+    c = make_client(ADMIN)
+    charger(c, [ligne(MATRICULE="E1", Noms="A")])
+    monkeypatch.setattr(module, "_etat_groupes", lambda *a: "partiel")
+    m = synthese(c, annee=2026).json()["donnees"]["mois"][0]
+    assert (m["financier"], m["activite"], m["etat"]) == ("att", "att", "incomplet")

@@ -48,7 +48,8 @@ function phrase(lot: ImportATraiter) {
 export default function AlerteImport({ lots }: { lots: ImportATraiter[] }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const lot = pathname.startsWith(ECRAN_IMPORT) ? undefined : lots[0]
+  // Accueil de l'Administration : ses cartes portent déjà les problèmes.
+  const lot = pathname.startsWith(ECRAN_IMPORT) || pathname === '/admin' ? undefined : lots[0]
   const autres = lots.length - 1
   return (
     <div role="status" className={lot ? `alerte-import${lot.statut === 'pret' && !lot.code ? ' prete' : ''}` : undefined}>

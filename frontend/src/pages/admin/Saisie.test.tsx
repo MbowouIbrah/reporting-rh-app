@@ -114,7 +114,7 @@ function rendu(perms = ['import:read', 'marge:read']) {
         <MemoryRouter initialEntries={['/admin/saisie']}>
           <Routes>
             <Route path="/admin/saisie" element={<Saisie />} />
-            <Route path="/admin" element={<BandeauEnregistre />} />
+            <Route path="/admin/donnees" element={<BandeauEnregistre />} />
           </Routes>
         </MemoryRouter>
       </AuthProvider>
@@ -307,7 +307,7 @@ test('données du mois : CA et marge saisis à plat, case vide calculée depuis 
   expect(ca).toHaveAttribute('title', 'Somme des employés')
   expect(ca.closest('td')).toHaveClass('calcule')
   expect(marge.closest('td')).not.toHaveClass('calcule')
-  expect(screen.getByRole('link', { name: 'Détail par employé' })).toHaveAttribute('href', '/admin')
+  expect(screen.getByRole('link', { name: 'Détail par employé' })).toHaveAttribute('href', '/admin/donnees')
   const enregistrer = screen.getByRole('button', { name: 'Enregistrer' })
   expect(enregistrer).toBeDisabled() // rien de modifié
   fireEvent.change(ca, { target: { value: '-1' } })

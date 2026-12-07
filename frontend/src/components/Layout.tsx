@@ -7,7 +7,7 @@ import { prechargerGraphes } from '../lib/pagesDifferees'
 import AlerteImport, { useAlerteImport } from './AlerteImport'
 import BandeauConnexion from './BandeauConnexion'
 import Fond from './Fond'
-import { premierePageAdmin } from './AdminNav'
+import { accesAdmin } from './EnteteAdmin'
 import LienPage from './LienPage'
 import MenuProfil from './MenuProfil'
 
@@ -21,8 +21,8 @@ const ONGLETS = [
 export default function Layout() {
   const { can } = useAuth()
   useEffect(() => prechargerGraphes(), [])
-  // Administration : visible dès qu'un de ses onglets est accordé, et ouvre le premier d'entre eux.
-  const admin = premierePageAdmin(can)
+  // Administration : visible dès qu'un de ses droits est accordé ; ouvre son accueil.
+  const admin = accesAdmin(can)
   const enAdmin = useLocation().pathname.startsWith('/admin')
   const onglets = [
     ...ONGLETS.filter((o) => !o.perm || can(o.perm)),

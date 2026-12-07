@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import RequireAuth from './auth/RequireAuth'
+import { DROITS_ADMIN } from './components/EnteteAdmin'
 import Layout from './components/Layout'
 import LimiteErreur from './components/LimiteErreur'
 import VersCharges from './components/VersCharges'
@@ -11,6 +12,7 @@ import Login from './pages/Login'
 import Reinitialiser from './pages/Reinitialiser'
 import ConnexionRapide from './pages/ConnexionRapide'
 import Desabonnement from './pages/Desabonnement'
+import Accueil from './pages/admin/Accueil'
 import Correspondance from './pages/admin/Correspondance'
 import Donnees from './pages/admin/Donnees'
 import Employes from './pages/admin/Employes'
@@ -80,6 +82,14 @@ export default function App() {
         <Route
           path="/admin"
           element={
+            <RequireAuth perm={DROITS_ADMIN}>
+              <Accueil />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/admin/donnees"
+          element={
             <RequireAuth perm="saisie:write">
               <Donnees />
             </RequireAuth>
@@ -101,14 +111,18 @@ export default function App() {
             </RequireAuth>
           }
         />
-        <Route
-          path="/admin/referentiels"
-          element={
-            <RequireAuth perm="referentiel:write">
-              <Referentiels />
-            </RequireAuth>
-          }
-        />
+        {(['sites', 'services', 'postes', 'rubriques'] as const).map((page) => (
+          <Route
+            key={page}
+            path={`/admin/${page}`}
+            element={
+              <RequireAuth perm="referentiel:write">
+                <Referentiels page={page} />
+              </RequireAuth>
+            }
+          />
+        ))}
+        <Route path="/admin/referentiels" element={<Navigate to="/admin/sites" replace />} />
         <Route
           path="/admin/correspondance"
           element={
