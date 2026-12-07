@@ -399,6 +399,7 @@ table.dense td.num { text-align: right; }
 :is(.rapport-excel, .resume-excel) .filtres label { display: inline-flex; align-items: center; gap: 12px; background: var(--gris-etiq); color: var(--navy); font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding-left: 16px; }
 :is(.rapport-excel, .resume-excel) .filtres select { height: 36px; border: 1px solid var(--pointille); background: var(--paper); color: var(--brun); font: inherit; font-size: var(--fs-md); font-weight: 700; padding: 0 12px; border-radius: 0; text-transform: none; letter-spacing: 0; min-width: 96px; }
 :is(.rapport-excel, .resume-excel) .filtres > a.bouton, :is(.rapport-excel, .resume-excel) .filtres input { height: 36px; }
+.rapport-excel .bandeau-sous { margin: calc(var(--sp-3) * -1 + 4px) 0 var(--sp-3); padding: 0 20px; }
 .rapport-excel .bandeau { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-6); padding: 8px 14px; margin: 0 0 var(--sp-3); border-radius: 0; font-size: var(--fs-sm); background: var(--paper-3); color: var(--navy); }
 .rapport-excel .bandeau.ko { background: var(--red-soft); color: var(--red-deep); }
 .rapport-excel .grille-rapport { display: flex; flex-direction: column; gap: var(--sp-4); }
@@ -2408,6 +2409,15 @@ th[title] { cursor: help; }
 .pb .complement .oblig { color: var(--red-deep); font-size: var(--fs-xs); }
 .pb .complement .note { color: var(--muted); font-size: var(--fs-sm); margin: 0; max-width: 75ch; }
 .pb .solution-pied { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 14px var(--sp-3); }
+.auto-liste { margin: 14px 0 0; padding: 0; list-style: none; background: var(--paper); border: 1px solid var(--rule); }
+.auto-liste > li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 16px; align-items: flex-start; }
+.auto-liste > li + li { border-top: 1px solid var(--rule); }
+.auto-liste summary { cursor: pointer; }
+.auto-liste .n { color: var(--muted); }
+.auto-cas { margin: 6px 0 0; padding: 0 0 0 18px; font-size: var(--fs-sm); color: var(--muted); }
+.bouton.petit { padding: 4px 10px; font-size: var(--fs-sm); }
+table.points td .sugg { color: var(--success); font-weight: 600; margin-left: 6px; white-space: nowrap; }
+table.points td .ancienne { text-decoration: line-through; color: var(--navy-3); font-weight: 400; }
 .traites { margin-top: 14px; background: var(--paper); border: 1px solid var(--rule); }
 .traites summary { cursor: pointer; padding: 10px var(--sp-4); color: var(--success); font-weight: var(--fw-bold); }
 .traites ul { margin: 0; padding: 0; list-style: none; }

@@ -137,7 +137,8 @@ export async function corrigerCellule(page: Page, ligne: number, colonne: string
 /** Affiche la carte de la ligne N : on parcourt la liste des groupes jusqu'à la trouver. */
 export async function deplier(page: Page, ligne: number) {
   const tableau = extrait(page, ligne)
-  const groupes = page.getByRole('navigation', { name: 'Groupes d’anomalies' }).getByRole('button')
+  // Boutons des groupes seulement : jamais « Intégrer la paie », au pied de la même liste.
+  const groupes = page.getByRole('navigation', { name: 'Groupes d’anomalies' }).locator('button.controle-groupe')
   for (let i = 0, n = await groupes.count(); i < n && !(await tableau.isVisible()); i++) {
     if (await groupes.nth(i).isEnabled()) {
       await groupes.nth(i).click()
@@ -218,7 +219,7 @@ export async function importer(page: Page, chemin: string) {
     try {
       await ouvrirSaisie(page)
       await page.locator('input[type=file]').first().setInputFiles(chemin)
-      await expect(page.getByRole('heading', { level: 2, name: /CONTRÔLE DE LA PAIE|FICHIER NON INTÉGRÉ|VÉRIFICATION AVANT ENREGISTREMENT/ }).or(page.getByRole('alert')).first()).toBeVisible()
+      await expect(page.getByRole('heading', { level: 2, name: /CONTRÔLE DE LA PAIE|FICHIER NON INTÉGRÉ|VÉRIFICATION AVANT ENREGISTREMENT|INTÉGRATION/ }).or(page.getByRole('alert')).first()).toBeVisible()
       const reponse = await envois.at(-1)!.response()
       if (!reponse?.ok()) return
       const { id } = await reponse.json()

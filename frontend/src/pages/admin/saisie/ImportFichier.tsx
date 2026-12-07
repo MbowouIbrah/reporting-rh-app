@@ -4,7 +4,7 @@ import { ApiError, queryRetry } from '../../../api/client'
 import { deciderFichier, envoyerFichier, lireAnomalies, lireLot, problemeDuLot, urlRapport, type Lot, type ProblemeFichier } from '../../../api/saisie'
 import Etat from '../../../components/Etat'
 import { Bouton, ChoixFichier } from '../../../components/Kit'
-import { MOIS } from '../../../lib/format'
+import { MOIS, PaieDe } from '../../../lib/format'
 import BarreParcours from './BarreParcours'
 import CarteFichier, { type DecisionFichier } from './CarteFichier'
 import Etapes from './Etapes'
@@ -105,13 +105,16 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
   const formules = !!anomalies.data?.some((a) => CODES_FORMULE.includes(a.code))
   const pret = lot?.statut === 'pret'
   const nbConfirmer = anomalies.data?.filter(aConfirmer).length ?? 0
+  const moisPaie = lot?.mois
+  const Paie = PaieDe(moisPaie)
 
   return (
     <section className="page-ecran rapport-excel saisie-apercu">
       <BarreParcours libelle="Renseigner des données" onRetour={onRetour}>
         <Etapes parcours="fichier" actuelle={lot ? 2 : 1} />
       </BarreParcours>
-      <h2 className="bandeau-titre">{etat.probleme || lot ? 'CONTRÔLE DE LA PAIE' : etat.erreur ? 'FICHIER NON INTÉGRÉ' : 'LECTURE DU FICHIER'} — {fichier.name}</h2>
+      <h2 className="bandeau-titre">{etat.probleme || lot ? 'CONTRÔLE DE LA PAIE' : etat.erreur ? 'FICHIER NON INTÉGRÉ' : 'LECTURE DU FICHIER'} — {moisPaie ? moisPaie.toUpperCase() : fichier.name}</h2>
+      {moisPaie && <p className="note bandeau-sous">{fichier.name}</p>}
       {etat.probleme && (
         <>
           <p className="bandeau ko" role="status">Fichier non lu : choisissez une solution, puis Appliquer. Rien n’est enregistré pour l’instant.</p>
@@ -154,16 +157,17 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
       )}
       {!lot && !etat.erreur && !etat.probleme && etat.modifications === undefined && !etat.moisAChoisir && <Etat type="chargement" />}
       {(lot || etat.erreur) && (
-        <p className="bandeau ko" role="alert">
-          {etat.erreur ?? (pret ? `${nbConfirmer} point${nbConfirmer > 1 ? 's' : ''} à confirmer avant de continuer : choisissez une solution pour chacun, puis Enregistrer. Rien n’est enregistré pour l’instant.` : formules ? 'Fichier refusé : des formules n’ont pas de valeur utilisable. Corrigez le fichier dans Excel, puis importez-le de nouveau. Rien n’est enregistré.' : `Fichier refusé : ${lot!.nb_bloquants} erreur${lot!.nb_bloquants > 1 ? 's' : ''} à corriger. Cliquez une ligne, puis la cellule en rouge pour la corriger ici, ou corrigez le fichier Excel et importez-le de nouveau. Rien n’est enregistré pour l’instant.`)}
+        <p className={pret && !etat.erreur ? 'bandeau' : 'bandeau ko'} role={pret && !etat.erreur ? 'status' : 'alert'}>
+          {etat.erreur ?? (pret ? `${Paie} est prête à intégrer. Toutes les anomalies bloquantes sont traitées${nbConfirmer > 0 ? ` ; ${nbConfirmer > 1 ? `${nbConfirmer} points restent` : 'un point reste'} à vérifier, puis cliquez` : ' : cliquez'} sur « Intégrer ». Rien n’est intégré pour l’instant.` : formules ? 'Fichier refusé : des formules n’ont pas de valeur utilisable. Corrigez le fichier dans Excel, puis importez-le de nouveau. Rien n’est enregistré.' : `${Paie} est bloquée : ${lot!.nb_bloquants} anomalie${lot!.nb_bloquants > 1 ? 's' : ''} bloquante${lot!.nb_bloquants > 1 ? 's' : ''} à corriger. Rien n’est intégré pour l’instant.`)}
         </p>
       )}
       {lot && formules && <FormulesRefusees anomalies={anomalies.data!} />}
       {lot && !formules && (
         anomalies.data && <PointsAttention anomalies={anomalies.data} lotId={lot?.id} onLot={(l) => void avancer(l).catch((e) => setEtat({ erreur: e instanceof Error ? e.message : 'Erreur.' }))}
-          afficherLigne disposition="groupes" ouvert={volet ?? groupeAOuvrir(anomalies.data) ?? null} onOuvrir={setVolet} pied={pied} />
+          afficherLigne disposition="groupes" ouvert={volet ?? groupeAOuvrir(anomalies.data) ?? null} onOuvrir={setVolet} pied={pied}
+          mois={moisPaie} pret={pret} onIntegrer={(l) => onLot(l ?? lot)} />
       )}
-      {/* Liens à gauche ; à droite, « Annuler (n modifications) » et « Enregistrer » des corrections. */}
+      {/* Liens à gauche ; à droite, les actions posées par le contrôle (« Intégrer » est dans la colonne des groupes). */}
       <div className="saisie-pied">
         <span className="pied-liens">
           {lot && <a className="bouton bouton-lien" href={urlRapport(lot.id)} download>Télécharger le rapport d’erreurs (xlsx)</a>}

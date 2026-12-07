@@ -338,15 +338,23 @@ def colonnes(entetes: list, refs: Refs) -> dict[str, int]:
     return cols
 
 
+def _isolees(vues: Counter) -> set[tuple]:
+    """Périodes isolées : une ou deux lignes, au plus un dixième du mois le plus fréquent (fichier de 10 lignes ou plus)."""
+    if sum(vues.values()) < 10:
+        return set()
+    nb = vues.most_common(1)[0][1]
+    return {p for p, n in vues.items() if n <= 2 and n * 10 <= nb}
+
+
 def _periodes_isolees(lignes: list[Ligne], add) -> None:
     """Une ou deux lignes d'un autre mois que celui du reste du fichier : souvent une erreur de saisie."""
     vues = Counter((L.annee, L.mois) for L in lignes if L.annee and L.mois)
-    if sum(vues.values()) < 10:
+    isolees = _isolees(vues)
+    if not isolees:
         return
     (pa, pm), nb = vues.most_common(1)[0]
     for L in lignes:
-        p = (L.annee, L.mois)
-        if L.annee and L.mois and p != (pa, pm) and vues[p] <= 2 and vues[p] * 10 <= nb:
+        if (L.annee, L.mois) in isolees:
             col, val = ("ANNÉE", str(L.annee)) if L.annee != pa else ("MOIS", MOIS[L.mois - 1])
             add(L.num, col, "PERIODE_ISOLEE", AVERT, val,
                 f"Ligne en {_periode(L)} alors que les autres lignes du fichier sont en {MOIS[pm - 1].lower()} {pa} "
@@ -817,12 +825,16 @@ def valider(feuille: Feuille, refs: Refs, mouvements: bool = False,
         add(feuille.entete_ligne + 1, "DONNEES", "FICHIER_VIDE", BLOQUANT, None, "Aucune ligne de données.")
     effectifs = _mouvements(cles, par_matricule, by_num, refs, anos, add, cibles, ecartees) if mouvements else {}
     periodes = Counter((k[0], k[1]) for k in cles)
+    # Mois de la paie : sans les périodes isolées (règle de PERIODE_ISOLEE, sur les lignes), pour le titre de l'écran.
+    vues = Counter((L.annee, L.mois) for L in lignes if L.annee and L.mois)
+    paie = sorted(set(vues) - _isolees(vues))
     stats = {
         "lignes": len(lignes),
         "periodes": len(periodes),
         "salaries": len(par_matricule),
         "plage": (f"{min(periodes)[0]}-{min(periodes)[1]:02d} → {max(periodes)[0]}-{max(periodes)[1]:02d}"
                   if periodes else "—"),
+        "paie": f"{min(paie)[0]}-{min(paie)[1]:02d} → {max(paie)[0]}-{max(paie)[1]:02d}" if paie else "—",
         **({"mouvements": effectifs} if effectifs else {}),
     }
     return lignes, anos, stats

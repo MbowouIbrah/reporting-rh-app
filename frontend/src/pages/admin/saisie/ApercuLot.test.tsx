@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Lot } from '../../../api/saisie'
 import ApercuLot from './ApercuLot'
@@ -54,12 +54,20 @@ test('« Voir le mois » montre les tableaux du mois calculés sur le lot, puis 
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Aperçu du mois' })).toBeNull())
 })
 
-test('fichier du dossier : le bouton final s’appelle « Rendre disponible »', async () => {
+test('fichier du dossier : le bouton final s’appelle « Confirmer l’intégration »', async () => {
   rendre(lot({ origine: 'dossier' }))
-  expect(await screen.findByRole('button', { name: 'Rendre disponible' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Confirmer l’intégration' })).toBeTruthy()
 })
 
-test('envoi manuel : le bouton final garde « Enregistrer 1 ligne »', async () => {
+test('envoi manuel : le bouton final s’appelle aussi « Confirmer l’intégration »', async () => {
   rendre(lot({ origine: 'manuel' }))
-  expect(await screen.findByRole('button', { name: 'Enregistrer 1 ligne' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Confirmer l’intégration' })).toBeTruthy()
+})
+
+test('fichier du dossier : titre « INTÉGRATION — <mois> », ou le nom du fichier sans mois', async () => {
+  rendre(lot({ origine: 'dossier', mois: 'août 2026' }))
+  expect(await screen.findByRole('heading', { name: 'INTÉGRATION — AOÛT 2026' })).toBeTruthy()
+  cleanup()
+  rendre(lot({ origine: 'dossier', mois: null, fichier_nom: 'BrutFinal.csv' }))
+  expect(await screen.findByRole('heading', { name: 'INTÉGRATION — BrutFinal.csv' })).toBeTruthy()
 })

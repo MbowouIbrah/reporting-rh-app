@@ -60,6 +60,8 @@ export interface Lot {
   stats: Record<string, unknown> | null
   /** Envoi manuel ou fichier déposé dans le dossier de paie. */
   origine?: 'manuel' | 'dossier'
+  /** Mois de paie lu dans le fichier, en clair (« août 2026 ») ; absent sans mois lisible. */
+  mois?: string | null
   /** Informations sur le fichier entier, sans point d'attention (ex. encodage Latin-1). */
   avis?: { code: string; message: string }[]
 }
@@ -135,13 +137,17 @@ export interface AnomalieLot {
   /** Employé de la ligne : nom du fichier, sinon celui déjà enregistré ; absents pour une ligne d'en-tête. */
   matricule?: string | null
   nom?: string | null
-  /** Aide à la décision : lignes du doublon, valeur du mois précédent, liste où ajouter une valeur inconnue. */
+  /** Aide à la décision : lignes du doublon, valeur du dernier mois enregistré, liste où ajouter une valeur inconnue. */
   proposition?: {
     lignes?: number[]; valeur?: string; periode?: string; dimension?: string
     /** Valeur inconnue : valeur existante la plus ressemblante, proposée en remplacement. */
     proche?: string
     /** Nombre mal écrit : lecture(s) devinée(s), deux si le séparateur est ambigu. */
-    corrections?: { valeur: string; libelle: string }[]
+    corrections?: { valeur: string; libelle: string; sur?: boolean }[]
+    /** Montant ambigu : montant du même salarié au dernier mois enregistré (cité, jamais recommandé). */
+    avant?: { valeur: string; periode: string }
+    /** Emploi nouveau ou sans activité : activité majoritaire des emplois du département (§9.4). */
+    activite?: { valeur: string; part: number; departement: string | null; sur: boolean }
     /** Noms et matricules : noms du fichier, nom enregistré, employé connu le plus probable. */
     noms?: string[]; enregistre?: string | null; employe?: { matricule: string; nom: string }
     /** Mutation : mois de la ligne ; emploi changé en même temps (la mutation est alors probable). */
@@ -235,6 +241,9 @@ export interface ImportATraiter {
   id: number
   fichier_nom: string
   statut: 'pret' | 'rejete'
+  /** Mois de paie lu dans le fichier (« août 2026 ») ; null s'il n'est pas lisible. */
+  mois?: string | null
+  nb_bloquants?: number
   code: ProblemeFichier['code'] | null
   raison: string
   action: string
@@ -284,7 +293,7 @@ export interface Decisions {
 export const appliquerDecisions = (id: number, d: Decisions) => api<Lot>(`/imports/${id}/decisions`, json(d))
 /** Points qui resteraient après ces décisions, sans rien enregistrer. */
 export const simulerDecisions = (id: number, d: Decisions) =>
-  api<{ anomalies: { ligne: number | null; colonne: string | null; code: string }[] }>(
+  api<{ anomalies: { ligne: number | null; colonne: string | null; code: string; gravite: string; valeur?: string | null }[] }>(
     `/imports/${id}/decisions`, json({ ...d, simuler: true }))
 export const validerLot = (id: number, garder: Cle[]) => api<Lot>(`/imports/${id}/valider`, json({ garder }))
 /** Tableaux Mensuel du mois calculés comme si le lot était enregistré ; rien n'est écrit. */

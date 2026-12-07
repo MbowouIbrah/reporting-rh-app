@@ -95,14 +95,15 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
   }
 
   // Ce qui est vérifié : le fichier importé, ou le mois saisi dans la grille.
-  const objet = parcours === 'fichier' ? lot.fichier_nom : [...new Set(d.lignes.map(periode))].join(', ').toUpperCase()
+  const objet = parcours === 'fichier' ? lot.mois?.toUpperCase() ?? lot.fichier_nom : [...new Set(d.lignes.map(periode))].join(', ').toUpperCase()
 
   return (
     <section className="page-ecran rapport-excel saisie-apercu saisie-verif">
       <BarreParcours libelle={parcours === 'grille' ? 'Saisie des montants' : 'Choix du fichier'} onRetour={onRetour} desactive={envoi.cours}>
         <Etapes parcours={parcours} actuelle={3} />
       </BarreParcours>
-      <h2 className="bandeau-titre">VÉRIFICATION AVANT ENREGISTREMENT{objet && ` — ${objet}`}</h2>
+      <h2 className="bandeau-titre">{parcours === 'fichier' ? 'INTÉGRATION' : 'VÉRIFICATION AVANT ENREGISTREMENT'}{objet && ` — ${objet}`}</h2>
+      {parcours === 'fichier' && lot.mois && <p className="note bandeau-sous">{lot.fichier_nom}</p>}
       <div className="saisie-synthese" role="status">
         <section aria-label="Lignes" className="saisie-carte-chiffre">
           <h3>Lignes ({d.lignes.length})</h3>
@@ -253,7 +254,7 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
           </Bouton>
         )}
         <Bouton onClick={enregistrer} disabled={envoi.cours || enAttente > 0}>
-          {lot.origine === 'dossier' && aEcrire > 0 ? 'Rendre disponible' : aEcrire > 0 ? `Enregistrer ${aEcrire} ligne${aEcrire > 1 ? 's' : ''}` : 'Terminer sans rien changer'}
+          {parcours === 'fichier' && aEcrire > 0 ? 'Confirmer l’intégration' : aEcrire > 0 ? `Enregistrer ${aEcrire} ligne${aEcrire > 1 ? 's' : ''}` : 'Terminer sans rien changer'}
         </Bouton>
       </div>
     </section>

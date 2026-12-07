@@ -17,7 +17,14 @@ export const MOIS = [
 /** Employé sans matricule : le serveur lui attribue un identifiant technique (SM-…), jamais montré. */
 export const matriculeAffiche = (m: string | null | undefined) => (m && !m.startsWith('SM-') ? m : '')
 
+/** « la paie d’août 2026 », « la paie de juillet 2026 » ; sans mois : « la paie ». */
+export const paieDe = (mois: string | null | undefined) =>
+  (mois ? `la paie ${/^[aeiouyàâéèêh]/i.test(mois) ? 'd’' : 'de '}${mois}` : 'la paie')
+/** Même texte en début de phrase : « La paie d’août 2026 ». */
+export const PaieDe = (mois: string | null | undefined) => `L${paieDe(mois).slice(1)}`
+
 /** Mois abrégés, partout où la place compte (calendrier, filtres, en-têtes, axes). */
+
 export const MOIS_COURTS = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.']
 
 /** Montant en FCFA. null (absent) et 'n/a' (non calculable) -> « — ». Number() sert à l'affichage seulement. */

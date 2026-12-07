@@ -128,7 +128,7 @@ def lot_dict(lot: LotImport) -> dict:
         "valide_le": lot.valide_le.isoformat() if lot.valide_le else None,
         "annule_le": lot.annule_le.isoformat() if lot.annule_le else None,
         "nb_lignes": lot.nb_lignes, "nb_bloquants": lot.nb_bloquants, "nb_avert": lot.nb_avert,
-        "stats": lot.stats, "origine": lot.origine,
+        "stats": lot.stats, "origine": lot.origine, "mois": mois_du_lot(lot.stats),
         "avis": [{"code": c, "message": m} for c, m in (lot.feuille or {}).get("avis", [])],
     }
 
@@ -152,10 +152,22 @@ def a_traiter(db: Session) -> list[dict]:
         elif statut == "rejete":
             action, raison = "Corriger", f"{nb_bloquants} erreur(s) à corriger"
         else:
-            action, raison = "Terminer l'intégration", "Prêt à intégrer"
-        sortie.append({"id": lot_id, "fichier_nom": nom, "statut": statut,
-                       "code": pb["code"] if pb else None, "raison": raison, "action": action})
+            action, raison = "Terminer l’intégration", "Prêt à intégrer"
+        sortie.append({"id": lot_id, "fichier_nom": nom, "statut": statut, "nb_bloquants": nb_bloquants,
+                       "mois": mois_du_lot(stats), "code": pb["code"] if pb else None, "raison": raison,
+                       "action": action})
     return sortie
+
+
+def mois_du_lot(stats: dict | None) -> str | None:
+    """Mois de paie lu dans le fichier, en clair : « août 2026 », « juillet 2026 → août 2026 » ; None sans mois lisible."""
+    plage = (stats or {}).get("paie") or (stats or {}).get("plage") or ""
+    try:
+        bornes = [tuple(int(x) for x in b.strip().split("-")) for b in plage.split("→")]
+        textes = list(dict.fromkeys(f"{MOIS[m - 1].lower()} {a}" for a, m in bornes))
+    except (ValueError, IndexError):
+        return None
+    return " → ".join(textes) if len(bornes) == 2 else None
 
 
 def _nb_modifications(db: Session, lot: LotImport) -> int:
@@ -556,7 +568,8 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
     if simuler:
         _, anos, _ = _controler(feuille, refs, tous_ignores, lot.feuille.get("mouvements", False))
         db.rollback()
-        return [{"ligne": a.ligne, "colonne": a.colonne, "code": a.code} for a in anos]
+        return [{"ligne": a.ligne, "colonne": a.colonne, "code": a.code, "gravite": a.gravite, "valeur": a.valeur}
+                for a in anos]
     _relancer(db, lot, feuille, refs, ajouts=tout, retirees=[*lot.feuille.get("retirees", []), *retirees],
               ignores=tous_ignores)
     for a in ajouts:
@@ -817,13 +830,14 @@ def _mutation_probable(db: Session, lot_id: int, r: StagingLigne, a, connus: dic
 
 
 def propositions(db: Session, lot_id: int, anos) -> dict[int, dict]:
-    """Aide à la décision pour chaque point : lignes du doublon, valeur du mois précédent,
+    """Aide à la décision pour chaque point : lignes du doublon, valeur du dernier mois enregistré,
     liste où ajouter une valeur inconnue, lectures d'un nombre ambigu, période des autres lignes,
     ligne de total à supprimer. Clé : id du point."""
     ref = ("VALEUR_MANQUANTE", "REFERENTIEL_INCONNU")
     nums = {a.num_ligne for a in anos if a.num_ligne and (
-        a.code in ("DOUBLON", "MUTATION", "BRUT_REEL_ECART", "PERIODE_ISOLEE", *FACTEURS, *CODES_NOMS)
-        or (a.code in ref and (a.colonne in PRECEDENT or a.colonne == "Noms")))}
+        a.code in ("DOUBLON", "MUTATION", "BRUT_REEL_ECART", "PERIODE_ISOLEE", "SEPARATEUR_AMBIGU", *FACTEURS,
+                   *CODES_NOMS)
+        or (a.code in ref and (a.colonne in PRECEDENT or a.colonne in ("Noms", "MATRICULE"))))}
     annuaire: dict[str, tuple[str, str]] | None = None
     rows = {r.num_ligne: r for r in db.scalars(select(StagingLigne).where(
         StagingLigne.lot_id == lot_id, StagingLigne.num_ligne.in_(nums)))} if nums else {}
@@ -831,12 +845,21 @@ def propositions(db: Session, lot_id: int, anos) -> dict[int, dict]:
     nouvelles: tuple | None = None
     effectifs: dict | None = None
     connus: dict[str, set[str]] | None = None
+    cache: dict = {}  # registre, payés, matricules du fichier, services : lus une fois par appel
     out: dict[int, dict] = {}
     for a in anos:
         prop: dict = {}
         if a.code == "SEPARATEUR_AMBIGU":
             # « 45.000 » : les deux lectures possibles, proposées comme correction.
             prop["corrections"] = [{"valeur": str(d), "libelle": lib} for d, lib in interpretations(a.valeur)]
+            # Montant du dernier mois enregistré cité dans la carte, sans recommander de lecture (décision du 06/12).
+            r_amb = rows.get(a.num_ligne)
+            if r_amb is not None and a.colonne:
+                historique = _lu_une_fois(cache, "montants", lambda: _montants_passes(db, [
+                    (rows[b.num_ligne], b.colonne) for b in anos
+                    if b.code == "SEPARATEUR_AMBIGU" and b.colonne and b.num_ligne in rows]))
+                if avant := _montant_avant(historique, r_amb, a.colonne):
+                    prop["avant"] = avant
         if a.colonne in ("ANNÉE", "MOIS") and a.code in ("ANNEE_INVALIDE", "VALEUR_MANQUANTE") and not a.valeur:
             if a.colonne not in periodes:
                 periodes[a.colonne] = _periode_du_fichier(db, lot_id, a.colonne)
@@ -871,6 +894,12 @@ def propositions(db: Session, lot_id: int, anos) -> dict[int, dict]:
             if nouvelles is None:
                 nouvelles = _nouvelles_valeurs(db, lot_id)
             prop |= _proposition_nouvelle(nouvelles, a.colonne, a.valeur)
+            if a.colonne == "Poste" and a.code in ("POSTE_NOUVEAU", "POSTE_SANS_ACTIVITE") and prop.get("lignes"):
+                if act := _activite_majoritaire(db, lot_id, prop["lignes"], cache):
+                    prop["activite"] = act
+        if a.code == "VALEUR_MANQUANTE" and a.colonne == "MATRICULE" and (r_sm := rows.get(a.num_ligne)) is not None:
+            if c := _matricule_par_nom(db, lot_id, r_sm, cache):
+                prop["corrections"] = c
         r = rows.get(a.num_ligne)
         if r is not None and r.annee is not None and r.mois is not None and r.matricule:
             if a.code in CODES_NOMS:
@@ -911,6 +940,135 @@ def propositions(db: Session, lot_id: int, anos) -> dict[int, dict]:
         if prop:
             out[a.id] = prop
     return out
+
+
+def _montants_passes(db: Session, lignes: list[tuple[StagingLigne, str]]) -> dict[tuple[str, str], list[tuple]]:
+    """Montants enregistrés des salariés et rubriques des lignes données, du plus récent au plus ancien,
+    lus en une requête. Clé : (matricule normalisé, rubrique) ; valeur : [(année, mois, montant)]."""
+    lignes = [(r, c) for r, c in lignes if r.matricule and r.annee is not None and r.mois is not None]
+    if not lignes:
+        return {}
+    fin = max((r.annee, r.mois) for r, _ in lignes)
+    q = (select(Salarie.matricule_norm, Rubrique.libelle, Periode.annee, Periode.mois, Montant.valeur)
+         .join(SituationMensuelle, SituationMensuelle.id == Montant.situation_id)
+         .join(Periode, Periode.id == SituationMensuelle.periode_id)
+         .join(Salarie, Salarie.id == SituationMensuelle.salarie_id)
+         .join(Rubrique, Rubrique.id == Montant.rubrique_id)
+         .where(Salarie.matricule_norm.in_({r.matricule.casefold() for r, _ in lignes}),
+                Rubrique.libelle.in_({c for _, c in lignes}),
+                (Periode.annee < fin[0]) | ((Periode.annee == fin[0]) & (Periode.mois < fin[1])))
+         .order_by(Periode.annee.desc(), Periode.mois.desc()))
+    out: dict[tuple[str, str], list[tuple]] = {}
+    for mat, rub, an, mo, val in db.execute(q):
+        out.setdefault((mat, rub), []).append((an, mo, val))
+    return out
+
+
+def _montant_avant(historique: dict, r: StagingLigne, colonne: str) -> dict | None:
+    """Montant de la rubrique au dernier mois enregistré avant celui de la ligne : {valeur, periode}."""
+    if not r.matricule or r.annee is None or r.mois is None:
+        return None
+    t = next(((an, mo, v) for an, mo, v in historique.get((r.matricule.casefold(), colonne), [])
+              if (an, mo) < (r.annee, r.mois)), None)
+    return {"valeur": fr(t[2]), "periode": f"{MOIS[t[1] - 1].lower()} {t[0]}"} if t else None
+
+
+def _cle_nom(nom: str | None) -> str:
+    """Nom comparable : sans casse, accents ni espaces en trop, mots dans l'ordre alphabétique."""
+    return " ".join(sorted(norm(nom or "").split()))
+
+
+AFFECTATION = (("site", Site, "site_id"), ("service", Service, "service_id"), ("poste", Poste, "poste_id"),
+               ("type_contrat", TypeContrat, "type_contrat_id"))
+
+
+MAX_HOMONYMES = 3  # matricules proposés au plus pour un nom
+
+
+def _lu_une_fois(cache: dict, cle, calcul):
+    """Valeur gardée pour la durée d'un appel de `propositions` : une requête, pas une par point."""
+    if cle not in cache:
+        cache[cle] = calcul()
+    return cache[cle]
+
+
+def _matricule_par_nom(db: Session, lot_id: int, r: StagingLigne, cache: dict) -> list[dict]:
+    """Matricule manquant (§9.4, §15) : salariés au nom identique, hors matricules déjà présents dans le fichier
+    pour ce mois et hors identifiants techniques « SM- » ; les payés du mois précédent passent d'abord. Recommandé
+    (`sur`) s'il n'en reste qu'un et qu'au moins deux critères d'affectation (site, service, emploi, contrat)
+    sont ceux de sa dernière situation."""
+    cle = _cle_nom((r.donnees or {}).get("nom"))
+    if not cle:
+        return []
+
+    def registre():
+        par_nom: dict[str, list[tuple[int, str, str]]] = {}
+        for s in db.scalars(select(Salarie)):
+            if s.nom and s.matricule and not est_sans_matricule(s.matricule):
+                par_nom.setdefault(_cle_nom(s.nom), []).append((s.id, s.matricule, s.nom))
+        return {k: sorted(v, key=lambda h: h[1].casefold()) for k, v in par_nom.items()}
+
+    homonymes = _lu_une_fois(cache, "registre", registre).get(cle, [])
+    if r.annee is not None and r.mois is not None:
+        dans_le_fichier = _lu_une_fois(cache, ("fichier", r.annee, r.mois), lambda: {
+            m.casefold() for m in db.scalars(select(StagingLigne.matricule).where(
+                StagingLigne.lot_id == lot_id, StagingLigne.annee == r.annee, StagingLigne.mois == r.mois,
+                StagingLigne.matricule.is_not(None)))})
+        homonymes = [h for h in homonymes if h[1].casefold() not in dans_le_fichier]
+        pa, pm = (r.annee, r.mois - 1) if r.mois > 1 else (r.annee - 1, 12)
+        payes = _lu_une_fois(cache, ("payes", pa, pm), lambda: set(db.scalars(
+            select(SituationMensuelle.salarie_id).join(Periode, Periode.id == SituationMensuelle.periode_id)
+            .where(Periode.annee == pa, Periode.mois == pm))))
+        homonymes = sorted(homonymes, key=lambda h: h[0] not in payes)  # stable : ordre des matricules gardé
+    if not homonymes:
+        return []
+    sur = False
+    if len(homonymes) == 1:
+        derniere = db.scalars(select(SituationMensuelle).join(Periode, Periode.id == SituationMensuelle.periode_id)
+                              .where(SituationMensuelle.salarie_id == homonymes[0][0])
+                              .order_by(Periode.annee.desc(), Periode.mois.desc()).limit(1)).first()
+        if derniere is not None:
+            egaux = 0
+            for champ, model, attr in AFFECTATION:
+                lu, ident = (r.donnees or {}).get(champ), getattr(derniere, attr)
+                if lu and ident is not None and (lib := db.get(model, ident)) is not None and norm(lib.libelle) == norm(lu):
+                    egaux += 1
+            sur = egaux >= 2
+    return [{"valeur": mat, "libelle": f"Reprendre le matricule de {nom} ({mat})", "sur": sur}
+            for _i, mat, nom in homonymes[:MAX_HOMONYMES]]
+
+
+SEUIL_ACTIVITE_MAJORITAIRE = 80  # % des emplois du département : l'activité est présélectionnée
+MIN_EMPLOIS_CLASSES = 3  # en dessous, la part n'est pas assez sûre pour présélectionner
+
+
+def _activite_majoritaire(db: Session, lot_id: int, nums: list[int], cache: dict) -> dict | None:
+    """Emploi nouveau ou sans activité (§9.4, §15) : activité la plus fréquente des emplois déjà classés du même
+    département (départements des services des lignes du poste). {valeur, part, departement, sur} ; `sur` se
+    juge sur la part affichée (arrondie) et demande au moins MIN_EMPLOIS_CLASSES emplois classés."""
+    services = {norm(d.get("service")) for d in db.scalars(select(StagingLigne.donnees).where(
+        StagingLigne.lot_id == lot_id, StagingLigne.num_ligne.in_(nums))) if d and d.get("service")}
+    dep_de = _lu_une_fois(cache, "services", lambda: {
+        norm(s.libelle): s.departement_id for s in db.scalars(select(Service)) if s.departement_id})
+    deps = {dep_de[s] for s in services if s in dep_de}
+    if len(deps) != 1:
+        return None
+    dep_id = deps.pop()
+    postes = db.execute(select(Poste.id, Activite.libelle).distinct()
+                        .join(SituationMensuelle, SituationMensuelle.poste_id == Poste.id)
+                        .join(Service, Service.id == SituationMensuelle.service_id)
+                        .join(Activite, Activite.id == Poste.activite_id)
+                        .where(Service.departement_id == dep_id)).all()
+    if not postes:
+        return None
+    compte: dict[str, int] = {}
+    for _p, act in postes:
+        compte[act] = compte.get(act, 0) + 1
+    act, n = min(compte.items(), key=lambda x: (-x[1], x[0]))  # égalité : ordre alphabétique, stable
+    part = round(n * 100 / len(postes))
+    dep = db.get(Departement, dep_id)
+    return {"valeur": act, "part": part, "departement": dep.libelle if dep else None,
+            "sur": len(postes) >= MIN_EMPLOIS_CLASSES and part >= SEUIL_ACTIVITE_MAJORITAIRE}
 
 
 def _avant_en_base(db: Session, r: StagingLigne, colonne: str) -> tuple | None:

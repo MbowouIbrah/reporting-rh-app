@@ -3,10 +3,11 @@ import { createPortal } from 'react-dom'
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { appliquerDecisions, lireLigne, simulerDecisions, type AnomalieLot, type Decisions, type LigneLot, type Lot } from '../../../api/saisie'
 import { Bouton } from '../../../components/Kit'
-import { MOIS, valeurBrute } from '../../../lib/format'
+import { MOIS, paieDe, valeurBrute } from '../../../lib/format'
 import ListeChoix, { ID_LISTE, idOption } from './ListeChoix'
 import ControleGroupes, { TeteGroupe, type ItemGroupe } from './ControleGroupes'
 import CartesAnomalie from './CartesAnomalie'
+import CorrectionsAuto from './CorrectionsAuto'
 import Volet from './Volet'
 
 type Niveau = 'corriger' | 'confirmer' | 'auto' | 'info'
@@ -111,6 +112,13 @@ interface Props {
   lectureSeule?: boolean
   /** « groupes » : liste des groupes à gauche, détail du groupe ouvert à droite (contrôle de la paie). */
   disposition?: 'volets' | 'groupes'
+  /** Contrôle de la paie : « Intégrer la paie de <mois> » enregistre les changements en attente, puis passe à
+   *  l'intégration (lot relu, ou celui déjà ouvert s'il n'y avait rien à enregistrer). */
+  onIntegrer?: (lot?: Lot) => void
+  /** Mois de paie du fichier, en clair (« août 2026 »). */
+  mois?: string | null
+  /** Statut du lot vu par le serveur (aucun bloquant) : la liste des points peut être coupée, il fait foi. */
+  pret?: boolean
 }
 
 export const cle = (a: { ligne: number | null; colonne: string | null; code: string }) => `${a.ligne}|${a.colonne}|${a.code}`
@@ -188,8 +196,14 @@ export interface Edition {
 }
 
 /** Points regroupés par nature et par niveau (à corriger, à confirmer, corrigé automatiquement). */
-export default function PointsAttention({ anomalies, lotId, onLot, onAttente, afficherLigne, ouvert, onOuvrir, pied, lectureSeule, disposition = 'volets' }: Props) {
+export default function PointsAttention({ anomalies, lotId, onLot, onAttente, afficherLigne, ouvert, onOuvrir, pied, lectureSeule, disposition = 'volets', onIntegrer, mois, pret }: Props) {
   const [plan, setPlan] = useState<Plan>(VIDE)
+  // Après « Intégrer » sans intégration : points apparus à la vérification (sans carte encore), ou paie
+  // encore bloquée. On enregistre et on reste pour les montrer.
+  const [avis, setAvis] = useState<string | null>(null)
+  useEffect(() => { setAvis(null) }, [lotId])
+  // Garde synchrone : un double clic n'envoie pas deux enregistrements (isPending arrive au rendu suivant).
+  const envoiEnCours = useRef(false)
   const qc = useQueryClient()
   // Un point réglé reste affiché (en vert) : la liste ne bouge pas sous les yeux.
   const memoire = useRef<{ lot?: number; points: Map<string, AnomalieLot> }>({ lot: lotId, points: new Map() })
@@ -214,15 +228,29 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
     queryKey: ['saisie', 'simulation', lotId, verifie], queryFn: () => simulerDecisions(lotId!, verifie!),
     enabled: lotId != null && verifie != null, placeholderData: keepPreviousData, retry: false,
   })
+  // `integrer` : « Intégrer la paie » ; sinon enregistrement seul (refus d'une correction automatique).
   const enregistrer = useMutation({
-    mutationFn: () => appliquerDecisions(lotId!, envoi!),
-    onSuccess: async (lot) => {
-      onLot?.(lot)
+    mutationFn: (v: { corps: Decisions; integrer?: boolean }) => appliquerDecisions(lotId!, v.corps),
+    onSuccess: async (lot, v) => {
+      const integrer = v.integrer && lot.statut === 'pret' && onIntegrer
+      if (v.integrer && lot.statut !== 'pret') {
+        setAvis('Vos corrections sont enregistrées, mais la paie reste bloquée : traitez les points en rouge, puis cliquez de nouveau sur « Intégrer ».')
+      }
+      if (!integrer) onLot?.(lot)
       // Points relus avant de vider le plan : ceux réglés passent au vert sans repasser par le rouge.
       await qc.invalidateQueries({ queryKey: ['saisie'], predicate: (q) => q.queryKey[1] !== 'simulation' })
       setPlan(VIDE)
+      if (integrer) integrer(lot)
     },
+    onError: () => setAvis(null),
+    onSettled: () => { envoiEnCours.current = false },
   })
+  /** Enregistrement protégé du double clic ; `apres` : succès ou échec propres à l'appel. */
+  const envoyer = (v: { corps: Decisions; integrer?: boolean }, apres?: { onSuccess?: () => void; onError?: () => void }) => {
+    if (envoiEnCours.current) return
+    envoiEnCours.current = true
+    enregistrer.mutate(v, apres)
+  }
   useEffect(() => { onAttente?.(n) }, [n, onAttente])
   const restants = new Set((envoi && simulation.data ? simulation.data.anomalies : anomalies).map(cle))
   const occupe = enregistrer.isPending
@@ -235,17 +263,16 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
   const enAttente = envoi != null && !simulation.error && (texte !== JSON.stringify(verifie) || simulation.isFetching || !simulation.data)
   const erreur = enregistrer.error ?? (envoi ? simulation.error : null)
   // Barre des corrections : dans le pied de l'écran quand il est fourni, sinon sous les volets.
+  const etat = n > 0 ? (sansType ? 'Choisir le type du nouveau site' : sansActivite ? 'Choisir l’activité de l’emploi'
+    : envoi && simulation.isFetching ? 'Vérification…' : null) : null
+  // Texte visible de la barre ; l'annonce passe par une région toujours montée (disposition volets, plus bas).
   const barre = lotId != null && afficherLigne && !lectureSeule && (n > 0 || erreur) ? (
     <span className="corrections-pied">
-      {n > 0 && (sansType || sansActivite || (envoi && simulation.isFetching)) && (
-        <span className="muted" aria-live="polite">
-          {sansType ? 'Choisir le type du nouveau site' : sansActivite ? 'Choisir l’activité de l’emploi' : 'Vérification…'}
-        </span>
-      )}
+      <span className="muted" aria-hidden="true">{etat}</span>
       {erreur && <span className="champ-erreur" role="alert">{erreur.message}</span>}
       {n > 0 && <Bouton variante="secondaire" className="bouton-annuler" disabled={occupe} onClick={() => setPlan(() => VIDE)}>{`Annuler (${n} modification${n > 1 ? 's' : ''})`}</Bouton>}
       {n > 0 && (
-        <Bouton disabled={occupe || sansType || sansActivite || sansCible} onClick={() => enregistrer.mutate()}>
+        <Bouton disabled={occupe || sansType || sansActivite || sansCible} onClick={() => envoyer({ corps: envoi! })}>
           {occupe ? 'Enregistrement…' : 'Enregistrer'}
         </Bouton>
       )}
@@ -288,15 +315,64 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
     const i = groupes.indexOf(actif)
     const suivant = groupes[i + 1]
     const termine = actif && actif.niveau !== 'auto' && !actif.lignes.some((a) => aTraiter(a) && restants.has(cle(a)))
+    // Bloquants vus par le serveur, changements en attente compris (un point nouveau n'a pas encore de carte).
+    // Sans changement en attente, le statut du lot fait foi : la liste lue peut être coupée.
+    const bloquantsServeur = (envoi && simulation.data ? simulation.data.anomalies : anomalies).filter((a) => a.gravite === 'bloquant').length
+    const bloque = envoi ? bloquantsServeur > 0 : pret === false || bloquantsServeur > 0
+    const modifiable = lotId != null && afficherLigne && !lectureSeule
+    const attente = sansType ? 'Choisir le type du nouveau site' : sansActivite ? 'Choisir l’activité de l’emploi'
+      : sansCible ? 'Choisir la valeur de rattachement' : enAttente ? 'Vérification…' : null
+    // Enregistrer (« Intégrer », « Refuser ») : impossible tant que la vérification attend ou a échoué.
+    const verrou = occupe || attente != null || (envoi != null && simulation.error != null)
+    const integrer = modifiable && onIntegrer ? (
+      <>
+        {/* Régions annoncées toujours montées : seul leur contenu change (annonce fiable). */}
+        <span className="muted" role="status">{attente}</span>
+        <span className="champ-erreur" role="status">{!occupe && avis}</span>
+        {erreur && <span className="champ-erreur" role="alert">{erreur.message}</span>}
+        <Bouton disabled={verrou || bloque}
+          onClick={() => {
+            setAvis(null)
+            if (!envoi) return onIntegrer()
+            // Points nouveaux qui demandent une action (pas les simples informations ni les corrections d'office).
+            const connus = new Set(tous.map(cle))
+            const nouveaux = (simulation.data?.anomalies ?? [])
+              .filter((a) => !connus.has(cle(a)) && aTraiter({ ...a, valeur: a.valeur ?? null } as AnomalieLot)).length
+            if (nouveaux > 0) {
+              setAvis(`Vos corrections ont fait apparaître ${nouveaux > 1 ? `${nouveaux} nouveaux points` : 'un nouveau point'} : ${nouveaux > 1 ? 'ils sont ajoutés' : 'il est ajouté'} aux groupes. Vérifiez, puis cliquez de nouveau sur « Intégrer ».`)
+            }
+            envoyer({ corps: envoi, integrer: nouveaux === 0 })
+          }}>
+          {occupe ? 'Intégration…' : `Intégrer ${paieDe(mois)}`}
+        </Bouton>
+      </>
+    ) : null
+    // Refus d'un type de correction automatique : enregistré aussitôt (avec les changements en attente), pour
+    // que les cas apparaissent au groupe 1 avec leur carte. En échec, le plan d'avant le refus revient.
+    const refuser = (points: AnomalieLot[], fait: () => void) => {
+      if (verrou || envoiEnCours.current) return
+      const avant = plan
+      const choix = { ...plan.choix }
+      for (const a of points) {
+        const d = decisions(a)?.choix[1]
+        if (d && a.ligne != null) choix[cle(a)] = { index: 1, decision: d, ligne: a.ligne }
+      }
+      const p2 = { ...plan, choix }
+      setPlan(p2)
+      envoyer({ corps: corps(p2) }, { onSuccess: fait, onError: () => setPlan(avant) })
+    }
     return (
       <ControleGroupes items={items} actif={actif?.id} onChoisir={onOuvrir}
-        progression={{ faits, total: suivis.length, bloquants }}>
+        progression={{ faits, total: suivis.length, bloquants }} action={integrer}>
         {actif && (
           <>
             {actif.niveau !== 'auto' && lotId != null && afficherLigne
               ? <CartesAnomalie key={actif.id} tete={{ numero: actif.numero, titre: actif.titre, aide: actif.aide }} points={actif.lignes} tous={tous} lotId={lotId} edition={edition} enAttente={enAttente}
                 enregistres={new Set(anomalies.map(cle))} verifiable={!simulation.error} />
-              : <><TeteGroupe numero={actif.numero} titre={actif.titre} aide={actif.aide} />{contenu(actif, tonDe(actif))}</>}
+              : actif.niveau === 'auto' && modifiable
+                ? <CorrectionsAuto key={actif.id} tete={{ numero: actif.numero, titre: actif.titre, aide: actif.aide }} points={actif.lignes}
+                  restants={restants} occupe={verrou} onRefuser={refuser} onGroupe1={() => onOuvrir(VOLET_ERREURS)} />
+                : <><TeteGroupe numero={actif.numero} titre={actif.titre} aide={actif.aide} />{contenu(actif, tonDe(actif))}</>}
             {termine && suivant && (
               <p className="fin-groupe">
                 <b>✓ Toutes les anomalies de ce groupe sont traitées.</b>
@@ -305,7 +381,7 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
             )}
           </>
         )}
-        {portail}
+        {!integrer && portail}
       </ControleGroupes>
     )
   }
@@ -321,6 +397,7 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
           </Volet>
         )
       })}
+      {lotId != null && afficherLigne && !lectureSeule && <span className="sr-only" role="status">{etat}</span>}
       {portail}
     </>
   )
@@ -541,7 +618,7 @@ function decisionsMouvement(point: AnomalieLot): { question: string; choix: Deci
 }
 
 /** Valeurs corrigées d'office : « Conserver » ou « Refuser » (la cellule passe alors en erreur à corriger). */
-const CODES_AUTO = ['NORMALISE', 'TEXTE_CONVERTI']
+export const CODES_AUTO = ['NORMALISE', 'TEXTE_CONVERTI']
 
 /** Contrôles de vraisemblance : [décision qui garde la valeur du fichier, question]. */
 const CONFIRMER: Record<string, [string, string]> = {
@@ -640,7 +717,8 @@ export function decisions(point: AnomalieLot): { question: string; choix: Decisi
       question: point.code === 'SEPARATEUR_AMBIGU' ? `« ${point.valeur} » : quelle lecture ?`
         : point.valeur ? `« ${point.valeur} » : que faire ?` : `${col} vide : que faire ?`,
       // Montant ambigu : deux lectures également possibles, aucune n'est recommandée (§9.4).
-      choix: prop.corrections.map((c, i) => ({ libelle: c.libelle, sorte: `corriger#${i}`, propose: point.code !== 'SEPARATEUR_AMBIGU',
+      // Matricule retrouvé par le nom : recommandé seulement si le serveur le juge sûr (`sur`).
+      choix: prop.corrections.map((c, i) => ({ libelle: c.libelle, sorte: `corriger#${i}`, propose: c.sur ?? point.code !== 'SEPARATEUR_AMBIGU',
         valeurs: { [col]: c.valeur } })),
     }
   }
@@ -804,6 +882,8 @@ export interface Rang {
   modifs?: Record<string, string | null>
   /** Absent : ligne en lecture seule (lot analysé avant les corrections sur place). */
   onModifie?: (colonne: string, valeur: string | null) => void
+  /** Valeur que la solution choisie mettrait dans chaque colonne (montrée « → valeur », en vert). */
+  proposes?: Record<string, string | null>
 }
 
 interface LigneProps {
@@ -955,9 +1035,16 @@ export function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, 
                       </td>
                     )
                   }
+                  // Cellule changée, pas encore enregistrée : « ancienne → nouvelle » ; sinon la valeur proposée en vert.
+                  const ancienne = brute ?? p?.valeur ?? null
+                  const proposee = !change && r.proposes && n in r.proposes ? r.proposes[n] : undefined
                   return (
                     <td key={n} className={cx(classe, modifiable && 'modifiable')} title={p?.message}
-                      onClick={modifiable ? () => ouvrir(r, n) : undefined}>{change ? v : v ?? p?.valeur ?? ''}</td>
+                      onClick={modifiable ? () => ouvrir(r, n) : undefined}>
+                      {change
+                        ? <><span className="ancienne">{ancienne || 'vide'}</span>{` → ${v ?? 'vide'}`}</>
+                        : <>{v ?? p?.valeur ?? ''}{proposee !== undefined && <span className="sugg">{`→ ${proposee ?? 'vide'}`}</span>}</>}
+                    </td>
                   )
                 })}
               </tr>

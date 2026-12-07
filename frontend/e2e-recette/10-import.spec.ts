@@ -21,16 +21,18 @@ test.describe.serial('import de fichiers', () => {
   test('juillet : fichier refusé, erreurs listées, rapport téléchargeable, enregistrement impossible', async ({ page }) => {
     await connecter(page, ADMIN)
     await importer(page, f.juilletErreurs)
-    await expect(page.getByRole('heading', { name: /CONTRÔLE DE LA PAIE — juillet_2026_erreurs\.xlsx/ })).toBeVisible()
-    await expect(page.getByRole('alert')).toContainText('Fichier refusé : 6 erreurs à corriger')
+    await expect(page.getByRole('heading', { name: 'CONTRÔLE DE LA PAIE — JUILLET 2026' })).toBeVisible()
+    await expect(page.getByRole('alert')).toContainText('La paie de juillet 2026 est bloquée : 6 anomalies bloquantes à corriger')
+    await expect(page.getByRole('button', { name: 'Intégrer la paie de juillet 2026' })).toBeDisabled()
 
     // Les erreurs sont rangées par groupe : chacune se trouve dans l'un d'eux.
     const groupes = page.getByRole('navigation', { name: 'Groupes d’anomalies' })
     await expect(groupes).toContainText('6 bloquantes restantes')
     const attendus = ['douze mille', 'Bonamoussadi', 'Pneumatiques', 'Juilet', f.manifeste.cibles.doublon]
     const vus = new Set<string>()
-    for (let i = 0, n = await groupes.getByRole('button').count(); i < n; i++) {
-      await groupes.getByRole('button').nth(i).click()
+    const boutons = groupes.locator('button.controle-groupe')
+    for (let i = 0, n = await boutons.count(); i < n; i++) {
+      await boutons.nth(i).click()
       await expect(page.getByText('Chargement de la ligne…')).toHaveCount(0)
       for (const a of attendus) if (await page.getByRole('article').filter({ hasText: new RegExp(a) }).count()) vus.add(a)
     }
@@ -62,7 +64,7 @@ test.describe.serial('import de fichiers', () => {
     const c = f.manifeste.cibles
     await connecter(page, ADMIN)
     await importer(page, f.juilletErreurs)
-    await expect(page.getByRole('alert')).toContainText('6 erreurs à corriger')
+    await expect(page.getByRole('alert')).toContainText('6 anomalies bloquantes à corriger')
 
     // Montant illisible : cellule à saisir
     await deplier(page, 6)
@@ -85,35 +87,43 @@ test.describe.serial('import de fichiers', () => {
     await deplier(page, 25)
     await corrigerCellule(page, 25, 'MOIS', 'Juillet')
 
-    // Les sept corrections sont bien prises en compte avant d'enregistrer
-    await expect(page.getByRole('button', { name: /^Annuler \((?:[7-9]|\d\d) modifications\)$/ })).toBeVisible()
-    // L'enregistrement relance la vérification de tout le fichier : on attend la réponse du serveur
-    const enregistrement = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/decisions')
-      && !(r.request().postData() ?? '').includes('"simuler"'), { timeout: 120_000 })
-    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
-    expect((await enregistrement).status()).toBe(200)
-    await expect(page.locator('.corrections-pied [role="alert"]')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /^Enregistre/ })).toHaveCount(0, { timeout: 30_000 })
-
-    // Plus d'erreur bloquante : restent les points à confirmer
-    await expect(page.getByRole('heading', { name: /CONTRÔLE DE LA PAIE/ })).toBeVisible()
-    await expect(page.getByRole('alert')).toContainText('5 points à confirmer')
-    // Site et service ont changé par rapport à juin : changement d'affectation confirmé
-    await ouvrirVolet(page, /Mouvements du personnel/)
+    // Les corrections vérifiées par le serveur : plus de bloquante, « Intégrer » devient possible
+    const groupes = page.getByRole('navigation', { name: 'Groupes d’anomalies' })
+    await expect(groupes).not.toContainText(/bloquantes? restantes?/, { timeout: 60_000 })
+    const integrer = page.getByRole('button', { name: 'Intégrer la paie de juillet 2026' })
+    await expect(integrer).toBeEnabled({ timeout: 60_000 })
+    // Restent des points à vérifier : changements d'affectation, mois isolé, montant négatif
     await confirmerChangements(page)
     await ouvrirVolet(page, /Contrôles de cohérence des montants/)
     await deplier(page, 22)
     await appliquerCarte(page, /Mois différent du reste du fichier/, 'Corriger en Juillet, comme les autres lignes', undefined, 22)
     await deplier(page, 28)
     await appliquerCarte(page, /Montant négatif/, 'Confirmer la régularisation', undefined, 28)
-    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
+    // « Intégrer » enregistre tout (vérification de tout le fichier), puis ouvre l'intégration. Si la
+    // vérification fait apparaître de nouveaux points à traiter, on les confirme et on clique une seconde
+    // fois : deux essais au plus, le second doit intégrer.
+    const fin = page.getByRole('heading', { name: 'INTÉGRATION — JUILLET 2026' })
+    const cliquerIntegrer = async () => {
+      await expect(integrer).toBeEnabled({ timeout: 60_000 })
+      const enregistrement = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/decisions')
+        && !(r.request().postData() ?? '').includes('"simuler"'), { timeout: 120_000 })
+      await integrer.click()
+      expect((await enregistrement).status()).toBe(200)
+    }
+    await cliquerIntegrer()
+    await expect(fin.or(page.getByText(/Vos corrections ont fait apparaître/))).toBeVisible({ timeout: 30_000 })
+    if (!(await fin.isVisible())) {
+      await confirmerChangements(page)
+      await cliquerIntegrer()
+    }
+    await expect(fin).toBeVisible({ timeout: 30_000 })
 
-    // Vérification avant enregistrement : toutes les lignes de juin à ajouter, aucun départ, aucun nouvel employé
-    await expect(page.getByRole('heading', { name: /VÉRIFICATION AVANT ENREGISTREMENT — juillet_2026_erreurs\.xlsx/ })).toBeVisible()
+    // Intégration : toutes les lignes de juin à ajouter, aucun départ, aucun nouvel employé
+    await expect(page.getByRole('heading', { name: 'INTÉGRATION — JUILLET 2026' })).toBeVisible()
     await expect(page.getByRole('heading', { name: `Lignes (${f.manifeste.lignes_base})` })).toBeVisible()
     await expect(page.getByRole('heading', { name: `Employés (${f.manifeste.lignes_base})` })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Contrôles' })).toContainText('0 erreur bloquante')
-    await page.getByRole('button', { name: `Enregistrer ${f.manifeste.lignes_base} lignes` }).click()
+    await page.getByRole('button', { name: 'Confirmer l’intégration' }).click()
 
     await expect(page).toHaveURL(/admin$/, { timeout: 30_000 })
     await expect(page.getByText(`Enregistré : ${f.manifeste.lignes_base} lignes`)).toBeVisible({ timeout: 30_000 })
@@ -154,11 +164,11 @@ test.describe.serial('import de fichiers', () => {
     await connecter(page, ADMIN)
     await importer(page, f.aout)
     // Le site et le service créés en juillet pour deux employés s'y retrouvent : c'est un changement par rapport à juin
-    await expect(page.getByRole('heading', { name: /CONTRÔLE DE LA PAIE — aout_2026\.xlsx/ })).toBeVisible()
-    await expect(page.getByRole('alert')).toContainText('5 points à confirmer')
+    await expect(page.getByRole('heading', { name: 'CONTRÔLE DE LA PAIE — AOÛT 2026' })).toBeVisible()
+    await expect(page.locator('p.bandeau[role="status"]')).toContainText('La paie d’août 2026 est prête à intégrer')
     await confirmerChangements(page)
-    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
-    await expect(page.getByRole('heading', { name: /VÉRIFICATION AVANT ENREGISTREMENT — aout_2026\.xlsx/ })).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('button', { name: 'Intégrer la paie d’août 2026' }).click()
+    await expect(page.getByRole('heading', { name: 'INTÉGRATION — AOÛT 2026' })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByRole('heading', { name: `Lignes (${f.manifeste.lignes_aout})` })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Employés' })).toContainText('1 nouvel employé')
     // Sorties confirmées au contrôle : comptées à part, plus d'oubli possible.
@@ -181,7 +191,7 @@ test.describe.serial('import de fichiers', () => {
     await page.getByRole('button', { name: 'Revenir aux contrôles' }).click()
     await expect(mois).toHaveCount(0)
 
-    await page.getByRole('button', { name: `Enregistrer ${f.manifeste.lignes_aout} lignes` }).click()
+    await page.getByRole('button', { name: 'Confirmer l’intégration' }).click()
     await expect(page).toHaveURL(/admin$/, { timeout: 30_000 })
     await expect(page.getByText(`Enregistré : ${f.manifeste.lignes_aout} lignes`)).toBeVisible({ timeout: 30_000 })
 
@@ -208,10 +218,10 @@ test.describe.serial('import de fichiers', () => {
     const rev = f.manifeste.revisions_aout
     await connecter(page, ADMIN)
     await importer(page, f.aoutRevise)
-    await expect(page.getByRole('heading', { name: /CONTRÔLE DE LA PAIE — aout_2026_revise\.xlsx/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'CONTRÔLE DE LA PAIE — AOÛT 2026' })).toBeVisible()
     await confirmerChangements(page)
-    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
-    await expect(page.getByRole('heading', { name: /VÉRIFICATION AVANT ENREGISTREMENT — aout_2026_revise\.xlsx/ })).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('button', { name: 'Intégrer la paie d’août 2026' }).click()
+    await expect(page.getByRole('heading', { name: 'INTÉGRATION — AOÛT 2026' })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByRole('region', { name: 'Lignes' })).toContainText(`${rev.length} à mettre à jour`)
     await ouvrirVolet(page, /Lignes à mettre à jour/)
     const detail = page.getByRole('region', { name: "Détail de l'aperçu" })
@@ -222,7 +232,7 @@ test.describe.serial('import de fichiers', () => {
 
     // Le premier employé garde ses montants enregistrés, les autres sont remplacés
     await detail.getByRole('row', { name: new RegExp(rev[0].matricule) }).getByLabel('Garder').check()
-    await page.getByRole('button', { name: `Enregistrer ${rev.length - 1} lignes` }).click()
+    await page.getByRole('button', { name: 'Confirmer l’intégration' }).click()
     await expect(page).toHaveURL(/admin$/, { timeout: 30_000 })
     await expect(page.getByText(`Enregistré : ${rev.length - 1} lignes`)).toBeVisible({ timeout: 30_000 })
 

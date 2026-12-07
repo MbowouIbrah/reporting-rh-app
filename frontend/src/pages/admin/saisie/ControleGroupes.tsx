@@ -15,13 +15,23 @@ interface Props {
   onChoisir: (id: string) => void
   /** Anomalies traitées sur le total ; une phrase seule quand rien n'est encore compté. */
   progression: { faits: number; total: number; bloquants: number } | string
+  /** Pied de la liste : « Intégrer la paie de <mois> ». */
+  action?: ReactNode
   children: ReactNode
 }
 
 const s = (n: number) => (n > 1 ? 's' : '')
 
+/** « 3 sur 8 anomalies traitées · 2 bloquantes restantes » ; sans bloquante, ce qui reste à vérifier. */
+function phrase({ faits, total, bloquants }: { faits: number; total: number; bloquants: number }) {
+  const reste = total - faits
+  return `${faits} sur ${total} anomalie${s(total)} traitée${s(total)}${bloquants
+    ? ` · ${bloquants} bloquante${s(bloquants)} restante${s(bloquants)}`
+    : reste > 0 ? ` · ${reste} à vérifier (non bloquante${s(reste)})` : ''}`
+}
+
 /** Contrôle de la paie : groupes d'anomalies par ordre de priorité à gauche, détail du groupe ouvert à droite. */
-export default function ControleGroupes({ items, actif, onChoisir, progression, children }: Props) {
+export default function ControleGroupes({ items, actif, onChoisir, progression, action, children }: Props) {
   const p = typeof progression === 'string' ? null : progression
   const pct = p && p.total > 0 ? Math.round((p.faits / p.total) * 100) : 0
   const premierGrise = items.findIndex((g) => g.desactive)
@@ -45,8 +55,9 @@ export default function ControleGroupes({ items, actif, onChoisir, progression, 
             <span style={{ width: `${pct}%` }} />
           </div>
           <span className="muted">
-            {typeof progression === 'string' ? progression : `${progression.faits} sur ${progression.total} anomalie${s(progression.total)} traitée${s(progression.total)}${progression.bloquants ? ` · ${progression.bloquants} bloquante${s(progression.bloquants)} restante${s(progression.bloquants)}` : ''}`}
+            {typeof progression === 'string' ? progression : phrase(progression)}
           </span>
+          {action}
         </div>
       </nav>
       <section className="controle-detail">{children}</section>

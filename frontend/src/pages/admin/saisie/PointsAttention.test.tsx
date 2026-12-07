@@ -155,7 +155,7 @@ test('cellule de la ligne corrigée sur place, liste proposée sans obligation, 
   fireEvent.keyDown(site, { key: 'Enter' })
   // Rien ne part avant « Enregistrer ».
   expect(appliquer).not.toHaveBeenCalled()
-  expect(within(ligne).getByText('Limbé')).toHaveClass('cellule-modifiee')
+  expect(within(ligne).getByText(/→ Limbé$/)).toHaveClass('cellule-modifiee')
   expect(screen.getByRole('button', { name: 'Annuler (1 modification)' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, decisions({ lignes: { 4: { Site: 'Limbé' } } })))
@@ -214,7 +214,7 @@ test('valeur manquante : « Remplacer » envoie la valeur du mois précédent', 
   expect(within(liste).getByRole('option', { name: 'Reprendre la valeur de juillet 2026 (CDD)' })).toBeInTheDocument()
   fireEvent.change(liste, { target: { value: '0' } })
   // La valeur reprise s'affiche dans la cellule avant l'enregistrement.
-  expect(within(screen.getByRole('table', { name: 'Ligne 40 du fichier' })).getByText('CDD')).toHaveClass('cellule-modifiee')
+  expect(within(screen.getByRole('table', { name: 'Ligne 40 du fichier' })).getByText(/→ CDD$/)).toHaveClass('cellule-modifiee')
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, decisions({ lignes: { 40: { 'Type Contrat': 'CDD' } } })))
 })

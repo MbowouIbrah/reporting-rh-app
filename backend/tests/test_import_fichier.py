@@ -192,7 +192,8 @@ def test_a_traiter_dossier_seulement_avec_l_action_attendue(paie, db, make_clien
     envoyer(c, [employe(Matricule="E009")], nom="BrutFinal0826.CSV")  # envoi manuel : pas dans l'alerte
     r = c.get("/api/v1/imports/a-traiter")
     assert [(x["id"], x["action"]) for x in r.json()] == [
-        (non_lu.id, "Corriger"), (pret.id, "Terminer l'intégration")]
+        (non_lu.id, "Corriger"), (pret.id, "Terminer l’intégration")]
+    assert [x["mois"] for x in r.json()] == [None, "septembre 2026"]
     assert dossier.lister(db)[0]["etat"] == "fichier_a_regler"  # à traiter en tête de la liste
     assert make_client(DRH).get("/api/v1/imports/a-traiter").status_code == 403
 
@@ -268,3 +269,12 @@ def test_a_mois_egal_l_original_passe_avant_sa_copie(paie, db):  # noqa: F811
 def test_elision_des_mois():
     assert fichier.de((2026, 8)) == "d'août 2026" and fichier.de((2026, 10)) == "d'octobre 2026"
     assert fichier.de((2026, 9)) == "de septembre 2026"
+
+
+def test_a_traiter_lot_bloque_donne_mois_et_nombre_de_bloquants(paie, db, make_client):  # noqa: F811
+    ecrire(paie, "BrutFinal0926.csv", [employe(), employe(Matricule="", Nom="SANS", Prénom="Mat")])
+    lot = dossier.traiter(db, "BrutFinal0926.csv")
+    assert lot.statut == "rejete"
+    (x,) = make_client(ADMIN).get("/api/v1/imports/a-traiter").json()
+    assert (x["statut"], x["mois"], x["nb_bloquants"], x["action"]) == ("rejete", "septembre 2026", lot.nb_bloquants, "Corriger")
+    assert x["nb_bloquants"] >= 1

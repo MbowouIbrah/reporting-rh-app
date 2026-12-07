@@ -5,13 +5,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from app.api.rapports import _mensuel
 from app.db.session import get_db
 from app.imports import dossier, service
 from app.imports.lecture import MAX_OCTETS
+from app.imports.regles import BLOQUANT
 from app.models.donnees import Salarie
 from app.models.imports import ImportAnomalie, LotImport, StagingLigne
 from app.security.deps import current_principal
@@ -128,7 +129,9 @@ def anomalies(
     q = select(ImportAnomalie).where(ImportAnomalie.lot_id == lot_id)
     if gravite:
         q = q.where(ImportAnomalie.gravite == gravite)
-    q = q.order_by(ImportAnomalie.gravite, ImportAnomalie.num_ligne, ImportAnomalie.id)
+    # Bloquants d'abord : la liste peut être coupée (limit), ils ne doivent jamais manquer.
+    q = q.order_by(case((ImportAnomalie.gravite == BLOQUANT, 0), else_=1), ImportAnomalie.num_ligne,
+                   ImportAnomalie.id)
     anos = list(db.scalars(q.offset(offset).limit(limit)))
     qui = service.employes_des_lignes(db, lot_id, {a.num_ligne for a in anos if a.num_ligne})
     personne = {"matricule": None, "nom": None}

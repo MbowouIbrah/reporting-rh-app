@@ -137,17 +137,17 @@ Retour : ordre des groupes validé ; textes à rendre professionnels ; problème
 ### 9.4 Moteur de suggestions (une proposition pour presque chaque anomalie)
 | Anomalie | Recherche de la proposition | Fiabilité « sûre » si |
 |---|---|---|
-| Matricule manquant | Nom normalisé (sans casse, accents, espaces, ordre nom/prénom) comparé d'abord aux **salariés présents le mois précédent et absents du fichier**, puis au registre ; critères : même établissement, département, service, emploi, contrat | Nom identique + ≥ 2 critères d'affectation, et un seul candidat |
+| Matricule manquant | Voir §15 (règle appliquée) : nom normalisé comparé au registre, payés du mois précédent d'abord, matricules déjà dans le fichier exclus ; critères : site, service, emploi, contrat | Voir §15 |
 | Matricule non reconnu | Même matricule à la casse / aux espaces / aux zéros près ; sinon nom identique | Un seul candidat |
 | Nom différent du registre | Écart d'accent, de casse ou d'ordre seulement | Distance nulle après normalisation |
 | Ligne de total | Pas de matricule + montants égaux à la somme des autres lignes | Égalité exacte |
-| Montant ambigu (« 45.000 ») | Montant du même salarié le mois précédent ; usage du point dans le reste du fichier | Montant M-1 identique à une des lectures |
+| Montant ambigu (« 45.000 ») | Montant du même salarié au dernier mois enregistré, cité dans la carte (§15) | Jamais (décision du 06/12) |
 | Champ obligatoire vide | Valeur du même salarié le mois précédent | Autres colonnes d'affectation inchangées |
 | Entrée | Aucun homonyme parmi les sortants (sinon : changement de matricule proposé) | Aucun homonyme |
 | Sortie | Fin de CDD, aucun nom proche dans le fichier ; si > 10 % d'absents, « fichier incomplet » | Fin de contrat connue |
 | Mutation | Nouveau service existant, emploi changé en même temps | — (toujours « à vérifier ») |
 | Valeur de référentiel inconnue | Équivalences mémorisées, puis distance après normalisation (seuil 0,75 actuel), dans le même département | Écart d'accent / casse seulement |
-| Nouvel emploi sans activité | Activité majoritaire des emplois du même département | ≥ 80 % des emplois du département |
+| Nouvel emploi sans activité | Activité majoritaire des emplois du même département (§15) | Voir §15 |
 | Montant ×10, ÷10, milliers | Historique du salarié, montant le plus fréquent de la rubrique | Historique stable sur ≥ 3 mois |
 | Montant négatif | Trop-perçu sur la même rubrique le mois précédent | Montant égal au trop-perçu |
 | Brut Réel ≠ somme | Écart égal à une colonne non rattachée | Égalité exacte |
@@ -299,3 +299,24 @@ Comparaison faite seulement pour un mois dont le mois précédent est déjà enr
 - Un fichier déjà en contrôle avant cette tranche n'a pas de mouvements (drapeau posé à l'analyse) : le déposer à nouveau pour les avoir.
 - Un mois précédent saisi en partie dans la grille fausse la comparaison (salariés non saisis vus comme entrées).
 - Fichier par filiale (une partie de l'effectif seulement) : non géré, tous les autres salariés seraient absents.
+
+## 15. Tranche 5 : intégration, groupe 6, propositions (conception, 07/12)
+
+**Titre** : « CONTRÔLE DE LA PAIE — AOÛT 2026 » (mois lu dans le fichier, « JUILLET 2026 → AOÛT 2026 » s'il en couvre plusieurs), le nom du fichier en sous-titre ; sans mois lisible, le nom du fichier comme avant. L'étape 4 prend « INTÉGRATION — AOÛT 2026 ».
+
+**« Intégrer la paie de <mois> »** remplace « Enregistrer » : bouton principal au pied de la liste des groupes, sous la progression (maquette). Inactif tant qu'il reste un point bloquant (changements en attente compris ; sans changement, le statut du lot donné par le serveur fait foi), pendant la vérification, si la vérification a échoué ou s'il manque un complément. Si l'enregistrement fait apparaître des points nouveaux qui demandent une action, ou si la paie reste bloquée, le clic enregistre et reste sur la page avec un message (« Vos corrections ont fait apparaître… cliquez de nouveau sur « Intégrer » ») au lieu d'intégrer. Sinon, un clic enregistre les changements en attente puis ouvre l'étape 4 « Intégration » (récapitulatif existant : lignes à ajouter, à remplacer ou garder), même s'il reste des points à vérifier non bloquants : ils sont intégrés tels que lus (l'aide du groupe 5 le dit déjà). Le bouton du récapitulatif devient « Confirmer l'intégration ». Le « Annuler (n modifications) » global quitte la page de contrôle : chaque application a son « Annuler » dans « Anomalies traitées ».
+
+**« La paie est prête à intégrer »** : l'alerte de toutes les pages et le bandeau de la page disent le mois : « La paie d'août 2026 est prête à intégrer. Toutes les anomalies bloquantes sont traitées ; il reste à cliquer sur « Terminer l'intégration ». » (bouton de l'alerte ; le bandeau de la page dit « Intégrer » et le nombre de points à vérifier s'il y en a) ; sinon « La paie d'août 2026 est bloquée : n anomalies bloquantes à corriger ». Le serveur donne le mois (`mois`) avec chaque import à traiter.
+
+**Groupe 6 par type** : une ligne par type de correction, avec son nombre : espaces retirés des matricules, matricules réécrits comme dans le registre du personnel, écriture harmonisée avec la liste (par colonne), nombres saisis en texte (par colonne), colonnes non utilisées, colonnes reconnues sous un autre nom, cellules liées à un autre classeur, civilités non reconnues. Le détail (les cas) se déplie sous la ligne. « Refuser » sur les types refusables (écriture harmonisée, matricules réécrits, nombres en texte, espaces) : inactif comme « Intégrer » pendant la vérification ou si elle a échoué ; les cas passent au groupe 1 (« Correction refusée », bloquant, valeur à saisir). Le refus est enregistré aussitôt, avec les changements en attente : sans cela les cas n'apparaîtraient pas au groupe 1 et la paie resterait bloquée sans carte. Le message « Corrections refusées » ne vient qu'une fois le refus enregistré ; en échec, les changements d'avant le refus reviennent. Pas d'annulation du refus (limite : corriger la cellule au groupe 1). « Tout conserver » disparaît : rien à faire dans ce groupe.
+
+**Cellule « ancienne → nouvelle valeur »** : dans l'extrait d'une carte, une cellule changée et pas encore enregistrée montre « ancienne → nouvelle » ; une cellule que la solution recommandée changerait montre la valeur proposée en vert (« → 45 000 »).
+
+**Moteur de propositions (§9.4), ajouts** :
+| Point | Proposition | Recommandée si |
+|---|---|---|
+| Matricule manquant | Salariés du registre au nom identique (casse, accents, espaces, ordre des mots), hors matricules déjà présents dans le fichier pour ce mois et hors identifiants techniques « SM- » ; les payés du mois précédent d'abord, puis l'ordre des matricules ; 3 au plus : « Reprendre le matricule de KAMGA Luc (EMP118) » | un seul candidat et au moins 2 critères d'affectation identiques à sa dernière situation (site, service, emploi, contrat) |
+| Emploi nouveau ou sans activité | Activité majoritaire des emplois déjà classés du même département (services des lignes du poste ; aucune si les lignes sont dans plusieurs départements), présélectionnée dans le complément, avec sa part arrondie dans la phrase | part arrondie ≥ 80 % et au moins 3 emplois classés ; jamais en bloc (complément) |
+| Montant ambigu | Montant du même salarié au dernier mois enregistré avant celui de la ligne, cité dans la carte avec ce mois | jamais (décision du 06/12 gardée) |
+
+**Hors tranche** : montant négatif comparé au trop-perçu du mois précédent ; valeur proche restreinte au même département ; entrée homonyme d'un sortant ; ×10 confirmé par trois mois d'historique ; annulation d'un refus du groupe 6 ; phrase du groupe 4 et département d'un service créé (étape G).

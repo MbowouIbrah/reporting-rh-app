@@ -111,3 +111,31 @@ test('envoi manuel refusé pour le mois : la même carte, puis renvoi avec le mo
   expect(envoi).toMatch(/annee=2026/)
   expect(envoi).toMatch(/mois=11/)
 })
+
+/** Un point à vérifier : sans lui, une paie prête passe directement à l'intégration. */
+const A_VERIFIER = [{ ligne: 40, colonne: 'Formation', code: 'MONTANT_X10', gravite: 'avertissement', valeur: '500000',
+  message: 'Montant inhabituel.', matricule: 'EMP040', nom: 'John Doe' }]
+
+function lotLu(lot: Record<string, unknown>) {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => (String(url).includes('/anomalies') ? json(200, A_VERIFIER) : json(201, lot)))
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ImportFichier fichier={new File(['x'], 'BrutFinal0826.csv')} onLot={vi.fn()} onAutre={() => {}} onRetour={() => {}} />
+    </QueryClientProvider>,
+  )
+}
+
+test('paie prête : titre du mois, nom du fichier en sous-titre, bandeau « prête » annoncé poliment', async () => {
+  lotLu({ id: 7, statut: 'pret', fichier_nom: 'BrutFinal0826.csv', mois: 'août 2026', nb_bloquants: 0, nb_avert: 0 })
+  expect(await screen.findByRole('heading', { name: 'CONTRÔLE DE LA PAIE — AOÛT 2026' })).toBeTruthy()
+  expect(screen.getByText('BrutFinal0826.csv', { selector: '.bandeau-sous' })).toBeTruthy()
+  const bandeau = await screen.findByText(/La paie d’août 2026 est prête à intégrer/)
+  expect(bandeau).toHaveAttribute('role', 'status')
+  expect(bandeau.textContent).toBe('La paie d’août 2026 est prête à intégrer. Toutes les anomalies bloquantes sont traitées ; un point reste à vérifier, puis cliquez sur « Intégrer ». Rien n’est intégré pour l’instant.')
+})
+
+test('paie bloquée : bandeau d’alerte avec le nombre de bloquants', async () => {
+  lotLu({ id: 7, statut: 'rejete', fichier_nom: 'BrutFinal0826.csv', mois: 'août 2026', nb_bloquants: 2, nb_avert: 0 })
+  const bandeau = await screen.findByText(/La paie d’août 2026 est bloquée : 2 anomalies bloquantes à corriger/)
+  expect(bandeau).toHaveAttribute('role', 'alert')
+})

@@ -391,7 +391,28 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
   const listeRattache = rattache ? (donnees[0]?.choix?.[rattache.colonne] ?? []).filter((v) => v !== rattache.valeur) : []
   const deja = carte.points.length - points.length
   const toutes = points.every((a) => cochees.has(a.ligne!))
-  const choisirOption = (o: Option) => { setChoisi(o.id); setComplement(''); if (multi) setCochees(new Set(avec(o).filter((a) => o.id !== reco?.id || conseille(o, a)).map((a) => a.ligne!))) }
+  // Emploi nouveau : activité majoritaire du département présélectionnée quand elle est sûre (§9.4, §15).
+  const act = a0.proposition?.activite
+  const activiteSure = act?.sur ? ACTIVITES_POSTE.find((v) => v.toLowerCase() === act.valeur.toLowerCase()) ?? '' : ''
+  const choisirOption = (o: Option) => {
+    setChoisi(o.id)
+    setComplement(o.id === 'creer' && o.pour(a0)?.ajout?.dimension === 'poste' ? activiteSure : '')
+    if (multi) setCochees(new Set(avec(o).filter((a) => o.id !== reco?.id || conseille(o, a)).map((a) => a.ligne!)))
+  }
+  // Valeur que la solution choisie mettrait dans chaque cellule de la ligne (lignes cochées seulement).
+  const proposes = (n: number): Record<string, string | null> | undefined => {
+    if (!option || extra) return undefined
+    const out: Record<string, string | null> = {}
+    for (const a of points) {
+      if (a.ligne !== n || !a.colonne || (multi && !cochees.has(n))) continue
+      const d = option.pour(a)
+      // `null` (cellule vidée) est une valeur proposée : seul « absent » passe à la valeur par ligne.
+      const v = d?.valeurs && a.colonne in d.valeurs ? d.valeurs[a.colonne] : d?.parLigne?.[n]?.[a.colonne]
+      if (v !== undefined) out[a.colonne] = v
+    }
+    return Object.keys(out).length ? out : undefined
+  }
+  const rappel = (a: AnomalieLot) => (a.proposition?.avant ? ` Montant de ${a.proposition.avant.periode} : ${a.proposition.avant.valeur}.` : '')
   const sansPoste = a0.code === 'POSTE_SANS_ACTIVITE'
   return (
     <article className={`pb ${bloquant ? 'bloquant' : 'verifier'}`} aria-labelledby={`${id}-t`}>
@@ -403,10 +424,10 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
         ? (
           <>
             <p className="phrase">{points.length > 1 ? `${points.length} lignes sont concernées.` : '1 ligne est concernée.'}</p>
-            <ul className="indices">{points.map((a) => <li key={cle(a)}>{`Ligne ${a.ligne} : ${a.message}`}</li>)}</ul>
+            <ul className="indices">{points.map((a) => <li key={cle(a)}>{`Ligne ${a.ligne} : ${a.message}${rappel(a)}`}</li>)}</ul>
           </>
         )
-        : <p className="phrase">{a0.message}</p>}
+        : <p className="phrase">{`${a0.message}${rappel(a0)}`}</p>}
       {revenu && <p className="champ-erreur" role="alert">La solution choisie ne règle pas ce point : choisissez-en une autre ou saisissez la valeur.</p>}
       {nums.length > 0 && (qs.every((q) => q.isSuccess)
         ? (
@@ -415,7 +436,7 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
             coches={multi ? { cochees, sans, basculer: (n) => setCochees((s) => { const t = new Set(s); if (t.has(n)) t.delete(n); else t.add(n); return t }) } : undefined}
             rangs={donnees.map((l) => ({
               num: l.ligne, l, points: tous.filter((x) => x.ligne === l.ligne), modifs: edition.lignes[l.ligne],
-              onModifie: l.brut && !lectureSeule ? modifier(l.ligne, l.brut) : undefined,
+              onModifie: l.brut && !lectureSeule ? modifier(l.ligne, l.brut) : undefined, proposes: proposes(l.ligne),
             }))} />
         )
         : <p className="muted extrait-attente">{qs.some((q) => q.isPending) ? 'Chargement de la ligne…' : 'Ligne indisponible.'}</p>)}
@@ -473,6 +494,9 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
                           {ACTIVITES_POSTE.map((v) => <option key={v} value={v}>{v}</option>)}
                         </select>
                       </label>
+                    )}
+                    {ajout?.dimension === 'poste' && act && (
+                      <p className="note">{`Les emplois ${act.departement ? `du département ${act.departement}` : 'de ce département'} sont à ${act.part} % en ${act.valeur}${act.sur ? ' : activité présélectionnée.' : '.'}`}</p>
                     )}
                     {ajout?.dimension === 'service' && (
                       <p className="note">Le service est rattaché au département lu dans le fichier. Il sera visible par les comptes qui voient tout
