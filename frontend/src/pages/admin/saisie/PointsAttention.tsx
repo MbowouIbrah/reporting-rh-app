@@ -6,7 +6,7 @@ import { Bouton } from '../../../components/Kit'
 import { MOIS, paieDe, valeurBrute } from '../../../lib/format'
 import ListeChoix, { ID_LISTE, idOption } from './ListeChoix'
 import ControleGroupes, { TeteGroupe, type ItemGroupe } from './ControleGroupes'
-import CartesAnomalie from './CartesAnomalie'
+import CartesAnomalie, { elaguer } from './CartesAnomalie'
 import CorrectionsAuto from './CorrectionsAuto'
 import Volet from './Volet'
 
@@ -57,7 +57,7 @@ const GROUPES: Groupe[] = [
     aide: 'Ce qui a changé depuis la paie du mois précédent : entrées, sorties et changements de service, d’établissement, de contrat ou d’activité.',
     retenir: MOUVEMENTS },
   { id: 'referentiels', numero: 4, titre: 'Valeurs absentes des référentiels', niveau: 'confirmer',
-    aide: 'Une valeur inconnue créerait un nouveau service, établissement ou emploi dans les rapports.',
+    aide: 'Une valeur inconnue créerait un nouveau service, établissement ou emploi dans les rapports. Votre choix vaut pour toutes les lignes qui portent cette valeur ; « Créer » et « Rattacher à » sont retenus pour les prochains imports, « Remplacer par » ne vaut que pour ce fichier.',
     retenir: REFERENTIELS },
   { id: 'montants', numero: 5, titre: 'Contrôles de cohérence des montants', niveau: 'confirmer',
     aide: 'Ces montants sont lisibles mais inhabituels. Ils ne bloquent pas l’intégration ; vérifiez-les.',
@@ -133,6 +133,8 @@ export interface Plan {
   typeSite: Record<string, string>
   /** Activité de chaque poste créé ou classé, par nom de poste. */
   activitePoste: Record<string, string>
+  /** Département de chaque service créé, par nom de service. */
+  departementService: Record<string, string>
   /** « ligne|colonne » : cellule laissée vide, point accepté. */
   ignores: string[]
   /** Valeur connue choisie pour chaque valeur rattachée, par « dimension|valeur ». */
@@ -144,7 +146,7 @@ export interface Plan {
 /** Une application de solution : points réglés et solution, en clair. */
 export interface Entree { n: number; libelle: string; points: AnomalieLot[] }
 
-const VIDE: Plan = { modifs: {}, choix: {}, typeSite: {}, activitePoste: {}, ignores: [], rattache: {}, journal: [] }
+const VIDE: Plan = { modifs: {}, choix: {}, typeSite: {}, activitePoste: {}, departementService: {}, ignores: [], rattache: {}, journal: [] }
 
 function nombre(p: Plan) {
   return Object.keys(p.choix).length + p.ignores.length
@@ -165,7 +167,9 @@ function corps(p: Plan): Decisions {
     if (d.ajout) {
       const typeSite = d.ajout.dimension === 'site' ? p.typeSite[d.ajout.valeur] ?? null : null
       const activite = d.ajout.dimension === 'poste' ? { activite: p.activitePoste[d.ajout.valeur] ?? null } : {}
-      ajouts.set(`${d.ajout.dimension}|${d.ajout.valeur}`, { ...d.ajout, type_site: typeSite, ...activite })
+      const departement = d.ajout.dimension === 'service' ? { departement: p.departementService[d.ajout.valeur] || null } : {}
+      const { dimension, valeur } = d.ajout
+      ajouts.set(`${dimension}|${valeur}`, { dimension, valeur, type_site: typeSite, ...activite, ...departement })
     }
     d.retirer?.forEach((n) => retirees.add(n))
     const r = d.rattacher
@@ -256,6 +260,9 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
   const occupe = enregistrer.isPending
   const sansType = envoi?.ajouts.some((a) => a.dimension === 'site' && !a.type_site) ?? false
   const sansActivite = envoi?.ajouts.some((a) => a.dimension === 'poste' && !a.activite) ?? false
+  // Service créé : département obligatoire dès que la liste des départements n'est pas vide (§16).
+  const sansDepartement = Object.values(plan.choix).some(({ decision: { ajout: a } }) =>
+    a?.dimension === 'service' && (a.departements?.length ?? 0) > 0 && !plan.departementService[a.valeur])
   const sansCible = Object.values(plan.choix).some(({ decision: { rattacher: r } }) => r && !plan.rattache[`${r.dimension}|${r.valeur}`])
   const edition: Edition = { plan, lignes: envoi?.lignes ?? {}, restants, occupe, setPlan, lectureSeule }
   // Changements pas encore vérifiés par le serveur : une carte appliquée reste hors de la liste en attendant.
@@ -264,6 +271,7 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
   const erreur = enregistrer.error ?? (envoi ? simulation.error : null)
   // Barre des corrections : dans le pied de l'écran quand il est fourni, sinon sous les volets.
   const etat = n > 0 ? (sansType ? 'Choisir le type du nouveau site' : sansActivite ? 'Choisir l’activité de l’emploi'
+    : sansDepartement ? 'Choisir le département du nouveau service'
     : envoi && simulation.isFetching ? 'Vérification…' : null) : null
   // Texte visible de la barre ; l'annonce passe par une région toujours montée (disposition volets, plus bas).
   const barre = lotId != null && afficherLigne && !lectureSeule && (n > 0 || erreur) ? (
@@ -272,7 +280,7 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
       {erreur && <span className="champ-erreur" role="alert">{erreur.message}</span>}
       {n > 0 && <Bouton variante="secondaire" className="bouton-annuler" disabled={occupe} onClick={() => setPlan(() => VIDE)}>{`Annuler (${n} modification${n > 1 ? 's' : ''})`}</Bouton>}
       {n > 0 && (
-        <Bouton disabled={occupe || sansType || sansActivite || sansCible} onClick={() => envoyer({ corps: envoi! })}>
+        <Bouton disabled={occupe || sansType || sansActivite || sansDepartement || sansCible} onClick={() => envoyer({ corps: envoi! })}>
           {occupe ? 'Enregistrement…' : 'Enregistrer'}
         </Bouton>
       )}
@@ -321,7 +329,7 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
     const bloque = envoi ? bloquantsServeur > 0 : pret === false || bloquantsServeur > 0
     const modifiable = lotId != null && afficherLigne && !lectureSeule
     const attente = sansType ? 'Choisir le type du nouveau site' : sansActivite ? 'Choisir l’activité de l’emploi'
-      : sansCible ? 'Choisir la valeur de rattachement' : enAttente ? 'Vérification…' : null
+      : sansDepartement ? 'Choisir le département du nouveau service' : sansCible ? 'Choisir la valeur de rattachement' : enAttente ? 'Vérification…' : null
     // Enregistrer (« Intégrer », « Refuser ») : impossible tant que la vérification attend ou a échoué.
     const verrou = occupe || attente != null || (envoi != null && simulation.error != null)
     const integrer = modifiable && onIntegrer ? (
@@ -537,7 +545,8 @@ export const ACTIVITES_POSTE = ['Front office', 'Back Office']
 export interface Decision {
   libelle: string
   valeurs?: Record<string, string | null>
-  ajout?: { dimension: string; valeur: string }
+  /** Valeur à créer ; service : départements où le rattacher (choix obligatoire si la liste n'est pas vide). */
+  ajout?: { dimension: string; valeur: string; departements?: string[] }
   retirer?: number[]
   /** « ligne|colonne » : valeur du fichier gardée, point accepté sans rien changer. */
   accepter?: string
@@ -709,7 +718,8 @@ export function decisions(point: AnomalieLot): { question: string; choix: Decisi
         : `${col} « ${point.valeur} » absent de la liste des ${liste.pluriel}${plusieurs} : que faire ?`,
       choix: [{ libelle: sansActivite ? `Choisir l’activité de l’emploi « ${point.valeur} »`
         : `Créer ${CREER[col] ?? `la valeur`} « ${point.valeur} »`, sorte: 'creer',
-        ajout: { dimension, valeur: point.valeur } }, ...remplacer, ...rattacher, ...precedent],
+        ajout: { dimension, valeur: point.valeur, ...(dimension === 'service' && prop?.departements?.length ? { departements: prop.departements } : {}) } },
+        ...remplacer, ...rattacher, ...precedent],
     }
   }
   if (prop?.corrections?.length) {
@@ -769,19 +779,25 @@ function DetailLigne({ lotId, num, cible, point, points, edition }: DetailProps)
   const ignore = plan.ignores.includes(c)
   const nouveauSite = choisi?.decision.ajout?.dimension === 'site' ? choisi.decision.ajout.valeur : null
   const nouveauPoste = choisi?.decision.ajout?.dimension === 'poste' ? choisi.decision.ajout.valeur : null
+  const nouveauService = choisi?.decision.ajout?.dimension === 'service' && choisi.decision.ajout.departements?.length ? choisi.decision.ajout : null
   const rattache = choisi?.decision.rattacher
   const cleRattache = rattache ? `${rattache.dimension}|${rattache.valeur}` : ''
   const regle = !edition.restants.has(k) && choisi == null && !ignore
   // Choisir une solution annule « ignorer » sur la même cellule, et inversement.
-  const choisir = (i: number) => setPlan((p) => ({
-    ...p, ignores: p.ignores.filter((x) => x !== c),
-    choix: { ...p.choix, [k]: { index: i, decision: proposees!.choix[i], ligne: num } },
-  }))
+  // Service créé : département du fichier pré-rempli s'il n'est pas déjà choisi (§16).
+  // Changer ou annuler un choix retire les compléments devenus sans objet (type, activité, département).
+  const choisir = (i: number) => setPlan((p) => {
+    const a = proposees!.choix[i].ajout
+    const q = elaguer({ ...p, ignores: p.ignores.filter((x) => x !== c),
+      choix: { ...p.choix, [k]: { index: i, decision: proposees!.choix[i], ligne: num } } })
+    const dep = a?.dimension === 'service' && !q.departementService[a.valeur] && point.proposition?.departement
+    return dep ? { ...q, departementService: { ...q.departementService, [a!.valeur]: dep } } : q
+  })
   // Sans valeur : annule le choix fait sur ce point seulement.
   const ignorer = (garder = true) => setPlan((p) => {
     const choix = { ...p.choix }
     delete choix[k]
-    return { ...p, choix, ignores: [...p.ignores.filter((x) => x !== c), ...(garder ? [c] : [])] }
+    return elaguer({ ...p, choix, ignores: [...p.ignores.filter((x) => x !== c), ...(garder ? [c] : [])] })
   })
   const question = proposees?.question
     ?? `${point.colonne}${point.valeur ? ` « ${point.valeur} »` : ' vide'} : que faire ?`
@@ -849,6 +865,19 @@ function DetailLigne({ lotId, num, cible, point, points, edition }: DetailProps)
                         <option value="" disabled>Choisir…</option>
                         {ACTIVITES_POSTE.map((a) => <option key={a} value={a}>{a}</option>)}
                       </select>
+                    </label>
+                  )}
+                  {nouveauService && (
+                    <label className="decision">
+                      <span>Département de rattachement <span className="oblig">obligatoire</span></span>
+                      <select value={plan.departementService[nouveauService.valeur] ?? ''} disabled={occupe} aria-required="true"
+                        onChange={(e) => setPlan((p) => ({ ...p, departementService: { ...p.departementService, [nouveauService.valeur]: e.target.value } }))}>
+                        <option value="" disabled>Choisir…</option>
+                        {nouveauService.departements!.map((v) => <option key={v} value={v}>{v}</option>)}
+                      </select>
+                      {point.proposition?.departement && plan.departementService[nouveauService.valeur] === point.proposition.departement && (
+                        <span className="note">Pré-rempli avec le département du fichier.</span>
+                      )}
                     </label>
                   )}
                   {rattache && (

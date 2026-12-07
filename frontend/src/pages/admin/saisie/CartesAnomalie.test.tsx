@@ -111,6 +111,84 @@ test('créer un site : type obligatoire avant « Appliquer », envoyé avec l’
     envoi({ ajouts: [{ dimension: 'site', valeur: 'Kribi', type_site: 'agence' }] })))
 })
 
+// Étape G (étude du parcours paie §16) : département d'un service créé.
+const SERVICE = (extra = {}) => point('REFERENTIEL_INCONNU', 40, 'Service', { valeur: 'Lubrifiants',
+  proposition: { dimension: 'service', lignes: [40], departements: ['Après-vente', 'Commercial'], ...extra } })
+
+test('créer un service : département du fichier pré-rempli, envoyé avec l’ajout', async () => {
+  const { appliquer } = serveur()
+  controle([SERVICE({ departement: 'Commercial' })])
+  const carte = screen.getByRole('article', { name: /Service « Lubrifiants » absent de la liste/ })
+  fireEvent.click(within(carte).getByRole('radio', { name: /Créer le service « Lubrifiants »/ }))
+  expect(within(carte).getByRole('combobox', { name: /Département de rattachement/ })).toHaveValue('Commercial')
+  expect(within(carte).getByText(/Pré-rempli avec le département du fichier/)).toBeInTheDocument()
+  fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
+  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7,
+    envoi({ ajouts: [{ dimension: 'service', valeur: 'Lubrifiants', type_site: null, departement: 'Commercial' }] })))
+})
+
+test('créer un service sans département dans le fichier : choix obligatoire avant « Appliquer »', () => {
+  serveur()
+  controle([SERVICE()])
+  const carte = screen.getByRole('article', { name: /Service « Lubrifiants » absent de la liste/ })
+  fireEvent.click(within(carte).getByRole('radio', { name: /Créer le service « Lubrifiants »/ }))
+  const choix = within(carte).getByRole('combobox', { name: /Département de rattachement/ })
+  expect(choix).toHaveValue('')
+  expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeDisabled()
+  fireEvent.change(choix, { target: { value: 'Après-vente' } })
+  expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeEnabled()
+})
+
+test('aucun département défini : pas de choix, le service est créé sans département', () => {
+  serveur()
+  controle([point('REFERENTIEL_INCONNU', 40, 'Service', { valeur: 'Lubrifiants', proposition: { dimension: 'service', lignes: [40] } })])
+  const carte = screen.getByRole('article', { name: /Service « Lubrifiants » absent de la liste/ })
+  fireEvent.click(within(carte).getByRole('radio', { name: /Créer le service « Lubrifiants »/ }))
+  expect(within(carte).queryByRole('combobox', { name: /Département de rattachement/ })).toBeNull()
+  expect(within(carte).getByText('Aucun département n’est défini : le service est créé sans département.')).toBeInTheDocument()
+  expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeEnabled()
+  expect(screen.getByText(/« Remplacer par » ne vaut que pour ce fichier/)).toBeInTheDocument()
+})
+
+test('créer un service : la note du pré-remplissage suit le choix ; le journal dit le département', async () => {
+  serveur()
+  controle([SERVICE({ departement: 'Commercial' })])
+  const carte = screen.getByRole('article', { name: /Service « Lubrifiants » absent de la liste/ })
+  fireEvent.click(within(carte).getByRole('radio', { name: /Créer le service « Lubrifiants »/ }))
+  const choix = within(carte).getByRole('combobox', { name: /Département de rattachement/ })
+  expect(choix).toHaveAttribute('aria-required', 'true')
+  fireEvent.change(choix, { target: { value: 'Après-vente' } })
+  expect(within(carte).queryByText(/Pré-rempli avec le département du fichier/)).toBeNull()
+  fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
+  // Annonce et entrée de la liste « Anomalies traitées ».
+  await vi.waitFor(() => expect(screen.getByText(/Anomalies traitées/).closest('details')).toHaveTextContent('rattaché au département Après-vente'))
+})
+
+test('« Remplacer par [liste] » sur toutes les lignes garde le retrait d’une ligne décidé sur une autre carte', async () => {
+  const { appliquer } = serveur()
+  controle([point('REFERENTIEL_INCONNU', 40, 'Site', { valeur: 'Kribi', proposition: { dimension: 'site', lignes: [40, 41] } }),
+    point('REFERENTIEL_INCONNU', 41, 'Service', { valeur: 'Xyz', proposition: { dimension: 'service', lignes: [41] } })])
+  const service = screen.getByRole('article', { name: /Service « Xyz » absent de la liste/ })
+  fireEvent.click(within(service).getByRole('radio', { name: /Retirer la ligne/ }))
+  fireEvent.click(within(service).getByRole('button', { name: 'Appliquer' }))
+  const site = screen.getByRole('article', { name: /Site « Kribi » absent de la liste/ })
+  fireEvent.change(await within(site).findByRole('combobox', { name: 'Autre valeur' }), { target: { value: 'Douala' } })
+  fireEvent.click(within(site).getByRole('button', { name: 'Appliquer' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
+  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ lignes: { 40: { Site: 'Douala' } }, retirees: [41] })))
+})
+
+test('valeur absente : « Remplacer par [liste] » vaut pour toutes les lignes qui portent la valeur', async () => {
+  const { appliquer } = serveur()
+  controle([point('REFERENTIEL_INCONNU', 40, 'Site', { valeur: 'Kribi', proposition: { dimension: 'site', lignes: [40, 41] } })])
+  const carte = screen.getByRole('article', { name: /Site « Kribi » absent de la liste/ })
+  fireEvent.change(await within(carte).findByRole('combobox', { name: 'Autre valeur' }), { target: { value: 'Douala' } })
+  fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
+  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ lignes: { 40: { Site: 'Douala' }, 41: { Site: 'Douala' } } })))
+})
+
 test('« Appliquer les 2 corrections proposées » traite les cartes qui ont une proposition', async () => {
   const { appliquer } = serveur()
   controle([point('VALEUR_MANQUANTE', 40, 'Type Contrat', { proposition: { valeur: 'CDD', periode: 'juillet 2026' } }),
@@ -176,7 +254,7 @@ test('point réglé par un autre changement en attente : dit comme tel, sans « 
 describe('oublier', () => {
   const pt = (ligne: number, colonne: string, code: string): AnomalieLot =>
     ({ ligne, colonne, code, gravite: 'bloquant', valeur: null, message: '' })
-  const vide: Plan = { modifs: {}, choix: {}, typeSite: {}, activitePoste: {}, ignores: [], rattache: {}, journal: [] }
+  const vide: Plan = { modifs: {}, choix: {}, typeSite: {}, activitePoste: {}, departementService: {}, ignores: [], rattache: {}, journal: [] }
 
   it('retire la solution d’une autre carte qui retirait la ligne du point oublié', () => {
     const site = pt(40, 'Site', 'VALEUR_MANQUANTE')
@@ -193,6 +271,13 @@ describe('oublier', () => {
       [cle(doublon)]: { index: 0, ligne: 39, decision: { libelle: 'Garder la ligne 39', retirer: [40] } },
     } }
     expect(Object.keys(oublier([site], plan).choix)).toEqual([cle(doublon)])
+  })
+
+  it('retire le département d’un service créé dont le choix est oublié', () => {
+    const s = pt(40, 'Service', 'REFERENTIEL_INCONNU')
+    const plan: Plan = { ...vide, departementService: { Lubrifiants: 'Commercial' },
+      choix: { [cle(s)]: { index: 0, ligne: 40, decision: { libelle: 'Créer', ajout: { dimension: 'service', valeur: 'Lubrifiants' } } } } }
+    expect(oublier([s], plan).departementService).toEqual({})
   })
 
   it('retire les compléments devenus orphelins et garde ceux encore utilisés', () => {

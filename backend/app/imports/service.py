@@ -515,6 +515,7 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
     feuille = _feuille_du_lot(lot)
     tout = {d: dict(v) for d, v in lot.feuille.get("ajouts", {}).items()}
     refs = _refs_du_lot(db, lot)
+    retenus = []
     for a in ajouts:
         dim, valeur, type_site = a["dimension"], (a.get("valeur") or "").strip(), a.get("type_site")
         if dim not in DIM_REFS:
@@ -522,11 +523,15 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
         activite = _verifier_ajout(refs, dim, valeur, a.get("activite"))
         if dim == "poste":
             type_site = activite  # pour un poste, la valeur gardée est l'activité choisie
+        elif dim == "service":
+            type_site = _departement_choisi(db, a.get("departement"))  # pour un service : son département
+            a = {**a, "departement": type_site}  # la trace garde le libellé retenu
         elif dim != "site":
             type_site = None
         elif type_site not in TYPES_SITE and not simuler:
             raise HTTPException(422, "Type de site obligatoire : " + ", ".join(TYPES_SITE))
         tout.setdefault(dim, {})[valeur] = type_site
+        retenus.append(a)
     rattaches = [_verifier_alias(db, a) for a in alias or []]
     refs = _refs_du_lot(db, lot, tout)
     cols = colonnes(feuille.entetes, refs)
@@ -572,7 +577,7 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
                 for a in anos]
     _relancer(db, lot, feuille, refs, ajouts=tout, retirees=[*lot.feuille.get("retirees", []), *retirees],
               ignores=tous_ignores)
-    for a in ajouts:
+    for a in retenus:
         traces.append(("import_ajout_referentiel", None, a))
     for dim, valeur, cible in rattaches:
         if not db.scalar(select(RefAlias.id).where(RefAlias.dimension == dim,
@@ -586,6 +591,28 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
         audit.record(db, user_id, action, "lot_import", lot.id, avant, apres)
     db.commit()
     return lot
+
+
+def _departement_choisi(db: Session, libelle: str | None) -> str | None:
+    """Département choisi pour un service créé (facultatif) : libellé ou ancien nom d'un département actif,
+    sinon 422. Renvoie le libellé actuel."""
+    if not libelle:
+        return None
+    dep = _index_departements(db).get(norm(libelle))
+    if dep is None or not dep.actif:
+        raise HTTPException(422, f"Département « {libelle} » inconnu ou inactif")
+    return dep.libelle
+
+
+def _index_departements(db: Session) -> dict:
+    """Libellé normalisé ou ancien nom (alias de renommage) -> département."""
+    deps = list(db.scalars(select(Departement)))
+    par_id = {d.id: d for d in deps}
+    idx = {norm(d.libelle): d for d in deps}
+    for a in db.scalars(select(RefAlias).where(RefAlias.dimension == "departement")):
+        if a.cible_id in par_id:
+            idx.setdefault(a.alias_norm, par_id[a.cible_id])
+    return idx
 
 
 def _verifier_alias(db: Session, a: dict):
@@ -1094,18 +1121,22 @@ def _nouvelles_valeurs(db: Session, lot_id: int) -> tuple:
     """Lignes brutes du lot, position des colonnes et valeurs existantes de chaque liste (ajouts du lot compris)."""
     lot = _get_lot(db, lot_id)
     if not lot.feuille:
-        return [], {}, {}
+        return [], {}, {}, ([], {})
     refs = _refs_du_lot(db, lot)
     existantes = {c: sorted(set(getattr(refs, DIM_REFS[d]).values()), key=norm)
                   for c, (d, _m, _f) in COLONNES_REF.items()}
     existantes["Poste"] = sorted(set(_ids(db, Poste)) | set((lot.feuille.get("ajouts") or {}).get("poste", {})), key=norm)
-    return lot.feuille["lignes"], colonnes(lot.feuille["entetes"], refs), existantes
+    deps = {d.id: d.libelle for d in db.scalars(select(Departement).where(Departement.actif))}
+    du_fichier = {s: deps[i] for s, i in _departements_des_services(db, lot).items() if i in deps}
+    return (lot.feuille["lignes"], colonnes(lot.feuille["entetes"], refs), existantes,
+            (sorted(deps.values(), key=norm), du_fichier))
 
 
 def _proposition_nouvelle(nouvelles: tuple, col: str | None, valeur: str) -> dict:
     """Valeur absente d'une liste : liste où l'ajouter, toutes ses lignes (la décision vaut pour toutes) et la
-    valeur existante la plus ressemblante, à proposer en remplacement."""
-    rows, cols, existantes = nouvelles
+    valeur existante la plus ressemblante, à proposer en remplacement. Service : départements où le rattacher et
+    celui que le fichier lui donne (§16)."""
+    rows, cols, existantes, (deps, du_fichier) = nouvelles
     prop: dict = {"dimension": "poste" if col == "Poste" else COLONNES_REF[col][0]} if col in PRECEDENT else {}
     j = cols.get(col)
     if j is not None:
@@ -1114,6 +1145,10 @@ def _proposition_nouvelle(nouvelles: tuple, col: str | None, valeur: str) -> dic
     meilleur = max(scores, default=(0, None))
     if meilleur[0] >= SEUIL_VALEUR_PROCHE:
         prop["proche"] = meilleur[1]
+    if prop.get("dimension") == "service" and deps:
+        prop["departements"] = deps
+        if dep := du_fichier.get(norm(valeur)):
+            prop["departement"] = dep
     return prop
 
 
@@ -1342,10 +1377,8 @@ def _departements_des_services(db: Session, lot: LotImport) -> dict[str, int]:
     cites = (lot.feuille or {}).get("departements") or {}
     if not cites:
         return {}
-    idx = {norm(d.libelle): d.id for d in db.scalars(select(Departement))}
-    for a in db.scalars(select(RefAlias).where(RefAlias.dimension == "departement")):
-        idx.setdefault(a.alias_norm, a.cible_id)
-    return {s: idx[norm(d)] for s, d in cites.items() if norm(d) in idx}
+    idx = _index_departements(db)
+    return {s: idx[norm(d)].id for s, d in cites.items() if norm(d) in idx}
 
 
 def valider_lot(db: Session, user_id: int | None, lot_id: int, garder: set[Cle] | None = None,
@@ -1445,12 +1478,14 @@ def valider_lot(db: Session, user_id: int | None, lot_id: int, garder: set[Cle] 
         model = DIM_MODELS[dim]
         connus = {norm(k) for k in _ids(db, model)}
         dep_de = _departements_des_services(db, lot) if dim == "service" else {}
+        # département choisi encore actif ; sinon (désactivé depuis) celui du fichier
+        dep_id = {k: d.id for k, d in _index_departements(db).items() if d.actif} if dim == "service" else {}
         for v, type_site in valeurs.items():
             if norm(v) not in connus:
                 if dim == "site":
                     db.add(Site(libelle=v, type_site=type_site))
-                else:  # un service créé rejoint le département de sa ligne ; un service connu reste tel quel
-                    db.add(model(libelle=v, **({"departement_id": dep_de.get(norm(v))}
+                else:  # un service créé rejoint le département choisi, sinon celui de sa ligne ; un connu reste tel quel
+                    db.add(model(libelle=v, **({"departement_id": dep_id.get(norm(type_site or "")) or dep_de.get(norm(v))}
                                                if dim == "service" else {})))
         db.flush()
 

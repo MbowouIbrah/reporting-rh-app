@@ -148,6 +148,8 @@ export interface AnomalieLot {
     avant?: { valeur: string; periode: string }
     /** Emploi nouveau ou sans activité : activité majoritaire des emplois du département (§9.4). */
     activite?: { valeur: string; part: number; departement: string | null; sur: boolean }
+    /** Service inconnu : départements où le rattacher et celui que le fichier lui donne (§16). */
+    departements?: string[]; departement?: string
     /** Noms et matricules : noms du fichier, nom enregistré, employé connu le plus probable. */
     noms?: string[]; enregistre?: string | null; employe?: { matricule: string; nom: string }
     /** Mutation : mois de la ligne ; emploi changé en même temps (la mutation est alors probable). */
@@ -284,7 +286,7 @@ export const retirerLigne = (id: number, num: number) => api<Lot>(`/imports/${id
 /** Toutes les décisions de l'écran Vérification, enregistrées ensemble. */
 export interface Decisions {
   lignes: Record<number, Record<string, string | null>>
-  ajouts: { dimension: string; valeur: string; type_site: string | null; activite?: string | null }[]
+  ajouts: { dimension: string; valeur: string; type_site: string | null; activite?: string | null; departement?: string | null }[]
   retirees: number[]
   ignores: string[]
   /** Valeurs du fichier rattachées à une valeur connue de la liste (reconnues d'office ensuite). */

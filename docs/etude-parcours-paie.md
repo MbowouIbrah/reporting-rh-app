@@ -320,3 +320,30 @@ Comparaison faite seulement pour un mois dont le mois précédent est déjà enr
 | Montant ambigu | Montant du même salarié au dernier mois enregistré avant celui de la ligne, cité dans la carte avec ce mois | jamais (décision du 06/12 gardée) |
 
 **Hors tranche** : montant négatif comparé au trop-perçu du mois précédent ; valeur proche restreinte au même département ; entrée homonyme d'un sortant ; ×10 confirmé par trois mois d'historique ; annulation d'un refus du groupe 6 ; phrase du groupe 4 et département d'un service créé (étape G).
+
+## 16. Étape G : phrase du groupe 4, département d'un service créé (conception, 07/12)
+
+**Besoin.** La maquette dit au groupe 4 : « Votre choix vaut pour toutes les lignes et sera retenu pour les prochains imports. » Elle propose aussi, à la création d'un service, un choix obligatoire « Département de rattachement », pré-rempli avec le département lu dans le fichier.
+
+**Existant (vérifié dans le serveur).**
+- Une carte du groupe 4 couvre toutes les lignes qui citent la valeur (`_proposition_nouvelle`) : un seul point par valeur, sans lignes à cocher.
+- « Créer » ajoute la valeur à sa liste à l'intégration : les prochains fichiers la reconnaissent. « Rattacher à » enregistre un autre nom (`RefAlias`) : il est reconnu d'office ensuite. « Remplacer par « valeur proche » » corrige toutes les lignes de ce fichier qui portent la valeur ; « Remplacer par [liste] » ne corrigeait que la ligne du point.
+- Un service créé reçoit le département que le fichier de paie CSV donne à ce service (`_departements_des_services`). Le modèle Excel n'a pas de colonne Département : le service est alors créé sans département, donc invisible pour les comptes limités à un département. L'écran ne propose aucun choix.
+
+**Options.**
+
+| Option | Pour | Contre |
+|---|---|---|
+| A. Phrase de la maquette telle quelle | Identique à la maquette | Fausse pour « Remplacer par », qui ne vaut que pour ce fichier |
+| B. Phrase exacte selon la solution (retenue) | Vraie dans tous les cas | Un peu plus longue |
+| C. Département obligatoire côté serveur | Aucun service orphelin | Casse l'ajout simple (`/referentiels`) et les anciens lots |
+| D. Département obligatoire dans l'écran, facultatif côté serveur (retenue) | Choix imposé là où l'utilisateur crée le service ; anciens appels inchangés | Un appel direct peut encore créer un service sans département (comme aujourd'hui) |
+
+**Décisions.**
+- Aide du groupe 4 : « Une valeur inconnue créerait un nouveau service, établissement ou emploi dans les rapports. Votre choix vaut pour toutes les lignes qui portent cette valeur ; « Créer » et « Rattacher à » sont retenus pour les prochains imports, « Remplacer par » ne vaut que pour ce fichier. »
+- « Remplacer par [liste] » s'applique, comme la valeur proche, à toutes les lignes qui portent la valeur (`proposition.lignes`) : la phrase reste exacte.
+- Proposition d'un service inconnu : `departements` (liste des départements actifs) et `departement` (département du fichier pour ce service, reconnu par libellé ou alias, s'il est actif), qui pré-remplit le choix.
+- Carte et détail d'un point : « Département de rattachement », obligatoire quand la liste n'est pas vide ; « Appliquer » et « Enregistrer » attendent le choix. La note « Pré-rempli avec le département du fichier » ne s'affiche que tant que ce département est choisi. Le journal dit « …, rattaché au département X » (de même : type du site, activité de l'emploi). Changer ou annuler le choix efface le complément devenu sans objet.
+- Serveur : `departement` facultatif dans les ajouts ; reconnu par libellé ou ancien nom (alias de renommage), refusé (422) s'il est inconnu ou inactif ; la trace garde le libellé retenu ; gardé dans le lot (`ajouts.service[valeur]`). À l'intégration, le département choisi l'emporte sur celui du fichier, même renommé entre-temps ; s'il a été désactivé entre-temps, c'est celui du fichier qui s'applique.
+
+**Hors tranche.** Créer un département depuis l'écran ; département du fichier absent de la liste (le choix reste vide, à faire par l'utilisateur).

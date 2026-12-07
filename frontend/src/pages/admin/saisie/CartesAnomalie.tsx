@@ -103,15 +103,22 @@ export function oublier(points: AnomalieLot[], p: Plan): Plan {
     }
   }
   const cells = new Set(points.map(cellule))
-  const sert = (f: (d: Decision) => string | undefined) => new Set(Object.values(choix).map((c) => f(c.decision)).filter(Boolean))
+  const journal = p.journal.map((e) => ({ ...e, points: e.points.filter((a) => !cles.has(cle(a))) })).filter((e) => e.points.length > 0)
+  return elaguer({ ...p, choix, modifs, ignores: p.ignores.filter((x) => !cells.has(x)), journal })
+}
+
+/** Garde les compléments (type de site, activité, département, rattachement) des seules valeurs encore choisies. */
+export function elaguer(p: Plan): Plan {
+  const sert = (f: (d: Decision) => string | undefined) => new Set(Object.values(p.choix).map((c) => f(c.decision)).filter(Boolean))
   const sites = sert((d) => (d.ajout?.dimension === 'site' ? d.ajout.valeur : undefined))
   const postes = sert((d) => (d.ajout?.dimension === 'poste' ? d.ajout.valeur : undefined))
+  const services = sert((d) => (d.ajout?.dimension === 'service' ? d.ajout.valeur : undefined))
   const rattaches = sert((d) => (d.rattacher ? `${d.rattacher.dimension}|${d.rattacher.valeur}` : undefined))
   const garder = (r: Record<string, string>, s: Set<string | undefined>) => Object.fromEntries(Object.entries(r).filter(([k]) => s.has(k)))
-  const journal = p.journal.map((e) => ({ ...e, points: e.points.filter((a) => !cles.has(cle(a))) })).filter((e) => e.points.length > 0)
   return {
-    ...p, choix, modifs, ignores: p.ignores.filter((x) => !cells.has(x)), journal,
-    typeSite: garder(p.typeSite, sites), activitePoste: garder(p.activitePoste, postes), rattache: garder(p.rattache, rattaches),
+    ...p,
+    typeSite: garder(p.typeSite, sites), activitePoste: garder(p.activitePoste, postes),
+    departementService: garder(p.departementService, services), rattache: garder(p.rattache, rattaches),
   }
 }
 
@@ -345,7 +352,9 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
   const d0 = option?.pour(a0)
   const ajout = option?.id === 'creer' ? d0?.ajout : undefined
   const rattache = option?.id === 'rattacher' ? d0?.rattacher : undefined
-  const besoin = ajout?.dimension === 'site' ? 'type' : ajout?.dimension === 'poste' ? 'activite' : rattache ? 'cible' : null
+  const deps = ajout?.dimension === 'service' ? ajout.departements ?? [] : []
+  const besoin = ajout?.dimension === 'site' ? 'type' : ajout?.dimension === 'poste' ? 'activite' : deps.length ? 'departement'
+    : rattache ? 'cible' : null
   const sans = new Set(multi && reco ? points.filter((a) => !conseille(reco, a)).map((a) => a.ligne!) : [])
   const cibles = multi ? points.filter((a) => cochees.has(a.ligne!)) : points
   // Lignes cochées sans solution de cette nature : elles restent à traiter, on le dit.
@@ -367,19 +376,29 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
   const valider = () => {
     if (!option) return
     const libelle = option.extra === 'saisie' ? `${valeursListe.length ? 'Remplacer par' : 'Saisi :'} ${saisie.trim()}` : option.libelle.replace(/ :$/, '')
-    const pts = extra ? cibles : paires.map(([a]) => a)
-    const texte = `${libelle}${lignesTxt(pts)}`
+    // « Remplacer par [liste] » vaut pour toutes les lignes qui portent la valeur, comme la valeur proche (§16).
+    const partout = option.extra === 'saisie' && valeursListe.length > 0 && (a0.proposition?.lignes?.length ?? 0) > 0
+    // Lignes déjà retirées par une autre décision : laissées hors du remplacement (leur retrait reste acquis).
+    const retirees = new Set(Object.values(edition.plan.choix).flatMap((c) => c.decision.retirer ?? []))
+    const pts = partout ? a0.proposition!.lignes!.filter((n) => n === a0.ligne || !retirees.has(n)).map((n) => ({ ...a0, ligne: n }))
+      : extra ? cibles : paires.map(([a]) => a)
+    // Valeur créée : son complément figure dans le journal (« …, rattaché au département X »).
+    const suite = ajout && complement ? (ajout.dimension === 'service' ? `, rattaché au département ${complement}`
+      : ajout.dimension === 'site' ? `, type ${TYPES_SITE.find(([v]) => v === complement)?.[1] ?? complement}`
+        : ajout.dimension === 'poste' ? `, activité ${complement}` : '') : ''
+    const texte = `${libelle}${suite}${lignesTxt(pts)}`
     if (extra) {
       // Saisie ou cellule laissée vide : l'ancienne décision du point a déjà été retirée (saisie et vide s'excluent).
-      onAppliquer(libelle, pts, (p) => (option.extra === 'vide'
+      onAppliquer(`${libelle}${suite}`, pts, (p) => (option.extra === 'vide'
         ? { ...p, ignores: [...p.ignores, ...pts.map(cellule)] }
         : { ...p, modifs: pts.reduce((m, a) => ({ ...m, [a.ligne!]: { ...m[a.ligne!], [a.colonne!]: saisie.trim() } }), p.modifs) }), texte)
       return
     }
-    onAppliquer(libelle, pts, (p) => {
+    onAppliquer(`${libelle}${suite}`, pts, (p) => {
       const s = poser(paires, p)
       if (ajout?.dimension === 'site') return { ...s, typeSite: { ...s.typeSite, [ajout.valeur]: complement } }
       if (ajout?.dimension === 'poste') return { ...s, activitePoste: { ...s.activitePoste, [ajout.valeur]: complement } }
+      if (ajout?.dimension === 'service' && complement) return { ...s, departementService: { ...s.departementService, [ajout.valeur]: complement } }
       if (rattache) return { ...s, rattache: { ...s.rattache, [`${rattache.dimension}|${rattache.valeur}`]: complement } }
       return s
     }, texte)
@@ -393,10 +412,13 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
   const toutes = points.every((a) => cochees.has(a.ligne!))
   // Emploi nouveau : activité majoritaire du département présélectionnée quand elle est sûre (§9.4, §15).
   const act = a0.proposition?.activite
+  // Service créé : département que le fichier donne au service, s'il est dans la liste (§16).
+  const depFichier = a0.proposition?.departement && a0.proposition.departements?.includes(a0.proposition.departement) ? a0.proposition.departement : ''
   const activiteSure = act?.sur ? ACTIVITES_POSTE.find((v) => v.toLowerCase() === act.valeur.toLowerCase()) ?? '' : ''
   const choisirOption = (o: Option) => {
     setChoisi(o.id)
-    setComplement(o.id === 'creer' && o.pour(a0)?.ajout?.dimension === 'poste' ? activiteSure : '')
+    const dim = o.id === 'creer' ? o.pour(a0)?.ajout?.dimension : undefined
+    setComplement(dim === 'poste' ? activiteSure : dim === 'service' ? depFichier : '')
     if (multi) setCochees(new Set(avec(o).filter((a) => o.id !== reco?.id || conseille(o, a)).map((a) => a.ligne!)))
   }
   // Valeur que la solution choisie mettrait dans chaque cellule de la ligne (lignes cochées seulement).
@@ -498,9 +520,18 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
                     {ajout?.dimension === 'poste' && act && (
                       <p className="note">{`Les emplois ${act.departement ? `du département ${act.departement}` : 'de ce département'} sont à ${act.part} % en ${act.valeur}${act.sur ? ' : activité présélectionnée.' : '.'}`}</p>
                     )}
+                    {ajout?.dimension === 'service' && deps.length > 0 && (
+                      <label>Département de rattachement <span className="oblig">obligatoire</span>
+                        <select value={complement} aria-required="true" onChange={(e) => setComplement(e.target.value)}>
+                          <option value="" disabled>Choisir…</option>
+                          {deps.map((v) => <option key={v} value={v}>{v}</option>)}
+                        </select>
+                      </label>
+                    )}
                     {ajout?.dimension === 'service' && (
-                      <p className="note">Le service est rattaché au département lu dans le fichier. Il sera visible par les comptes qui voient tout
-                        ou ce département, pas par les comptes limités à certains services.</p>
+                      <p className="note">{deps.length === 0
+                        ? 'Aucun département n’est défini : le service est créé sans département.'
+                        : `${depFichier && complement === depFichier ? 'Pré-rempli avec le département du fichier. ' : ''}Le service sera visible par les comptes qui voient tout ou ce département ; les comptes limités à certains services ne le verront que si vous le leur accordez.`}</p>
                     )}
                     <p className="note">{sansPoste
                       ? 'L’activité est enregistrée avec la paie ; « Annuler » la retire.'

@@ -359,6 +359,41 @@ test('montant illisible : « Ignorer la valeur » laisse la cellule vide ; le po
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, attendu))
 })
 
+const SERVICE_INCONNU = (prop = {}): AnomalieLot => ({ ...anomalie('REFERENTIEL_INCONNU', 'bloquant', 'Valeur inconnue.', 'Service'),
+  ligne: 40, valeur: 'Lubrifiants', proposition: { dimension: 'service', lignes: [40], departements: ['Après-vente', 'Commercial'], ...prop } })
+
+test('service inconnu : département du fichier pré-rempli ; « Annuler ce choix » l’efface, un nouveau choix le reprend', async () => {
+  vi.spyOn(saisie, 'lireLigne').mockResolvedValue(LIGNE_BRUTE)
+  const { appliquer } = serveur()
+  pointsOuverts(SERVICE_INCONNU({ departement: 'Commercial' }))
+  const liste = await screen.findByRole('combobox', { name: 'Service « Lubrifiants » absent de la liste des services : que faire ?' })
+  fireEvent.change(liste, { target: { value: '0' } })
+  const dep = screen.getByRole('combobox', { name: /Département de rattachement/ })
+  expect(dep).toHaveValue('Commercial')
+  expect(dep).toHaveAttribute('aria-required', 'true')
+  expect(screen.getByText('Pré-rempli avec le département du fichier.')).toBeInTheDocument()
+  fireEvent.change(dep, { target: { value: 'Après-vente' } })
+  expect(screen.queryByText('Pré-rempli avec le département du fichier.')).toBeNull()
+  fireEvent.change(liste, { target: { value: '' } })
+  fireEvent.change(liste, { target: { value: '0' } })
+  expect(screen.getByRole('combobox', { name: /Département de rattachement/ })).toHaveValue('Commercial')
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
+  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7,
+    decisions({ ajouts: [{ dimension: 'service', valeur: 'Lubrifiants', type_site: null, departement: 'Commercial' }] })))
+})
+
+test('service inconnu sans département dans le fichier : enregistrement bloqué jusqu’au choix', async () => {
+  vi.spyOn(saisie, 'lireLigne').mockResolvedValue(LIGNE_BRUTE)
+  serveur()
+  pointsOuverts(SERVICE_INCONNU())
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Service « Lubrifiants » absent de la liste des services : que faire ?' }),
+    { target: { value: '0' } })
+  const bouton = screen.getByRole('button', { name: 'Enregistrer' })
+  expect(bouton).toBeDisabled()
+  fireEvent.change(screen.getByRole('combobox', { name: /Département de rattachement/ }), { target: { value: 'Après-vente' } })
+  expect(bouton).toBeEnabled()
+})
+
 test('un choix s’annule seul : « Annuler ce choix » rend la liste à « Choisir une solution… »', async () => {
   vi.spyOn(saisie, 'lireLigne').mockResolvedValue(LIGNE_BRUTE)
   serveur()

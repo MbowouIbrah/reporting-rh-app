@@ -234,3 +234,111 @@ def test_import_ne_change_pas_un_service_existant(db, make_client):
     assert c.post(f"{API}/imports/{lot['id']}/valider").json()["statut"] == "valide"
     db.expire_all()
     assert srv(db, "SAV PL").departement_id == avant == dep_id(db, "Equipment")
+
+
+# ---- étape G : département choisi dans l'écran (étude du parcours paie §16) ----
+
+def point_service(c, lot):
+    (a,) = [a for a in c.get(f"{API}/imports/{lot['id']}/anomalies").json()
+            if a["code"] == "REFERENTIEL_INCONNU" and a["colonne"] == "Service"]
+    return a["proposition"]
+
+
+def test_service_inconnu_propose_les_departements_et_celui_du_fichier(db, make_client):
+    poser_poste(db)
+    c = make_client(ADMIN)
+    lot = envoyer(c, [employe(**{"Intitulé service": "Lubrifiants",
+                                 "Intitulé département": "winpart"})]).json()
+    prop = point_service(c, lot)
+    assert prop["departement"] == "Winpart"
+    assert "Winpart" in prop["departements"] and "Equipment" in prop["departements"]
+    # département du fichier hors liste : la liste seule, rien de pré-rempli
+    lot = envoyer(c, [employe(Matricule="E2", **{"Intitulé service": "Neuf B", "Intitulé département": "Inconnu"})],
+                  nom="BrutFinal1126.csv").json()
+    prop = point_service(c, lot)
+    assert "departement" not in prop and prop["departements"]
+
+
+def test_departement_choisi_l_emporte_sur_celui_du_fichier(db, make_client):
+    poser_poste(db)
+    c = make_client(ADMIN)
+    lot = envoyer(c, [employe(**{"Intitulé service": "Lubrifiants",
+                                 "Intitulé département": "Winpart"})]).json()
+    r = c.post(f"{API}/imports/{lot['id']}/decisions", json={"ajouts": [
+        {"dimension": "service", "valeur": "Lubrifiants", "departement": "equipment"}]})
+    assert r.status_code == 200 and r.json()["statut"] == "pret", r.text
+    assert c.post(f"{API}/imports/{lot['id']}/valider").json()["statut"] == "valide"
+    db.expire_all()
+    assert srv(db, "Lubrifiants").departement_id == dep_id(db, "Equipment")
+
+
+def test_departement_choisi_inconnu_refuse(db, make_client):
+    poser_poste(db)
+    c = make_client(ADMIN)
+    lot = envoyer(c, [employe(**{"Intitulé service": "Lubrifiants"})]).json()
+    r = c.post(f"{API}/imports/{lot['id']}/decisions", json={"ajouts": [
+        {"dimension": "service", "valeur": "Lubrifiants", "departement": "Nulle part"}]})
+    assert r.status_code == 422
+
+
+def test_departement_choisi_puis_renomme_avant_integration(db, make_client):
+    poser_poste(db)
+    c = make_client(ADMIN)
+    lot = envoyer(c, [employe(**{"Intitulé service": "Lubrifiants",
+                                 "Intitulé département": "Winpart"})]).json()
+    r = c.post(f"{API}/imports/{lot['id']}/decisions", json={"ajouts": [
+        {"dimension": "service", "valeur": "Lubrifiants", "departement": "Equipment"}]})
+    assert r.status_code == 200, r.text
+    eq = dep_id(db, "Equipment")
+    r = c.put(f"{API}/referentiels/departement/{eq}", json={"libelle": "Equipement lourd"})
+    assert r.status_code == 200, r.text
+    assert c.post(f"{API}/imports/{lot['id']}/valider").json()["statut"] == "valide"
+    db.expire_all()
+    assert srv(db, "Lubrifiants").departement_id == eq  # retrouvé par l'ancien nom (alias)
+
+
+def test_departement_desactive_avant_integration_rend_celui_du_fichier(db, make_client):
+    poser_poste(db)
+    c = make_client(ADMIN)
+    lot = envoyer(c, [employe(**{"Intitulé service": "Lubrifiants",
+                                 "Intitulé département": "Winpart"})]).json()
+    r = c.post(f"{API}/imports/{lot['id']}/decisions", json={"ajouts": [
+        {"dimension": "service", "valeur": "Lubrifiants", "departement": "Equipment"}]})
+    assert r.status_code == 200, r.text
+    db.get(Departement, dep_id(db, "Equipment")).actif = False
+    db.commit()
+    assert c.post(f"{API}/imports/{lot['id']}/valider").json()["statut"] == "valide"
+    db.expire_all()
+    assert srv(db, "Lubrifiants").departement_id == dep_id(db, "Winpart")
+
+
+def test_departement_inactif_ni_propose_ni_accepte(db, make_client):
+    poser_poste(db)
+    db.get(Departement, dep_id(db, "Equipment")).actif = False
+    db.commit()
+    c = make_client(ADMIN)
+    lot = envoyer(c, [employe(**{"Intitulé service": "Lubrifiants",
+                                 "Intitulé département": "Equipment"})]).json()
+    prop = point_service(c, lot)
+    assert "Equipment" not in prop["departements"] and "departement" not in prop
+    r = c.post(f"{API}/imports/{lot['id']}/decisions", json={"ajouts": [
+        {"dimension": "service", "valeur": "Lubrifiants", "departement": "Equipment"}]})
+    assert r.status_code == 422
+
+
+def test_trace_et_reprise_gardent_le_departement_retenu(db, make_client):
+    poser_poste(db)
+    c = make_client(ADMIN)
+    lot = envoyer(c, [employe(**{"Intitulé service": "Lubrifiants",
+                                 "Intitulé département": "Winpart"})]).json()
+    r = c.post(f"{API}/imports/{lot['id']}/decisions", json={"ajouts": [
+        {"dimension": "service", "valeur": "Lubrifiants", "departement": "equipment"}]})
+    assert r.status_code == 200, r.text
+    (ev,) = db.scalars(select(AuditEvent).where(AuditEvent.action == "import_ajout_referentiel")).all()
+    assert ev.apres["departement"] == "Equipment"  # libellé de la liste, pas la saisie
+    # même fichier renvoyé : le lot en cours est repris avec la décision
+    r = envoyer(c, [employe(**{"Intitulé service": "Lubrifiants", "Intitulé département": "Winpart"})])
+    assert r.status_code in (201, 409), r.text
+    assert c.post(f"{API}/imports/{lot['id']}/valider").json()["statut"] == "valide"
+    db.expire_all()
+    assert srv(db, "Lubrifiants").departement_id == dep_id(db, "Equipment")

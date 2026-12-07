@@ -180,7 +180,7 @@ def corriger(lot_id: int, num: int, corps: CorrectionIn, p: Principal = Depends(
 
 class DecisionsIn(BaseModel):
     lignes: dict[int, dict[str, str | None]] = {}  # numéro de ligne -> colonne -> valeur saisie
-    ajouts: list[dict] = []  # {dimension, valeur, type_site, activite}
+    ajouts: list[dict] = []  # {dimension, valeur, type_site, activite, departement (service)}
     retirees: list[int] = []
     ignores: list[str] = []  # "ligne|colonne" : avertissement accepté, cellule laissée vide
     alias: list[dict] = []  # {dimension, valeur, cible} : valeur rattachée à une connue
