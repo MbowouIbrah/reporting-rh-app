@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette : Renseigner des données</title>
+<link rel="stylesheet" href="../../../frontend/src/styles/tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: var(--fs-md)/1.4 var(--font-body); color: var(--ink); background: var(--paper-3); }
+  button, select, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  /* En-tête de l'appli (rappel) */
+  .appli { display: flex; align-items: center; gap: var(--sp-6); height: 62px; padding: 0 112px; background: var(--paper); border-bottom: 1px solid var(--rule); }
+  .logo { font-weight: 700; font-size: 22px; color: var(--red); } .logo + b { font-size: 15px; margin-left: -20px; }
+  .appli nav { display: flex; gap: var(--sp-5); margin-left: 60px; color: var(--muted); }
+  .appli nav span.actif { background: var(--red); color: #fff; padding: 6px 12px; border-radius: var(--radius); font-weight: var(--fw-bold); }
+  main { max-width: 1216px; margin: 0 auto; padding: var(--sp-3) var(--sp-4) var(--sp-7); }
+
+  /* Panneau de scénario (hors appli) */
+  .scenario { max-width: 1216px; margin: var(--sp-3) auto 0; padding: 8px 12px; border: 1px dashed var(--rule-strong); background: var(--paper-2); color: var(--muted); display: flex; gap: var(--sp-5); flex-wrap: wrap; align-items: center; font-size: var(--fs-sm); }
+  .scenario b { color: var(--ink); }
+  .scenario label { display: inline-flex; gap: 6px; align-items: center; }
+
+  .fil { color: var(--muted); font-size: var(--fs-sm); margin: var(--sp-2) 0; }
+  .fil a { color: var(--navy-2); }
+  .titre { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-4); flex-wrap: wrap; margin: var(--sp-2) 0 var(--sp-3); }
+  h1 { font: 800 30px/1 var(--font-display); color: var(--navy); margin: 0; letter-spacing: -.01em; }
+
+  .bouton { border: 1px solid var(--rule-strong); background: var(--paper); border-radius: var(--radius); padding: 7px 14px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; text-decoration: none; white-space: nowrap; }
+  .bouton:hover { background: var(--surface-hover); }
+  .bouton.primaire { background: var(--red); border-color: var(--red); color: #fff; font-weight: var(--fw-bold); }
+  .bouton.primaire:hover { background: var(--red-deep); }
+  .bouton.lien { border-color: transparent; background: none; color: var(--navy-2); padding-left: 4px; padding-right: 4px; }
+  .bouton.lien:hover { text-decoration: underline; background: none; }
+  .bouton:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* Choix du mois */
+  .periode { display: flex; align-items: center; gap: 8px; background: var(--verre); border: 1px solid var(--rule); padding: 6px 10px; }
+  .periode label { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+  .periode select { border: 1px solid var(--rule-strong); background: var(--paper); padding: 5px 8px; color: var(--ink); }
+  .periode .bouton { padding: 5px 10px; }
+
+  /* Bandeau d'état du mois */
+  .etat-mois { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--paper); border: 1px solid var(--rule); margin-bottom: var(--sp-4); }
+  .etat-mois > div { padding: 10px 16px; display: flex; gap: 12px; align-items: center; }
+  .etat-mois > div + div { border-left: 1px solid var(--rule); }
+  .etat-mois h3 { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--muted); }
+  .etat-mois .val { font: 700 18px/1.25 var(--font-display); color: var(--navy); }
+  .etat-mois .sous { color: var(--muted); font-size: var(--fs-xs); }
+  .pastille { width: 10px; height: 10px; flex: none; border-radius: 50%; }
+  .ok { background: var(--success); } .partiel { background: var(--warning); } .vide { background: var(--rule-strong); } .alerte { background: var(--red); }
+
+  /* Sections */
+  .bloc { background: var(--paper); border: 1px solid var(--rule); margin-bottom: var(--sp-4); }
+  .bloc-tete { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); min-height: 50px; padding: 7px 14px; border-bottom: 1px solid var(--rule); }
+  .bloc-tete h2 { margin: 0; font-size: var(--fs-base); color: var(--navy); text-transform: uppercase; letter-spacing: .02em; }
+  .bloc-tete .resume { color: var(--muted); font-size: var(--fs-sm); }
+  .bloc-corps { padding: 12px 14px; }
+
+  /* Statut */
+  .statut { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; font-size: var(--fs-xs); font-weight: var(--fw-bold); white-space: nowrap; }
+  .statut.s-ok { background: var(--success-soft); color: var(--success); }
+  .statut.s-partiel { background: var(--warning-soft); color: var(--warning); }
+  .statut.s-vide { background: var(--paper-3); color: var(--muted); }
+  .statut.s-alerte { background: var(--red-soft); color: var(--red-deep); }
+
+  /* Paie du mois */
+  .paie { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-4); align-items: center; }
+  .paie dl { display: flex; gap: var(--sp-6); margin: 6px 0 0; flex-wrap: wrap; }
+  .paie dt { color: var(--muted); font-size: var(--fs-xs); } .paie dd { margin: 0; font-weight: var(--fw-medium); }
+  .paie .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .fichiers { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  .fichiers th { text-align: left; font-size: var(--fs-xs); color: var(--muted); font-weight: var(--fw-medium); padding: 6px 8px; background: var(--rapport-entete); border-bottom: 1px solid var(--rule); }
+  .fichiers td { padding: 7px 8px; border-bottom: 1px solid var(--rule); }
+  .fichiers tr:last-child td { border-bottom: 0; }
+  .fichiers .nom { font-family: var(--font-mono); font-size: var(--fs-sm); }
+  .fichiers td:last-child { text-align: right; }
+
+  .import-plusieurs { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: var(--fs-sm); }
+
+  details.autres { border-top: 1px solid var(--rule); }
+  details.autres > summary { cursor: pointer; padding: 10px 14px; color: var(--navy-2); font-weight: var(--fw-medium); list-style: none; display: flex; gap: 8px; align-items: center; }
+  details.autres > summary::before { content: "▸"; font-size: 14px; transition: transform .15s; }
+  details.autres[open] > summary::before { transform: rotate(90deg); }
+  details.autres > summary .note { color: var(--muted); font-weight: 400; }
+  .moyens { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--rule); }
+  .moyen { padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .moyen + .moyen { border-left: 1px solid var(--rule); }
+  .moyen h3 { margin: 0; font-size: var(--fs-md); color: var(--navy); }
+  .moyen p { margin: 0; color: var(--muted); }
+  .moyen .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+  .brouillon { background: var(--warning-soft); border-left: 3px solid var(--warning); padding: 6px 10px; color: var(--warning); }
+
+  /* Données de pilotage */
+  table.pilotage { width: 100%; border-collapse: collapse; }
+  .pilotage th { text-align: left; font-size: var(--fs-xs); color: var(--muted); font-weight: var(--fw-medium); padding: 6px 14px; background: var(--rapport-entete); border-bottom: 1px solid var(--rule); }
+  .pilotage td { padding: 10px 14px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+  .pilotage tr:last-child td { border-bottom: 0; }
+  .pilotage tbody tr:nth-child(even) td { background: var(--rapport-zebre); }
+  .pilotage .nom { font-weight: var(--fw-bold); color: var(--navy); white-space: nowrap; }
+  .pilotage .valeurs { color: var(--ink); }
+  .pilotage .valeurs span { white-space: nowrap; margin-right: 14px; }
+  .pilotage .valeurs span i { font-style: normal; color: var(--muted); }
+  .pilotage .valeurs span.note { white-space: normal; margin-right: 0; }
+  .pilotage .note { display: block; color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
+  .pilotage td:last-child { text-align: right; width: 1%; }
+
+  /* Message de démonstration */
+  .toast { position: fixed; right: 24px; bottom: 24px; background: var(--navy); color: #fff; padding: 10px 14px; max-width: 420px; box-shadow: 0 6px 24px rgba(0,0,0,.18); opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; }
+  .toast.vu { opacity: 1; transform: none; }
+
+  @media (max-width: 900px) {
+    .appli { padding: 0 16px; } .appli nav { display: none; }
+    .etat-mois { grid-template-columns: 1fr; } .etat-mois > div + div { border-left: 0; border-top: 1px solid var(--rule); }
+    .paie { grid-template-columns: 1fr; } .paie .actions { justify-content: flex-start; }
+    .moyens { grid-template-columns: 1fr; } .moyen + .moyen { border-left: 0; border-top: 1px solid var(--rule); }
+    .pilotage thead { display: none; } .pilotage td { display: block; border: 0; padding: 4px 14px; }
+    .pilotage tr { display: block; border-bottom: 1px solid var(--rule); padding: 8px 0; } .pilotage td:last-child { text-align: left; width: auto; }
+  }
+</style>
+</head>
+<body>
+<header class="appli">
+  <span class="logo">CFAO</span><b>Reporting RH</b>
+  <nav><span>Résumé</span><span>Budget réalisé</span><span>Répartition</span><span>Individuel</span><span>Graphes</span><span class="actif">Administration</span></nav>
+</header>
+
+<div class="scenario" role="group" aria-label="Scénario de la maquette">
+  <b>Maquette — scénario :</b>
+  <span>changez de mois (Juillet : tout en ordre · Août : fichier reçu à vérifier · Septembre : rien, brouillon en cours · Octobre : rien)</span>
+  <label><input type="checkbox" id="modeDossier"> Mode « dossier de paie »</label>
+  <label><input type="checkbox" id="sansMarge"> Compte sans accès à la marge</label>
+</div>
+
+<main>
+  <div class="fil"><a href="#">← Administration</a></div>
+  <div class="titre">
+    <h1>RENSEIGNER DES DONNÉES</h1>
+    <div class="periode" role="group" aria-label="Période à renseigner">
+      <button class="bouton" id="prec" aria-label="Mois précédent">‹</button>
+      <label>Année <select id="annee" aria-label="Année"><option>2025</option><option selected>2026</option><option>2027</option></select></label>
+      <label>Mois <select id="mois" aria-label="Mois"></select></label>
+      <button class="bouton" id="suiv" aria-label="Mois suivant">›</button>
+    </div>
+  </div>
+
+  <section class="etat-mois" aria-label="État du mois" id="etat"></section>
+
+  <section class="bloc" aria-labelledby="t-paie">
+    <div class="bloc-tete"><h2 id="t-paie">Paie du mois</h2><span class="resume" id="paieResume"></span></div>
+    <div class="bloc-corps" id="paieCorps"></div>
+    <details class="autres" id="autres">
+      <summary>Autres moyens de renseigner la paie <span class="note">— saisie dans l’application, modèle Excel vide</span></summary>
+      <div class="moyens">
+        <div class="moyen">
+          <h3>Saisir dans l’application</h3>
+          <p>Pour un mois sans export ou une correction : choisissez les employés, tapez ou collez les montants, vérifiez l’aperçu.</p>
+          <div id="brouillon"></div>
+          <div class="actions"><button class="bouton" id="etape1"></button></div>
+        </div>
+        <div class="moyen" id="moyenExcel">
+          <h3>Remplir le modèle Excel</h3>
+          <p>Téléchargez le modèle vide, une ligne par employé, puis importez-le avec le bouton « Importer » ci-dessus.</p>
+          <div class="actions"><button class="bouton" data-msg="Téléchargement du modèle vide du mois.">⭳ Télécharger le modèle vide</button></div>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <section class="bloc" aria-labelledby="t-pilotage">
+    <div class="bloc-tete"><h2 id="t-pilotage"></h2><span class="resume" id="pilotageResume"></span></div>
+    <table class="pilotage">
+      <thead><tr><th>Données</th><th>État</th><th>Valeurs du mois</th><th><span class="sr" style="position:absolute;left:-9999px">Action</span></th></tr></thead>
+      <tbody id="lignes"></tbody>
+    </table>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const MOIS = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+const $ = (id) => document.getElementById(id);
+const selMois = $('mois');
+MOIS.forEach((m, i) => selMois.add(new Option(m, i + 1)));
+selMois.value = 7;
+
+// Données fictives par mois (2026)
+const DONNEES = {
+  7: {
+    paie: { etat: 'ok', date: '05/08/2026 à 09:12', fichier: 'BrutFinal0726.CSV', lignes: 143, brut: '412 860 500' },
+    fichiers: [{ nom: 'BrutFinal0726.CSV', recu: '05/08 08:40', etat: 'ok', lib: 'Enregistré' }],
+    brouillon: false,
+    groupes: {
+      ca_marge: { s: 'ok', v: [['CA', '2 100 000 000 FCFA'], ['Marge', '315 000 000 FCFA'], ['Taux de marge', '15 %']] },
+      activite: { s: 'partiel', n: '2 sur 3', v: [['Ventes VN', '184'], ['Heures atelier', '3 920'], ['Passages APV', '—']] },
+      obj_ca_marge: { s: 'ok', v: [['CA', '2 000 000 000 FCFA'], ['Marge', '300 000 000 FCFA']] },
+      obj_activite: { s: 'ok', v: [['Ventes', '200'], ['Heures atelier', '4 000'], ['Passages APV', '1 100']] },
+      budgets: { s: 'ok', v: [['Services', '12 sur 12'], ['Sites', '6 sur 6'], ['Types de charge', '8 sur 8']], total: '26 sur 26' },
+    },
+  },
+  8: {
+    paie: { etat: 'alerte', fichier: 'BrutFinal0826.CSV' },
+    fichiers: [{ nom: 'BrutFinal0826.CSV', recu: '04/09 07:55', etat: 'partiel', lib: '3 points à confirmer' }],
+    brouillon: false,
+    groupes: {
+      ca_marge: { s: 'vide' }, activite: { s: 'vide' },
+      obj_ca_marge: { s: 'ok', v: [['CA', '2 000 000 000 FCFA'], ['Marge', '300 000 000 FCFA']] },
+      obj_activite: { s: 'ok', v: [['Ventes', '200'], ['Heures atelier', '4 000'], ['Passages APV', '1 100']] },
+      budgets: { s: 'vide', reprise: 'Juillet 2026', total: '0 sur 26' },
+    },
+  },
+  9: {
+    paie: { etat: 'vide' }, fichiers: [], brouillon: '1 brouillon du 03/12 à 17:40, 41 employés, 12 montants',
+    groupes: {
+      ca_marge: { s: 'vide' }, activite: { s: 'vide' },
+      obj_ca_marge: { s: 'ok', v: [['CA', '2 000 000 000 FCFA'], ['Marge', '300 000 000 FCFA']] },
+      obj_activite: { s: 'partiel', n: '1 sur 3', v: [['Ventes', '200'], ['Heures atelier', '—'], ['Passages APV', '—']] },
+      budgets: { s: 'vide', reprise: 'Juillet 2026', total: '0 sur 26' },
+    },
+  },
+};
+const VIDE = { paie: { etat: 'vide' }, fichiers: [], brouillon: false, groupes: { ca_marge: { s: 'vide' }, activite: { s: 'vide' }, obj_ca_marge: { s: 'vide' }, obj_activite: { s: 'vide' }, budgets: { s: 'vide', total: '0 sur 26' } } };
+
+const GROUPES = [
+  { id: 'ca_marge', titre: 'Résultats financiers', action: 'les résultats financiers', marge: true },
+  { id: 'activite', titre: 'Résultats d’activité', action: 'les résultats d’activité' },
+  { id: 'obj_ca_marge', titre: 'Objectifs financiers', action: 'les objectifs financiers', marge: true },
+  { id: 'obj_activite', titre: 'Objectifs d’activité', action: 'les objectifs d’activité' },
+  { id: 'budgets', titre: 'Budgets', action: 'les budgets' },
+];
+const LIB = { ok: 'Renseigné', partiel: 'Partiel', vide: 'À renseigner', alerte: 'À vérifier' };
+const statut = (s, n) => `<span class="statut s-${s}"><span class="pastille ${s}"></span>${s === 'partiel' && n ? 'Partiel : ' + n : LIB[s]}</span>`;
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('vu');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('vu'), 2600);
+}
+
+function rendre() {
+  const m = Number(selMois.value), a = $('annee').value;
+  const periode = `${MOIS[m - 1]} ${a}`;
+  const d = (a === '2026' && DONNEES[m]) || VIDE;
+  const dossier = $('modeDossier').checked, sansMarge = $('sansMarge').checked;
+  const groupes = GROUPES.filter((g) => !(g.marge && sansMarge));
+
+  // Bandeau d'état
+  const pilot = groupes.filter((g) => g.id !== 'budgets');
+  const faits = pilot.filter((g) => d.groupes[g.id].s === 'ok').length;
+  const paieTxt = { ok: ['Enregistrée', `${d.paie.lignes} lignes · ${d.paie.date}`], alerte: ['Fichier à vérifier', d.paie.fichier], vide: ['Pas encore reçue', 'Aucun fichier pour ce mois'] }[d.paie.etat];
+  const b = d.groupes.budgets;
+  $('etat').innerHTML = `
+    <div><span class="pastille ${d.paie.etat}"></span><div><h3>Paie</h3><div class="val">${paieTxt[0]}</div><div class="sous">${paieTxt[1]}</div></div></div>
+    <div><span class="pastille ${faits === pilot.length ? 'ok' : faits ? 'partiel' : 'vide'}"></span><div><h3>Données de pilotage</h3><div class="val">${faits} sur ${pilot.length} renseignées</div><div class="sous">Résultats et objectifs du mois</div></div></div>
+    <div><span class="pastille ${b.s}"></span><div><h3>Budgets</h3><div class="val">${b.total}</div><div class="sous">${b.reprise ? 'Reprise possible de ' + b.reprise : 'Services, sites, types de charge'}</div></div></div>`;
+
+  // Paie du mois
+  let corps = '';
+  if (d.paie.etat === 'ok') {
+    corps = `<div class="paie"><div>${statut('ok')}<dl><div><dt>Fichier</dt><dd>${d.paie.fichier}</dd></div><div><dt>Enregistré le</dt><dd>${d.paie.date}</dd></div><div><dt>Employés</dt><dd>${d.paie.lignes}</dd></div><div><dt>Brut réel</dt><dd>${d.paie.brut} FCFA</dd></div></dl></div>
+      <div class="actions"><button class="bouton" data-msg="Ouvre l’aperçu du mois enregistré.">Voir le mois</button>${dossier ? '' : '<button class="bouton" data-msg="Choix d’un fichier : il remplacera le mois après aperçu.">Remplacer par un nouveau fichier</button>'}</div></div>`;
+  } else if (d.paie.etat === 'alerte') {
+    corps = `<div class="paie"><div>${statut('alerte')}<p style="margin:6px 0 0">Le fichier <b>${d.paie.fichier}</b> est arrivé dans le dossier de paie ; 3 points sont à confirmer avant l’enregistrement.</p></div>
+      <div class="actions"><button class="bouton primaire" data-msg="Ouvre les points à confirmer du fichier.">Vérifier le fichier →</button></div></div>`;
+  } else {
+    corps = `<div class="paie"><div>${statut('vide')}<p style="margin:6px 0 0">${dossier ? `Aucun fichier de ${periode} dans le dossier de paie pour l’instant. Il apparaîtra ici dès son dépôt.` : `Importez l’export de paie de ${periode} (fichier BrutFinal…). Rien n’est enregistré avant l’aperçu.`}</p></div>
+      <div class="actions">${dossier ? '' : `<label class="import-plusieurs"><input type="checkbox" id="plusieurs"> Le fichier couvre plusieurs mois</label><button class="bouton primaire" data-msg="Choix du fichier (.csv ou .xlsx), puis aperçu avant enregistrement.">⭱ Importer l’export de paie</button>`}</div></div>`;
+  }
+  if (d.fichiers.length) {
+    corps += `<table class="fichiers"><thead><tr><th>Fichier du dossier de paie</th><th>Reçu le</th><th>État</th><th></th></tr></thead><tbody>${d.fichiers.map((f) => `<tr><td class="nom">${f.nom}</td><td>${f.recu}</td><td>${statut(f.etat === 'ok' ? 'ok' : 'partiel', null).replace(LIB[f.etat === 'ok' ? 'ok' : 'partiel'], f.lib)}</td><td><button class="bouton lien" data-msg="Ouvre le fichier.">Ouvrir</button></td></tr>`).join('')}</tbody></table>`;
+  }
+  $('paieCorps').innerHTML = corps;
+  $('paieResume').textContent = periode;
+
+  // Autres moyens : ouvert d'office si brouillon ou si aucune paie enregistrée
+  $('autres').open = Boolean(d.brouillon) || d.paie.etat === 'vide';
+  $('etape1').textContent = `Étape 1 : choisir les employés de ${periode} →`;
+  $('etape1').dataset.msg = `Ouvre le choix des employés de ${periode}.`;
+  $('brouillon').innerHTML = d.brouillon ? `<div class="brouillon">Une saisie non enregistrée existe pour ce mois (${d.brouillon}). Elle sera proposée à l’étape 1.</div>` : '';
+  $('moyenExcel').style.display = dossier ? 'none' : '';
+
+  // Données de pilotage
+  $('t-pilotage').textContent = `Données de pilotage — ${periode}`;
+  $('pilotageResume').textContent = `${faits} sur ${pilot.length} renseignées · budgets ${b.total}`;
+  $('lignes').innerHTML = groupes.map((g) => {
+    const x = d.groupes[g.id];
+    const vals = x.v ? x.v.map(([k, v]) => `<span><i>${k}</i> ${v}</span>`).join('') : '<span class="note" style="display:inline">Rien de saisi pour ce mois.</span>';
+    const reprise = x.reprise ? `<span class="note">Aucun budget pour ${periode} : ceux de ${x.reprise} pourront servir de point de départ.</span>` : '';
+    return `<tr><td class="nom">${g.titre}</td><td>${statut(x.s, x.n)}</td><td class="valeurs">${vals}${reprise}</td>
+      <td><button class="bouton" data-msg="Ouvre la page de saisie : ${g.titre.toLowerCase()} de ${periode}.">Saisir ${g.action} de ${periode} →</button></td></tr>`;
+  }).join('');
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-msg]');
+  if (el) toast(el.dataset.msg);
+});
+$('prec').onclick = () => { let m = Number(selMois.value) - 1, a = Number($('annee').value); if (m < 1) { m = 12; a--; } $('annee').value = a; selMois.value = m; rendre(); };
+$('suiv').onclick = () => { let m = Number(selMois.value) + 1, a = Number($('annee').value); if (m > 12) { m = 1; a++; } $('annee').value = a; selMois.value = m; rendre(); };
+['mois', 'annee', 'modeDossier', 'sansMarge'].forEach((id) => $(id).addEventListener('change', rendre));
+rendre();
+</script>
+</body>
+</html>
