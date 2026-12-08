@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -275,4 +275,22 @@ test('groupe 6 : refus avec un changement en attente, envoyé avec le refus et g
   // Les deux envois portent le contrat CDD : le changement en attente part avec le refus et survit à l'échec.
   expect(appliquer).toHaveBeenCalledTimes(2)
   for (const [, corps] of appliquer.mock.calls) expect(JSON.stringify(corps)).toContain('CDD')
+})
+
+test('emploi remplacé par un autre emploi sans activité : le 1er est réglé, le point du 2e reste le sien', async () => {
+  const commercial = point('POSTE_SANS_ACTIVITE', 2, 'Poste', { valeur: 'Commercial', message: 'Commercial sans activité', proposition: { dimension: 'poste', lignes: [2, 23] } })
+  const chauffeur = point('POSTE_SANS_ACTIVITE', 11, 'Poste', { valeur: 'Chauffeur', message: 'Chauffeur sans activité', proposition: { dimension: 'poste', lignes: [11] } })
+  // Après la solution, le serveur situe le point de Chauffeur à la 1re ligne qui porte la valeur : la ligne 2.
+  const { simuler } = serveur([{ ...chauffeur, ligne: 2 }])
+  controle([commercial, chauffeur], 'referentiels')
+  fireEvent.click(screen.getByRole('radio', { name: /Retirer ces lignes de l’import/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }))
+  // Vérification revenue : plus « Vérification… ».
+  await waitFor(() => expect(simuler).toHaveBeenCalled())
+  await waitFor(() => expect(screen.queryByText('Vérification…')).toBeNull())
+  expect(screen.getByText(/Retirer/, { selector: '.pb-ligne.regle .txt' })).toBeInTheDocument()
+  expect(screen.queryByText(/ne règle pas ce point/)).toBeNull()
+  // Chauffeur reste à régler (pas « réglé » à tort), la paie reste bloquée.
+  expect(await screen.findByText('Chauffeur sans activité')).toBeInTheDocument()
+  expect(integrer()).toBeDisabled()
 })

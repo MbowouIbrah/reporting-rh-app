@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { vi } from 'vitest'
 import * as saisie from '../../../api/saisie'
 import type { AnomalieLot } from '../../../api/saisie'
-import PointsAttention, { aConfirmer, groupeAOuvrir, repartir, VOLET_ERREURS } from './PointsAttention'
+import PointsAttention, { aConfirmer, groupeAOuvrir, recaler, repartir, VOLET_ERREURS } from './PointsAttention'
 
 function anomalie(code: string, gravite: AnomalieLot['gravite'] = 'avertissement', message = code, colonne = 'Noms'): AnomalieLot {
   return { ligne: 4, colonne, code, gravite, valeur: 'Jhon', message, matricule: 'EMP004', nom: 'John Doe' }
@@ -469,4 +469,16 @@ test('à confirmer : bloque l’avance seulement si une solution est proposée',
   expect(aConfirmer({ ...anomalie('VALEUR_MANQUANTE', 'avertissement', 'Poste vide.', 'Poste'), ligne: 40 })).toBe(true)
   expect(aConfirmer({ ...anomalie('INCONNU_X', 'avertissement', 'Autre.'), colonne: null })).toBe(false)
   expect(aConfirmer({ ...anomalie('TEXTE_CONVERTI', 'avertissement', 'Unité.', 'Bonus'), ligne: 40 })).toBe(false)
+})
+
+test('recaler : un point « par valeur » garde la ligne de sa valeur, les autres points ne bougent pas', () => {
+  const connus = [
+    { ligne: 2, colonne: 'Poste', code: 'POSTE_SANS_ACTIVITE', valeur: 'Commercial' },
+    { ligne: 11, colonne: 'Poste', code: 'POSTE_SANS_ACTIVITE', valeur: 'Chauffeur' },
+  ]
+  expect(recaler([
+    { ligne: 2, colonne: 'Poste', code: 'POSTE_SANS_ACTIVITE', valeur: 'Chauffeur' },
+    { ligne: 5, colonne: 'Poste', code: 'POSTE_SANS_ACTIVITE', valeur: 'Pilote' },
+    { ligne: 2, colonne: 'Site', code: 'VALEUR_MANQUANTE', valeur: null },
+  ], connus).map((a) => a.ligne)).toEqual([11, 5, 2])
 })

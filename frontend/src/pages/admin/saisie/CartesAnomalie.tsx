@@ -4,7 +4,7 @@ import { lireLigne, type AnomalieLot, type LigneLot } from '../../../api/saisie'
 import { Bouton } from '../../../components/Kit'
 import { TeteGroupe } from './ControleGroupes'
 import {
-  ACTIVITES_POSTE, cellule, cle, decisions, enumerer, ignorable, LigneFichier, TYPES_SITE,
+  ACTIVITES_POSTE, cellule, cle, decisions, enumerer, ignorable, LigneFichier, PAR_VALEUR, TYPES_SITE,
   type Decision, type Edition, type Entree, type Plan,
 } from './PointsAttention'
 
@@ -373,8 +373,6 @@ interface CarteProps {
   onAppliquer: (libelle: string, points: AnomalieLot[], poser: (p: Plan) => Plan) => void
 }
 
-/** Codes dont la solution vaut pour toutes les lignes qui portent la valeur. */
-const PAR_VALEUR = ['REFERENTIEL_INCONNU', 'POSTE_NOUVEAU', 'POSTE_SANS_ACTIVITE']
 /** « le site », « l’emploi »… pour « Le remplacer par … ». */
 const ARTICLES: Record<string, string> = { Site: 'le site', Service: 'le service', Poste: 'l’emploi', Activité: 'l’activité', Département: 'le département' }
 const MEME: Record<string, string> = { site: 'C’est le même site que', service: 'C’est le même service que', poste: 'C’est le même emploi que' }
@@ -404,6 +402,9 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, ouvert, onBasculer
   const [nomDep, setNomDep] = useState('')
   // « Voir toutes les colonnes » : l'extrait montre toute la ligne du fichier.
   const [toutesColonnes, setToutesColonnes] = useState(false)
+  // Solution qui n'a pas réglé le point : dès qu'une autre est choisie, l'ancienne n'est plus montrée.
+  const [rechoisi, setRechoisi] = useState(false)
+  const ancienne = revenu && !rechoisi
 
   const avec = (o: Option | undefined) => (o ? points.filter((a) => o.pour(a) || o.extra === 'vide' || o.extra === 'saisie') : [])
   const [cochees, setCochees] = useState<Set<number>>(() => new Set(avec(reco).filter((a) => conseille(reco!, a)).map((a) => a.ligne!)))
@@ -501,6 +502,7 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, ouvert, onBasculer
   const activiteSure = act?.sur ? ACTIVITES_POSTE.find((v) => v.toLowerCase() === act.valeur.toLowerCase()) ?? '' : ''
   const choisirOption = (o: Option) => {
     setChoisi(o.id)
+    setRechoisi(true)
     const dim = o.id === 'creer' ? o.pour(a0)?.ajout?.dimension : undefined
     setComplement(dim === 'poste' ? activiteSure : dim === 'service' ? depFichier || (depNouveauFichier ? NOUVEAU_DEP : '') : '')
     if (dim === 'service' && !depFichier && depNouveauFichier) setNomDep(depNouveauFichier)
@@ -563,7 +565,15 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, ouvert, onBasculer
         : ''
   const optChoisie = opts.find((o) => o.id === choisi)
   const noteChoisie = optChoisie ? noteDe(optChoisie) : ''
-  const erreur = revenu ? 'La solution choisie ne règle pas ce point : choisissez-en une autre.' : manque
+  const erreur = ancienne ? 'La solution choisie ne règle pas ce point : choisissez-en une autre.' : manque
+  // Cellules de la carte sans la valeur de l'ancienne solution (le reste de la ligne garde ses modifications).
+  const sansCellules = (m: Record<string, string | null> | undefined, n: number) => {
+    if (!m) return m
+    const r = { ...m }
+    for (const a of points) if (a.ligne === n && a.colonne) delete r[a.colonne]
+    if (a0.colonne && enCause.includes(n)) delete r[a0.colonne]
+    return Object.keys(r).length ? r : undefined
+  }
   const vaut = multi ? 'les lignes cochées' : nbLignes > 1 ? `les ${nbLignes} lignes` : 'cette ligne'
   return (
     <article id={id} aria-label={titre} className={['pb-ligne', ouvert && 'ouvert', !bloquant && 'att'].filter(Boolean).join(' ')}>
@@ -584,7 +594,7 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, ouvert, onBasculer
                 coches={multi ? { cochees, sans, basculer: (n) => setCochees((s) => { const t = new Set(s); if (t.has(n)) t.delete(n); else t.add(n); return t }),
                   toutes, basculerToutes: () => setCochees(new Set(toutes ? [] : points.map((a) => a.ligne!))) } : undefined}
                 rangs={donnees.map((l) => ({
-                  num: l.ligne, l, points: tous.filter((x) => x.ligne === l.ligne), modifs: edition.lignes[l.ligne],
+                  num: l.ligne, l, points: tous.filter((x) => x.ligne === l.ligne), modifs: revenu && !ancienne ? sansCellules(edition.lignes[l.ligne], l.ligne) : edition.lignes[l.ligne],
                   onModifie: l.brut && !lectureSeule ? modifier(l.ligne, l.brut) : undefined, proposes: proposes(l.ligne),
                 }))} />
             )
@@ -616,18 +626,18 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, ouvert, onBasculer
                       )}
                       {o.extra === 'saisie' && (valeursListe.length
                         ? (
-                          <select aria-label="Valeur de remplacement" value={saisie} onChange={(e) => { setChoisi('saisie'); setSaisie(e.target.value) }}>
+                          <select aria-label="Valeur de remplacement" value={saisie} onChange={(e) => { setChoisi('saisie'); setRechoisi(true); setSaisie(e.target.value) }}>
                             <option value="">Choisir…</option>
                             {valeursListe.map((v) => <option key={v} value={v}>{v}</option>)}
                           </select>
                         )
                         : (
                           <input type="text" size={16} value={saisie} aria-label="Autre valeur"
-                            onFocus={() => setChoisi('saisie')} onChange={(e) => setSaisie(e.target.value)} />
+                            onFocus={() => { setChoisi('saisie'); setRechoisi(true) }} onChange={(e) => setSaisie(e.target.value)} />
                         ))}
                       {o.id === 'rattacher' && (
                         <select aria-label="Valeur de la liste" value={choisi === 'rattacher' ? complement : ''}
-                          onChange={(e) => { setChoisi('rattacher'); setComplement(e.target.value) }}>
+                          onChange={(e) => { setChoisi('rattacher'); setRechoisi(true); setComplement(e.target.value) }}>
                           <option value="">Choisir…</option>
                           {listeRattache.map((v) => <option key={v} value={v}>{v}</option>)}
                         </select>
@@ -645,7 +655,7 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, ouvert, onBasculer
                   <Bouton className="bouton-valider" disabled={!pret || occupe} onClick={valider}>Appliquer</Bouton>
                 </div>
               </fieldset>
-              <span className="err" role={revenu ? 'alert' : 'status'}>{erreur}</span>
+              <span className="err" role={ancienne ? 'alert' : 'status'}>{erreur}</span>
               </div>
               {choisi === 'creer' && complement === NOUVEAU_DEP && (
                 <div className="complement">

@@ -121,6 +121,22 @@ interface Props {
 }
 
 export const cle = (a: { ligne: number | null; colonne: string | null; code: string }) => `${a.ligne}|${a.colonne}|${a.code}`
+/** Codes dont la solution vaut pour toutes les lignes qui portent la valeur (emploi, site, service inconnu). */
+export const PAR_VALEUR = ['REFERENTIEL_INCONNU', 'POSTE_NOUVEAU', 'POSTE_SANS_ACTIVITE']
+type PointServeur = { ligne: number | null; colonne: string | null; code: string; valeur?: string | null }
+/**
+ * Points vérifiés, recalés sur les points connus : un point « par valeur » est la valeur, pas sa 1re ligne.
+ * Ex. « Commercial » remplacé par « Chauffeur » : le point de Chauffeur passe à la ligne de Commercial,
+ * il reste pourtant le point de Chauffeur (et celui de Commercial est réglé).
+ */
+export function recaler<T extends PointServeur>(verifies: T[], connus: PointServeur[]): T[] {
+  const parValeur = new Map(connus.filter((a) => PAR_VALEUR.includes(a.code) && a.valeur != null)
+    .map((a) => [`${a.code}|${a.colonne}|${a.valeur}`, a.ligne]))
+  return verifies.map((a) => {
+    const ligne = PAR_VALEUR.includes(a.code) && a.valeur != null ? parValeur.get(`${a.code}|${a.colonne}|${a.valeur}`) : undefined
+    return ligne === undefined ? a : { ...a, ligne }
+  })
+}
 /** Point sans ligne (salarié absent du fichier) : « |colonne », comme côté serveur. */
 export const cellule = (a: AnomalieLot) => `${a.ligne ?? ''}|${a.colonne ?? ''}`
 
@@ -258,7 +274,8 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
     enregistrer.mutate(v, apres)
   }
   useEffect(() => { onAttente?.(n) }, [n, onAttente])
-  const restants = new Set((envoi && simulation.data ? simulation.data.anomalies : anomalies).map(cle))
+  const verifies = simulation.data ? recaler(simulation.data.anomalies, anomalies) : undefined
+  const restants = new Set((envoi && verifies ? verifies : anomalies).map(cle))
   const occupe = enregistrer.isPending
   const sansType = envoi?.ajouts.some((a) => a.dimension === 'site' && !a.type_site) ?? false
   const sansActivite = envoi?.ajouts.some((a) => a.dimension === 'poste' && !a.activite) ?? false
@@ -355,7 +372,7 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
             if (!envoi) return onIntegrer()
             // Points nouveaux qui demandent une action (pas les simples informations ni les corrections d'office).
             const connus = new Set(tous.map(cle))
-            const nouveaux = (simulation.data?.anomalies ?? [])
+            const nouveaux = (verifies ?? [])
               .filter((a) => !connus.has(cle(a)) && aTraiter({ ...a, valeur: a.valeur ?? null } as AnomalieLot)).length
             if (nouveaux > 0) {
               setAvis(`Vos corrections ont fait apparaître ${nouveaux > 1 ? `${nouveaux} nouveaux points` : 'un nouveau point'} : ${nouveaux > 1 ? 'ils sont ajoutés' : 'il est ajouté'} aux groupes. Vérifiez, puis cliquez de nouveau sur « Intégrer ».`)
