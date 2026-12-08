@@ -5,7 +5,7 @@ import { deciderFichier, envoyerFichier, lireAnomalies, lireLot, problemeDuLot, 
 import Etat from '../../../components/Etat'
 import EntetePage from '../../../components/EntetePage'
 import { Bouton, ChoixFichier } from '../../../components/Kit'
-import { MOIS, PaieDe, recuLe } from '../../../lib/format'
+import { MOIS, PaieDe, paieDe, recuLe } from '../../../lib/format'
 import CarteFichier, { type DecisionFichier } from './CarteFichier'
 import Etapes from './Etapes'
 import FormulesRefusees, { CODES_FORMULE } from './FormulesRefusees'
@@ -22,15 +22,17 @@ interface Props {
   fichier: File
   /** Lot déjà créé (fichier du dossier de paie) : il est ouvert sans renvoyer le fichier. */
   lotId?: number
+  /** Mois de la ligne d'où part l'import (Renseigner) : il fait foi, pas le nom du fichier. */
+  moisChoisi?: { annee: number; mois: number; confirme?: boolean }
   onLot: (lot: Lot) => void
   onAutre: (f: File | undefined) => void
   onRetour: () => void
 }
 
 /** Analyse d'un fichier : prêt -> aperçu ; refusé -> erreurs à corriger dans Excel, rapport téléchargeable. */
-export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour }: Props) {
+export default function ImportFichier({ fichier, lotId, moisChoisi, onLot, onAutre, onRetour }: Props) {
   // `probleme` : fichier entier non lu (groupe 0) ; `lot` s'il vient du dossier de paie, rien pour un envoi manuel.
-  const [etat, setEtat] = useState<{ lot?: Lot; erreur?: string; modifications?: number; moisAChoisir?: boolean; probleme?: { pb: ProblemeFichier; lot?: Lot } }>({})
+  const [etat, setEtat] = useState<{ lot?: Lot; erreur?: string; modifications?: number; moisAChoisir?: boolean; avertiMois?: ProblemeFichier; probleme?: { pb: ProblemeFichier; lot?: Lot } }>({})
   // Hauteur de la bande collante, reprise par la liste des groupes (collante sous la bande).
   const bandeRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -50,7 +52,7 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
   // Mois choisi pour ce fichier-là seulement (export de paie dont le nom n'indique pas le mois).
   const [periode, setPeriode] = useState<{ fichier: File; annee: number; mois: number; confirme?: boolean }>()
   const [saisie, setSaisie] = useState({ annee: String(new Date().getFullYear()), mois: '' })
-  const mois = periode?.fichier === fichier ? { annee: periode.annee, mois: periode.mois, confirme: periode.confirme } : undefined
+  const mois = periode?.fichier === fichier ? { annee: periode.annee, mois: periode.mois, confirme: periode.confirme } : moisChoisi
   // Groupe ouvert par l'utilisateur ; sinon le premier qui a quelque chose à traiter.
   const [volet, setVolet] = useState<string>()
   const [pied, setPied] = useState<HTMLElement | null>(null)
@@ -77,12 +79,15 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
         if (!actif) return
         if (e instanceof ApiError && e.status === 422 && MOIS_INTROUVABLE.test(e.message)) return setEtat({ moisAChoisir: true })
         const deja = e instanceof ApiError && e.status === 409
-        if (deja && e.info?.fichier) return setEtat({ probleme: { pb: e.info.fichier as ProblemeFichier } })
+        const pb = deja ? (e.info?.fichier as ProblemeFichier | undefined) : undefined
+        // Mois choisi dans Renseigner : un fichier qui semble d'un autre mois n'est qu'un avertissement.
+        if (pb && moisChoisi && pb.code.startsWith('MOIS_')) return setEtat({ avertiMois: pb })
+        if (pb) return setEtat({ probleme: { pb } })
         if (deja && e.info?.reprise) return setEtat({ modifications: Number(e.info.modifications) })
         setEtat({ erreur: deja ? 'Ce fichier a déjà été importé et enregistré.' : e instanceof Error ? e.message : 'Fichier illisible.' })
       })
     return () => { actif = false }
-  }, [fichier, lotId, choix, mois?.annee, mois?.mois, mois?.confirme, avancer])
+  }, [fichier, lotId, choix, mois?.annee, mois?.mois, mois?.confirme, moisChoisi, avancer])
 
   // Choix sur le fichier entier : fichier du dossier -> décision du serveur ; envoi manuel -> renvoi avec le mois.
   const appliquer = async (c: DecisionFichier) => {
@@ -157,6 +162,16 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
           </ControleGroupes>
         </>
       )}
+      {etat.avertiMois && moisChoisi && (
+        <div className="bandeau ko" role="alert" aria-label="Mois du fichier">
+          <span>
+            <strong>Ce fichier semble correspondre à un autre mois.</strong> Il sera intégré comme {paieDe(`${MOIS[moisChoisi.mois - 1].toLowerCase()} ${moisChoisi.annee}`)}, le mois choisi.
+            {etat.avertiMois.indices.length > 0 && <ul className="bandeau-indices">{etat.avertiMois.indices.map((t) => <li key={t}>{t}</li>)}</ul>}
+          </span>
+          <Bouton onClick={() => setPeriode({ fichier, ...moisChoisi, confirme: true })}>Poursuivre quand même</Bouton>
+          <button type="button" className="bouton bouton-lien" onClick={onRetour}>Annuler</button>
+        </div>
+      )}
       {etat.modifications !== undefined && (
         <p className="bandeau ko" role="status">
           <span>
@@ -186,7 +201,7 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
           <button type="submit" className="bouton bouton-primaire" disabled={!saisie.mois || !saisie.annee}>Importer ce mois</button>
         </form>
       )}
-      {!lot && !etat.erreur && !etat.probleme && etat.modifications === undefined && !etat.moisAChoisir && <Etat type="chargement" />}
+      {!lot && !etat.erreur && !etat.probleme && !etat.avertiMois && etat.modifications === undefined && !etat.moisAChoisir && <Etat type="chargement" />}
       {(etat.erreur || (lot && formules)) && (
         <p className={pret && !etat.erreur ? 'bandeau' : 'bandeau ko'} role={pret && !etat.erreur ? 'status' : 'alert'}>
           {etat.erreur ?? (pret ? `${Paie} est prête à intégrer. Toutes les anomalies bloquantes sont traitées${nbConfirmer > 0 ? ` ; ${nbConfirmer > 1 ? `${nbConfirmer} points restent` : 'un point reste'} à vérifier, puis cliquez` : ' : cliquez'} sur « Intégrer ». Rien n’est intégré pour l’instant.` : formules ? 'Fichier refusé : des formules n’ont pas de valeur utilisable. Corrigez le fichier dans Excel, puis importez-le de nouveau. Rien n’est enregistré.' : `${Paie} est bloquée : ${lot!.nb_bloquants ? `${lot!.nb_bloquants} anomalie${lot!.nb_bloquants > 1 ? 's' : ''} bloquante${lot!.nb_bloquants > 1 ? 's' : ''} à corriger` : 'contrôle à reprendre'}. Rien n’est intégré pour l’instant.`)}
@@ -201,7 +216,7 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
       {/* Liens à gauche ; à droite, les actions posées par le contrôle (« Intégrer » est dans la colonne des groupes). */}
       <div className="saisie-pied">
         <span className="pied-liens">
-          {(lot || etat.erreur || etat.moisAChoisir || etat.probleme) && <ChoixFichier variante="lien" libelle="Choisir un autre fichier" accept={ACCEPT_IMPORT} inputRef={input} onFichier={onAutre} />}
+          {(lot || etat.erreur || etat.moisAChoisir || etat.probleme || etat.avertiMois) && <ChoixFichier variante="lien" libelle="Choisir un autre fichier" accept={ACCEPT_IMPORT} inputRef={input} onFichier={onAutre} />}
         </span>
         <span ref={setPied} className="pied-actions" />
       </div>

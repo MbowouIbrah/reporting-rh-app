@@ -225,6 +225,7 @@ table.dense td.num { text-align: right; }
 .bandeau { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-5); align-items: center; padding: 4px 12px; border-radius: var(--radius); font-size: var(--fs-sm); margin: 0 0 var(--sp-2); }
 .bandeau.ok { background: var(--paper-2); color: var(--navy-2); }
 .bandeau.ko { background: var(--red-soft); color: var(--red-deep); font-weight: 600; }
+.bandeau .bandeau-indices { margin: 2px 0 0; padding: 0; list-style: none; font-weight: 400; }
 .panneau { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .panneau > h3 { margin: 0; padding: 5px 10px; font-size: var(--fs-md); color: var(--navy); border-bottom: 1px solid var(--rule); }
 .panneau-corps { overflow: auto; min-height: 0; flex: 1; }

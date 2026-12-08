@@ -26,7 +26,7 @@ type Etape =
   | { e: 'depart' }
   | { e: 'choix' }
   | { e: 'grille'; lignes: Ligne[]; brouillonId: string }
-  | { e: 'fichier'; fichier: File; lotId?: number }
+  | { e: 'fichier'; fichier: File; lotId?: number; moisChoisi?: { annee: number; mois: number } }
   | { e: 'apercu'; lot: Lot; depuis: 'grille' | 'fichier' }
   | { e: 'budgets' }
   | { e: 'donnees'; groupe?: Groupe }
@@ -106,7 +106,7 @@ export default function Saisie() {
           depotManuel={depotManuel}
           onPeriode={allerA}
           onOuvrirLot={(nom, lotId) => garde(() => ouvrirDuDossier(nom, lotId))}
-          onImporter={(f) => garde(() => choisirFichier(f))}
+          onImporter={(f, moisChoisi) => garde(() => setEtape({ e: 'fichier', fichier: f, moisChoisi }))}
           onSaisirApplication={(m) => ouvrir(m, () => {
             const c = cleBrouillon(urlAnnee, m)
             setSelection(null)
@@ -171,7 +171,9 @@ export default function Saisie() {
   }
 
   if (etape.e === 'fichier') {
-    return <ImportFichier fichier={etape.fichier} lotId={etape.lotId} onLot={surLot} onAutre={choisirFichier} onRetour={() => setEtape({ e: 'depart' })} />
+    // « Choisir un autre fichier » garde le mois de la ligne d'où part l'import.
+    const { moisChoisi } = etape
+    return <ImportFichier fichier={etape.fichier} lotId={etape.lotId} moisChoisi={moisChoisi} onLot={surLot} onAutre={(f) => f && setEtape({ e: 'fichier', fichier: f, moisChoisi })} onRetour={() => setEtape({ e: 'depart' })} />
   }
 
   if (etape.e === 'apercu') {

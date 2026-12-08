@@ -146,3 +146,42 @@ test('paie bloquée : état « bloquée » dans la colonne des groupes, intégra
   expect(await within(nav).findByText(/^Paie bloquée/)).toHaveAttribute('role', 'status')
   expect(within(nav).getByRole('button', { name: /^Intégrer la paie d’août 2026$/ })).toBeDisabled()
 })
+
+test('mois choisi dans Renseigner : envoyé avec le fichier, autre mois = simple avertissement', async () => {
+  const lot = { id: 11, statut: 'pret', fichier_nom: 'BrutFinal0826.csv' }
+  const pb = { ...PB_MOIS, code: 'MOIS_DIFFERENT', indices: ['Le nom du fichier indique août 2026 (08/26).'] }
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
+    String(url).includes('/anomalies') ? json(200, []) : String(url).includes('confirme=true') ? json(201, lot)
+      : json(409, { detail: { message: pb.phrase, fichier: pb } }))
+  const onLot = vi.fn()
+  render(
+    <QueryClientProvider client={new QueryClient()}><MemoryRouter>
+      <ImportFichier fichier={new File(['x'], 'BrutFinal0826.csv')} moisChoisi={{ annee: 2026, mois: 9 }} onLot={onLot} onAutre={() => {}} onRetour={() => {}} />
+    </MemoryRouter></QueryClientProvider>,
+  )
+  const alerte = await screen.findByRole('alert', { name: 'Mois du fichier' })
+  expect(alerte.textContent).toMatch(/comme la paie de septembre 2026, le mois choisi/)
+  expect(within(alerte).getByText('Le nom du fichier indique août 2026 (08/26).')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Appliquer' })).toBeNull()
+  expect(String(fetch.mock.calls[0][0])).toMatch(/annee=2026&mois=9/)
+  fireEvent.click(within(alerte).getByRole('button', { name: 'Poursuivre quand même' }))
+  await waitFor(() => expect(onLot).toHaveBeenCalledWith(lot))
+  const envoi = fetch.mock.calls.map(([u]) => String(u)).find((u) => u.includes('confirme=true'))
+  expect(envoi).toMatch(/annee=2026&mois=9/)
+})
+
+test('avertissement de mois : « Annuler » revient à Renseigner sans rien envoyer', async () => {
+  const pb = { ...PB_MOIS, code: 'MOIS_DIFFERENT' }
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => json(409, { detail: { message: pb.phrase, fichier: pb } }))
+  const onRetour = vi.fn()
+  render(
+    <QueryClientProvider client={new QueryClient()}><MemoryRouter>
+      <ImportFichier fichier={new File(['x'], 'BrutFinal0826.csv')} moisChoisi={{ annee: 2026, mois: 4 }} onLot={vi.fn()} onAutre={() => {}} onRetour={onRetour} />
+    </MemoryRouter></QueryClientProvider>,
+  )
+  const alerte = await screen.findByRole('alert', { name: 'Mois du fichier' })
+  expect(alerte.textContent).toMatch(/la paie d’avril 2026/)
+  fireEvent.click(within(alerte).getByRole('button', { name: 'Annuler' }))
+  expect(onRetour).toHaveBeenCalled()
+  expect(fetch).toHaveBeenCalledTimes(1)
+})

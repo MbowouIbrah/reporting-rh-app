@@ -59,7 +59,8 @@ interface Props {
   depotManuel: boolean
   onPeriode: (annee: number, mois: number | null) => void
   onOuvrirLot: (nom: string, lotId: number) => void
-  onImporter: (f: File) => void
+  /** Fichier déposé depuis la ligne d'un mois : ce mois fait foi. */
+  onImporter: (f: File, periode: { annee: number; mois: number }) => void
   onSaisirApplication: (mois: number) => void
   onDonnees: (mois: number, groupe: Groupe) => void
   onBudgets: (mois: number) => void
@@ -253,10 +254,10 @@ function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onI
     // Paie intégrée : un fichier plus à jour se dépose ici ; l'import le contrôle puis remplace la paie du mois.
     <span className="actions-paie">
       {rapport && <a className="bouton bouton-secondaire" href={urlRapport(rapport.lot_id!)} download>Voir le rapport</a>}
-      {depotManuel && <ChoixFichier libelle="Remplacer le fichier" accept={ACCEPT_IMPORT} inputRef={fichierRef} onFichier={(f) => f && onImporter(f)} />}
+      {depotManuel && <ChoixFichier libelle="Remplacer le fichier" accept={ACCEPT_IMPORT} inputRef={fichierRef} onFichier={(f) => f && onImporter(f, { annee, mois })} />}
     </span>
   ) : paie !== 'ok' && !premier && depotManuel ? (
-    <ChoixFichier libelle="Importer l’export de paie" variante={paieUrgente ? 'primaire' : 'secondaire'} accept={ACCEPT_IMPORT} inputRef={fichierRef} onFichier={(f) => f && onImporter(f)} />
+    <ChoixFichier libelle="Importer l’export de paie" variante={paieUrgente ? 'primaire' : 'secondaire'} accept={ACCEPT_IMPORT} inputRef={fichierRef} onFichier={(f) => f && onImporter(f, { annee, mois })} />
   ) : null
 
   const etatLigne = (l: (typeof lignes)[number]) =>
