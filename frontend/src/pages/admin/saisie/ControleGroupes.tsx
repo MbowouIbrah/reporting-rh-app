@@ -70,3 +70,46 @@ export function TeteGroupe({ titre, aide, children }: { titre: string; aide: str
     </div>
   )
 }
+
+/** Lecture du fichier en cours : la page du contrôle à sa forme (état, groupes, détail), valeurs en squelette. */
+export function ControleSquelette({ groupes }: { groupes: { id: string; titre: string }[] }) {
+  return (
+    <div className="controle" aria-hidden="true">
+      <div className="controle-groupes">
+        <div className="controle-etat vide"><span className="sk-texte">Lecture du fichier en cours</span></div>
+        {groupes.map((g) => (
+          <div key={g.id}>
+            <button type="button" className="controle-groupe" disabled>
+              <span className="controle-nom" title={g.titre}>{g.titre}</span>
+              <span className="controle-compte compte-info sk-texte">0 à régler</span>
+            </button>
+          </div>
+        ))}
+        <div className="controle-pied">
+          <div className="controle-progression"><span style={{ width: 0 }} /></div>
+          <span className="muted sk-texte">0 point réglé sur 0.</span>
+        </div>
+      </div>
+      <section className="controle-detail">
+        <div className="controle-tete">
+          <div>
+            <h2><span className="sk-texte">Groupe à vérifier</span></h2>
+            <p className="muted"><span className="sk-texte">Les lignes du fichier sont en cours de contrôle.</span></p>
+          </div>
+        </div>
+        <div className="pb-liste">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} className="pb-ligne">
+              <div className="pb-resume">
+                <span className="chev" aria-hidden="true" />
+                <span className="puce info" aria-hidden="true" />
+                <span className="txt"><span className="sk-texte">Ligne du fichier à vérifier, matricule et rubrique</span></span>
+                <span className="nb sk-texte">1 ligne</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  )
+}

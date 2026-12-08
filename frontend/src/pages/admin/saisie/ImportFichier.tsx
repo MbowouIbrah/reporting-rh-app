@@ -2,14 +2,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, queryRetry } from '../../../api/client'
 import { deciderFichier, envoyerFichier, lireAnomalies, lireLot, problemeDuLot, urlRapport, type Lot, type ProblemeFichier } from '../../../api/saisie'
-import Etat from '../../../components/Etat'
 import EntetePage from '../../../components/EntetePage'
 import { Bouton, ChoixFichier } from '../../../components/Kit'
 import { MOIS, PaieDe, paieDe, recuLe } from '../../../lib/format'
 import CarteFichier, { type DecisionFichier } from './CarteFichier'
 import Etapes from './Etapes'
 import FormulesRefusees, { CODES_FORMULE } from './FormulesRefusees'
-import ControleGroupes, { TeteGroupe } from './ControleGroupes'
+import ControleGroupes, { ControleSquelette, TeteGroupe } from './ControleGroupes'
+import { useAttente } from '../../../hooks/useAttente'
 import PointsAttention, { aConfirmer, GROUPES_CONTROLE, groupeAOuvrir } from './PointsAttention'
 
 const ACCEPT = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -121,32 +121,38 @@ export default function ImportFichier({ fichier, lotId, moisChoisi, onLot, onAut
   const formules = !!anomalies.data?.some((a) => CODES_FORMULE.includes(a.code))
   const pret = lot?.statut === 'pret'
   const nbConfirmer = anomalies.data?.filter(aConfirmer).length ?? 0
-  const moisPaie = lot?.mois
+  // Mois affiché dès la lecture : celui du lot, sinon celui choisi dans Renseigner.
+  const moisPaie = lot?.mois ?? (mois ? `${MOIS[mois.mois - 1].toLowerCase()} ${mois.annee}` : undefined)
+  // Lecture en cours (y compris lot reçu mais points pas encore lus) : page du contrôle en squelette.
+  const lecture = !etat.erreur && !etat.probleme && !etat.avertiMois && etat.modifications === undefined && !etat.moisAChoisir
+    && (!lot || (!anomalies.data && !anomalies.isError))
+  const [premier, relais] = useAttente(lecture)
   const Paie = PaieDe(moisPaie)
   // Sous-titre de la bande : fichier, mois confirmé, réception, salariés, rapport ; « rien n’est enregistré » s'il n'est pas lu.
   const lotFichier = lot ?? etat.probleme?.lot
   const recu = recuLe(lotFichier?.cree_le, true)
   const sous = [
     lotFichier?.fichier_nom ?? fichier.name,
+    premier ? 'lecture en cours' : '',
     lot?.mois_confirme && moisPaie ? `mois confirmé par vous : ${moisPaie}` : '',
     recu ? `reçu le ${recu}` : '',
     lot ? `${lot.nb_lignes} ligne${lot.nb_lignes > 1 ? 's' : ''}` : etat.probleme ? 'rien n’est enregistré' : '',
   ].filter(Boolean).join(' · ')
 
   return (
-    <section className="page-ecran rapport-excel saisie-apercu">
+    <section className={`page-ecran rapport-excel saisie-apercu${premier ? ' chargement' : ''}${relais ? ' relais' : ''}`} aria-busy={premier || undefined}>
       {/* Bande collante (maquette du parcours paie) : retour, titre du mois, sous-titre ; étapes à droite. */}
       {/* En-tête commun des pages (fil, titre, contexte), étapes à droite ; collant pendant le contrôle. */}
       <div className="bande-controle" ref={bandeRef}>
         <EntetePage
           fil={[{ lib: 'Administration', to: '/admin' }, { lib: 'Renseigner des données', onClick: onRetour }]}
           courante="Contrôle de la paie"
-          titre={`${etat.probleme || lot ? 'Contrôle de la paie' : etat.erreur ? 'Fichier non intégré' : 'Lecture du fichier'} — ${moisPaie ?? fichier.name}`}
+          titre={etat.erreur ? `Fichier non intégré — ${moisPaie ?? fichier.name}` : `Contrôle de la paie${moisPaie ? ` — ${moisPaie}` : ''}`}
           section="Administration"
-          meta={lot
+          meta={lot && !premier
             ? <a className="bouton bouton-lien" href={urlRapport(lot.id)} title={sous} download><span aria-hidden="true">⭳ </span>Rapport d’anomalies<span className="sr-only"> (fichier Excel)</span></a>
             : <span className="meta-txt" title={sous}>{sous}</span>}
-          actions={<Etapes parcours="fichier" actuelle={lot ? 2 : 1} />}
+          actions={<Etapes parcours="fichier" actuelle={lot && !premier ? 2 : 1} />}
         />
       </div>
       {/* Région toujours montée : « fichier non lu » est annoncé dès que le problème apparaît (WCAG 4.1.3). */}
@@ -201,14 +207,14 @@ export default function ImportFichier({ fichier, lotId, moisChoisi, onLot, onAut
           <button type="submit" className="bouton bouton-primaire" disabled={!saisie.mois || !saisie.annee}>Importer ce mois</button>
         </form>
       )}
-      {!lot && !etat.erreur && !etat.probleme && !etat.avertiMois && etat.modifications === undefined && !etat.moisAChoisir && <Etat type="chargement" />}
-      {(etat.erreur || (lot && formules)) && (
+      {premier && <ControleSquelette groupes={GROUPES_CONTROLE} />}
+      {(etat.erreur || (lot && formules && !premier)) && (
         <p className={pret && !etat.erreur ? 'bandeau' : 'bandeau ko'} role={pret && !etat.erreur ? 'status' : 'alert'}>
           {etat.erreur ?? (pret ? `${Paie} est prête à intégrer. Toutes les anomalies bloquantes sont traitées${nbConfirmer > 0 ? ` ; ${nbConfirmer > 1 ? `${nbConfirmer} points restent` : 'un point reste'} à vérifier, puis cliquez` : ' : cliquez'} sur « Intégrer ». Rien n’est intégré pour l’instant.` : formules ? 'Fichier refusé : des formules n’ont pas de valeur utilisable. Corrigez le fichier dans Excel, puis importez-le de nouveau. Rien n’est enregistré.' : `${Paie} est bloquée : ${lot!.nb_bloquants ? `${lot!.nb_bloquants} anomalie${lot!.nb_bloquants > 1 ? 's' : ''} bloquante${lot!.nb_bloquants > 1 ? 's' : ''} à corriger` : 'contrôle à reprendre'}. Rien n’est intégré pour l’instant.`)}
         </p>
       )}
-      {lot && formules && <FormulesRefusees anomalies={anomalies.data!} />}
-      {lot && !formules && (
+      {lot && formules && !premier && <FormulesRefusees anomalies={anomalies.data!} />}
+      {lot && !formules && !premier && (
         anomalies.data && <PointsAttention anomalies={anomalies.data} lotId={lot?.id} onLot={(l) => void avancer(l).catch((e) => setEtat({ erreur: e instanceof Error ? e.message : 'Erreur.' }))}
           afficherLigne disposition="groupes" ouvert={volet ?? groupeAOuvrir(anomalies.data) ?? null} onOuvrir={setVolet} pied={pied}
           mois={moisPaie} pret={pret} onIntegrer={(l) => onLot(l ?? lot)} />

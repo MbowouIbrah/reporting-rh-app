@@ -129,10 +129,9 @@ function lotLu(lot: Record<string, unknown>) {
 test('paie prête : titre du mois, seul le lien du rapport en contexte, état « prête » dans la colonne des groupes', async () => {
   lotLu({ id: 7, statut: 'pret', fichier_nom: 'BrutFinal0826.csv', mois: 'août 2026', nb_bloquants: 0, nb_avert: 0, nb_lignes: 143, cree_le: '2026-09-04T07:55:00' })
   expect(await screen.findByRole('heading', { name: /^Contrôle de la paie — août 2026$/i })).toBeTruthy()
-  const meta = document.querySelector('.ph .meta')!
-  expect(meta.textContent).toBe('⭳ Rapport d’anomalies (fichier Excel)')
-  // Le détail (fichier, réception, nombre de lignes) reste en info-bulle du lien.
-  const lien = screen.getByRole('link', { name: 'Rapport d’anomalies (fichier Excel)' })
+  // Le lien n'apparaît qu'une fois le squelette de lecture parti ; le détail reste en info-bulle du lien.
+  const lien = await screen.findByRole('link', { name: 'Rapport d’anomalies (fichier Excel)' })
+  expect(document.querySelector('.ph .meta')!.textContent).toBe('⭳ Rapport d’anomalies (fichier Excel)')
   expect(lien).toHaveAttribute('title', 'BrutFinal0826.csv · reçu le 04/09/2026 à 07:55 · 143 lignes')
   expect(lien).toHaveAttribute('href', expect.stringContaining('/imports/7/rapport.xlsx'))
   const nav = await screen.findByRole('navigation', { name: 'Groupes à vérifier' })
