@@ -11,9 +11,9 @@ export function EvoCase({ e }: { e: Evo }) {
   const c = (e.couleur ?? true) && e.sens ? ` ${e.sens}` : ''
   return (
     <>
-      <span className="ecart">{e.ecart}</span>
+      <span className="ecart sk-texte">{e.ecart}</span>
       <span className={`fle evo${c}`}><Fl s={e.sens} couleur={false} /></span>
-      <span className={`evo${c}`}>{e.txt}</span>
+      <span className={`evo sk-texte${c}`}>{e.txt}</span>
     </>
   )
 }
@@ -22,7 +22,7 @@ export function EvoCase({ e }: { e: Evo }) {
 export function Sous({ g, children }: { g: ReactNode; children?: ReactNode }) {
   return (
     <p className="sous">
-      <span className="g">{g}</span>
+      <span className="g sk-texte">{g}</span>
       {children ? <span className="d">{children}</span> : null}
     </p>
   )
@@ -45,17 +45,17 @@ export function ListeRangs({ rows }: { rows: Rang[] }) {
           <ol>
             {rangs.map((x) => (
               <li key={x.nom} className={motif === 'poids' ? '' : fort ? `alerte ${motif}` : 'remarque'} title={x.titre}>
-                <span className="nom">{x.nom}</span>
-                <span className="mt">{x.val}</span>
+                <span className="nom sk-texte">{x.nom}</span>
+                <span className="mt sk-texte">{x.val}</span>
                 {x.e == null ? (
                   <>
                     <span className="fle" />
-                    <span className="ev">—</span>
+                    <span className="ev sk-texte">—</span>
                   </>
                 ) : (
                   <>
                     <span className="fle"><Fl s={sensPc(x.e)} couleur={false} /></span>
-                    <span className="ev">{x.evTxt ?? fp(x.e)}</span>
+                    <span className="ev sk-texte">{x.evTxt ?? fp(x.e)}</span>
                   </>
                 )}
               </li>

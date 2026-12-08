@@ -39,7 +39,43 @@ function Tuile({ k, nom, valeur, devise, bulle, search, children }: TuileProps) 
   )
 }
 
-const aPlusieurs = (n: number, un: string, plusieurs: string) => (n > 1 ? plusieurs : un)
+/** Premier chargement sans gabarit : les six cartes à leur forme (titres réels), valeurs en squelette. */
+export function CartesSquelette() {
+  const titres = [NOM_AXE.type, NOM_AXE.site, NOM_AXE.service, NOM_AXE.marque, 'Coût par vente', NOM_AXE.eff]
+  return (
+    <section className="groupe resume-excel" aria-label="Indicateurs par groupe">
+      <div className="cases six">
+        {titres.map((t) => t === NOM_AXE.marque ? (
+          <div className="tuile case" key={t}>
+            <span className="micro">{t}</span>
+            <strong>—</strong>
+            <Sous g="liste des marques attendue" />
+          </div>
+        ) : (
+          <div className="tuile case" key={t}>
+            <span className="micro">{t}</span>
+            <strong>000 000 000</strong>
+            <p className="sous"><span className="g sk-texte">Évolution par rapport à 0000</span></p>
+            <div className="top3">
+              <ol>
+                {[0, 1, 2].map((i) => (
+                  <li key={i}>
+                    <span className="nom sk-texte">Libellé</span>
+                    <span className="mt sk-texte">000 K</span>
+                    <span className="fle" />
+                    <span className="ev sk-texte">0 %</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+const aPlusieurs =(n: number, un: string, plusieurs: string) => (n > 1 ? plusieurs : un)
 
 function CarteUnique({ k, nom, un, lignes, f, search, fem }: { k: 'site' | 'service' | 'marque'; nom: string; un: string; lignes: LigneCharge[]; f: FiltresPage; search: string; fem?: boolean }) {
   const lib = lignes[0]?.libelle ?? '—'

@@ -288,6 +288,8 @@ export function useFiltres({ avecMois = true, comparaison, avecCalendrier = fals
     garderSalaries: <T extends { matricule: string }>(l: T[] | undefined) =>
       l && f && combis?.[0]?.length === DIMS.length ? l.filter((s) => f.matricule.includes(s.matricule)) : l,
     pret: !periodes.isLoading,
+    /** Listes des filtres reçues : la barre s'affiche alors d'un coup, sans passer d'un nombre de filtres à l'autre. */
+    listesPretes: !options.isLoading,
     // Une panne n'est pas une absence de période : sans liste connue, la page affiche l'erreur.
     vide: periodes.isSuccess && !derniere,
     erreur: derniere ? null : periodes.error,

@@ -7,6 +7,7 @@ import { usePeut } from '../../../auth/AuthContext'
 import ChoixUnique from '../../../components/ChoixUnique'
 import Etat, { etatErreur } from '../../../components/Etat'
 import { Bouton, ChoixFichier } from '../../../components/Kit'
+import { useAttente } from '../../../hooks/useAttente'
 import { MOIS, MOIS_COURTS, recuLe } from '../../../lib/format'
 import ConflitsSaisie from './ConflitsSaisie'
 import FichiersDossier from './FichiersDossier'
@@ -71,16 +72,17 @@ export default function DonneesDuMois(props: Props) {
   const syn = useSynthese(annee, true)
   const d = syn.data?.donnees
   const mois = props.mois ?? d?.mois_urgent ?? null
+  const [premier, relais] = useAttente(syn.isPending)
   return (
-    <div aria-busy={syn.isPending || undefined}>
+    <div className={`${premier ? 'chargement' : ''}${relais ? ' relais' : ''}`.trim() || undefined} aria-busy={premier || undefined}>
       <div className="filtres filtres-rapport filtres-puces saisie-periode" role="group" aria-label="Année à renseigner">
         <ChoixUnique
           libelle="Année" valeur={String(annee)} onChange={(v) => onPeriode(Number(v), null)}
           options={annees.map((a) => ({ valeur: String(a), nom: String(a) }))}
         />
       </div>
-      {syn.isPending ? (
-        <Etat type="chargement" />
+      {premier ? (
+        <MoisSquelette mois={props.mois} />
       ) : syn.isError || !d || mois === null ? (
         <Etat type={etatErreur(syn.error)} onRetry={() => syn.refetch()} enCours={syn.isFetching} />
       ) : (
@@ -100,6 +102,48 @@ export default function DonneesDuMois(props: Props) {
         </>
       )}
     </div>
+  )
+}
+
+/** Premier chargement : frise des 12 mois et tableau « Données du mois » à leur forme, états en squelette. */
+function MoisSquelette({ mois }: { mois: number | null }) {
+  const avecLecture = usePeut('import:read')
+  const avecMarge = usePeut('marge:read')
+  const groupes = avecLecture ? GROUPES.filter((g) => !g.marge || avecMarge) : []
+  const ligne = (titre: string, cle: string) => (
+    <tr key={cle}>
+      <th scope="row">{titre}</th>
+      <td><span className="statut inactif sk-texte">À renseigner</span></td>
+      <td />
+      <td />
+    </tr>
+  )
+  return (
+    <>
+      <div className="frise-annee" role="group" aria-label="Mois de l’année">
+        {MOIS_COURTS.map((court, i) => (
+          <button key={court} type="button" disabled aria-pressed={i + 1 === mois}>
+            <b>{court}</b>
+            <span className="f sk-texte">Aucune donnée</span>
+          </button>
+        ))}
+      </div>
+      <section className="bloc">
+        <h2>Données du mois — <span className="sk-texte">{mois ? MOIS[mois - 1] : 'Mois'} 0000</span></h2>
+        <table className="dense donnees-mois">
+          <thead>
+            <tr><th scope="col">Données</th><th scope="col" className="libelle">État</th><th scope="col" className="libelle">Détail</th><th scope="col"><span className="sr-only">Action</span></th></tr>
+          </thead>
+          <tbody>
+            <tr className="groupe"><th scope="rowgroup" colSpan={4}>Paie</th></tr>
+            {ligne('Paie du mois', 'paie')}
+            <tr className="groupe"><th scope="rowgroup" colSpan={4}>Pilotage</th></tr>
+            {groupes.map((g) => ligne(g.titre, g.id))}
+            {ligne('Budgets', 'budgets')}
+          </tbody>
+        </table>
+      </section>
+    </>
   )
 }
 
