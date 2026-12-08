@@ -6,6 +6,7 @@ import { analyserFichierDossier, urlModele, urlRapport, useFichiersDossier, type
 import { usePeut } from '../../../auth/AuthContext'
 import ChoixUnique from '../../../components/ChoixUnique'
 import Etat, { etatErreur } from '../../../components/Etat'
+import { FileDown, RefreshCw, Upload } from 'lucide-react'
 import { Bouton, ChoixFichier } from '../../../components/Kit'
 import { useAttente } from '../../../hooks/useAttente'
 import { MOIS, MOIS_COURTS, recuLe } from '../../../lib/format'
@@ -253,11 +254,11 @@ function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onI
   ) : paie === 'ok' && (rapport || depotManuel) ? (
     // Paie intégrée : un fichier plus à jour se dépose ici ; l'import le contrôle puis remplace la paie du mois.
     <span className="actions-paie">
-      {rapport && <a className="bouton bouton-secondaire" href={urlRapport(rapport.lot_id!)} download>Voir le rapport</a>}
-      {depotManuel && <ChoixFichier libelle="Remplacer le fichier" accept={ACCEPT_IMPORT} inputRef={fichierRef} onFichier={(f) => f && onImporter(f, { annee, mois })} />}
+      {rapport && <a className="bouton bouton-secondaire" href={urlRapport(rapport.lot_id!)} download>Voir le rapport<span className="bouton-icone" aria-hidden="true"><FileDown size={16} /></span></a>}
+      {depotManuel && <ChoixFichier libelle="Remplacer le fichier" icone={<RefreshCw size={16} />} accept={ACCEPT_IMPORT} inputRef={fichierRef} onFichier={(f) => f && onImporter(f, { annee, mois })} />}
     </span>
   ) : paie !== 'ok' && !premier && depotManuel ? (
-    <ChoixFichier libelle="Importer l’export de paie" variante={paieUrgente ? 'primaire' : 'secondaire'} accept={ACCEPT_IMPORT} inputRef={fichierRef} onFichier={(f) => f && onImporter(f, { annee, mois })} />
+    <ChoixFichier libelle="Importer l’export de paie" icone={<Upload size={16} />} variante={paieUrgente ? 'primaire' : 'secondaire'} accept={ACCEPT_IMPORT} inputRef={fichierRef} onFichier={(f) => f && onImporter(f, { annee, mois })} />
   ) : null
 
   const etatLigne = (l: (typeof lignes)[number]) =>

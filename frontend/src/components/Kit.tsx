@@ -23,8 +23,11 @@ export function ChoixFichier({
   inputRef,
   onFichier,
   variante = 'secondaire',
+  icone,
 }: {
   libelle: string
+  /** Icône décorative après le libellé (même place que la flèche des boutons voisins). */
+  icone?: ReactNode
   variante?: 'primaire' | 'secondaire' | 'lien'
   accept: string
   inputRef: RefObject<HTMLInputElement | null>
@@ -34,6 +37,7 @@ export function ChoixFichier({
     <>
       <Bouton variante={variante} onClick={() => inputRef.current?.click()}>
         {libelle}
+        {icone && <span className="bouton-icone" aria-hidden="true">{icone}</span>}
       </Bouton>
       <input ref={inputRef} type="file" accept={accept} hidden tabIndex={-1} aria-hidden="true" onChange={(e) => onFichier(e.target.files?.[0])} />
     </>

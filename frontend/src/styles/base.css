@@ -1702,6 +1702,7 @@ table.tableau-squelette td { height: 2.1em; }
 .donnees-mois td:last-child { width: 1%; }
 .donnees-mois td:last-child > .bouton, .donnees-mois .actions-paie > .bouton { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 12px; text-align: left; }
 .donnees-mois .actions-paie > * { flex: 1; }
+.bouton .bouton-icone { display: inline-flex; flex: none; }
 .donnees-mois .sec .bouton-lien { padding: 0 2px; min-height: 24px; }
 .renseigner .dossier-tous > summary { min-height: 24px; color: var(--navy-3); font-size: var(--fs-sm); font-weight: 700; cursor: pointer; }
 .admin-accueil .bloc { position: relative; overflow-x: clip; margin-bottom: 20px; background: var(--paper); border: 1px solid var(--rule); }
