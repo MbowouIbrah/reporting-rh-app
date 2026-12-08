@@ -10,16 +10,16 @@ function anomalie(code: string, gravite: AnomalieLot['gravite'] = 'avertissement
   return { ligne: 4, colonne, code, gravite, valeur: 'Jhon', message, matricule: 'EMP004', nom: 'John Doe' }
 }
 
-test('repartir : groupes 1 à 6 par ordre de priorité ; bloquant inconnu dans le 1, autre code inconnu dans le 5', () => {
+test('repartir : groupes par ordre de priorité ; bloquant inconnu dans les données obligatoires, autre code inconnu dans les montants', () => {
   const groupes = repartir([anomalie('NORMALISE'), anomalie('POSTE_NOUVEAU'), anomalie('INCONNU'),
     anomalie('NOM_SIMILAIRE'), anomalie('NOM_PROCHE'), anomalie('DOUBLON', 'bloquant'), anomalie('AUTRE', 'bloquant'),
     anomalie('REFERENTIEL_INCONNU', 'bloquant')])
-  expect(groupes.map((g) => [g.numero, g.titre, g.lignes.length])).toEqual([
-    [1, 'Données obligatoires manquantes ou illisibles', 2],
-    [2, 'Identification des salariés', 2],
-    [4, 'Valeurs absentes des référentiels', 2],
-    [5, 'Contrôles de cohérence des montants', 1],
-    [6, 'Corrections automatiques appliquées', 1],
+  expect(groupes.map((g) => [g.titre, g.lignes.length])).toEqual([
+    ['Données manquantes ou illisibles', 2],
+    ['Identification des salariés', 2],
+    ['Valeurs inconnues de l’application', 2],
+    ['Contrôles de cohérence des montants', 1],
+    ['Corrections automatiques appliquées', 1],
   ])
   expect(groupeAOuvrir([anomalie('NORMALISE'), anomalie('REFERENTIEL_INCONNU', 'bloquant')])).toBe('referentiels')
   expect(groupeAOuvrir([anomalie('NORMALISE')])).toBe('auto')
@@ -34,15 +34,16 @@ test('disposition en groupes : liste à gauche avec compteurs, détail du groupe
           anomalie('NORMALISE', 'avertissement', 'Espaces retirés')]} />
     </QueryClientProvider>,
   )
-  const nav = screen.getByRole('navigation', { name: 'Groupes d’anomalies' })
-  expect(within(nav).getByRole('button', { name: /^Données obligatoires manquantes ou illisibles 1 à traiter$/ })).toBeInTheDocument()
+  const nav = screen.getByRole('navigation', { name: 'Groupes à vérifier' })
+  expect(within(nav).getByRole('status')).toHaveTextContent('Paie bloquée : encore 1 point à régler.')
+  expect(within(nav).getByRole('button', { name: /^Données manquantes ou illisibles 1 à régler$/ })).toBeInTheDocument()
   expect(within(nav).getByRole('button', { name: /^Corrections automatiques appliquées 1$/ })).toBeInTheDocument()
   // Nom proche sans proposition : pour information, compté en gris.
   expect(within(nav).getByRole('button', { name: /^Identification des salariés 1$/ })).toHaveAttribute('aria-current', 'true')
-  expect(screen.getByRole('heading', { name: '2. Identification des salariés' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Identification des salariés' })).toBeInTheDocument()
   expect(screen.getByText('Proche de John (E1)')).toBeInTheDocument()
   expect(screen.queryByText('Même employé deux fois.')).toBeNull()
-  expect(within(nav).getByText(/0 sur 1 anomalie traitée · 1 bloquante restante/)).toBeInTheDocument()
+  expect(within(nav).getByText(/^0 point réglé sur \d+\.$/)).toBeInTheDocument()
   fireEvent.click(within(nav).getByRole('button', { name: /^Données/ }))
   expect(onOuvrir).toHaveBeenCalledWith('donnees')
 })
@@ -66,7 +67,7 @@ test('niveaux, employé nommé, un seul volet ouvert à la fois', () => {
       ]}
     />,
   )
-  const erreurs = screen.getByRole('button', { name: /^Données obligatoires manquantes ou illisibles/ })
+  const erreurs = screen.getByRole('button', { name: /^Données manquantes ou illisibles/ })
   const noms = screen.getByRole('button', { name: /^Identification des salariés/ })
   expect(erreurs).toHaveTextContent('À corriger')
   expect(noms).toHaveTextContent('À confirmer')
@@ -249,19 +250,10 @@ test('changement d’affectation : « Changement à partir de ce mois » accepte
   pointsOuverts(MUTATION)
   const liste = await screen.findByRole('combobox', { name: 'Mutation ou erreur ?' })
   expect(within(liste).getAllByRole('option').map((o) => o.textContent)).toEqual([
-    'Choisir une solution…', 'Confirmer la mutation à partir de ce mois', 'Remplacer par Commerce (erreur dans le fichier)'])
+    'Choisir une solution…', 'Confirmer la mutation à partir de ce mois'])
   fireEvent.change(liste, { target: { value: '0' } })
   fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, decisions({ ignores: ['40|Service'] })))
-})
-
-test('changement d’affectation : « Erreur » reprend la valeur enregistrée', async () => {
-  vi.spyOn(saisie, 'lireLigne').mockResolvedValue(LIGNE_BRUTE)
-  const { appliquer } = serveur()
-  pointsOuverts(MUTATION)
-  fireEvent.change(await screen.findByRole('combobox', { name: 'Mutation ou erreur ?' }), { target: { value: '1' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
-  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, decisions({ lignes: { 40: { Service: 'Commerce' } } })))
 })
 
 test('mois vide : le mois des autres lignes du fichier est proposé', async () => {

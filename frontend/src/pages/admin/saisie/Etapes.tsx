@@ -9,9 +9,9 @@ export default function Etapes({ parcours, actuelle }: { parcours: keyof typeof 
   return (
     <ol className="saisie-etapes" aria-label="Étapes">
       {PARCOURS[parcours].map((libelle, i) => (
-        <li key={libelle} className={i < actuelle ? 'faite' : i === actuelle ? 'active' : undefined} aria-current={i === actuelle ? 'step' : undefined}>
+        <li key={libelle} title={libelle} className={i < actuelle ? 'faite' : i === actuelle ? 'active' : undefined} aria-current={i === actuelle ? 'step' : undefined}>
           <span className="saisie-etape-num" aria-hidden="true">{i < actuelle ? '✓' : i + 1}</span>
-          {libelle}
+          <span className="etape-lib">{libelle}</span>
         </li>
       ))}
     </ol>

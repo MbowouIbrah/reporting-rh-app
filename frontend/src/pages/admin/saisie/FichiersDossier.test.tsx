@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import FichiersDossier from './FichiersDossier'
@@ -17,9 +18,9 @@ const fichier = (nom: string, etat: string, plus: object = {}) => ({
 function rendre(reponse: (url: string, init?: RequestInit) => Response | Promise<Response>, onOuvrir = vi.fn()) {
   const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (u, init) => reponse(String(u), init))
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>
       <FichiersDossier onOuvrir={onOuvrir} />
-    </QueryClientProvider>,
+    </MemoryRouter></QueryClientProvider>,
   )
   return { fetch, onOuvrir }
 }
@@ -120,9 +121,9 @@ test('un lot du dossier s’ouvre sans renvoyer de fichier', async () => {
     String(url).includes('/anomalies') ? json(200, []) : json(200, lot))
   const onLot = vi.fn()
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={new QueryClient()}><MemoryRouter>
       <ImportFichier fichier={new File([], 'BrutFinal1026.csv')} lotId={4} onLot={onLot} onAutre={() => {}} onRetour={() => {}} />
-    </QueryClientProvider>,
+    </MemoryRouter></QueryClientProvider>,
   )
   await waitFor(() => expect(onLot).toHaveBeenCalledWith(lot))
   const urls = fetch.mock.calls.map(([u, init]) => `${init?.method ?? 'GET'} ${String(u)}`)

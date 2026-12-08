@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { lireLigne, type AnomalieLot, type LigneLot } from '../../../api/saisie'
 import { Bouton } from '../../../components/Kit'
@@ -34,7 +34,6 @@ const PAR_LIGNE = ['VALEUR_MANQUANTE', 'MUTATION', 'MONTANT_X10', 'MONTANT_DIV10
 /** Libellé commun d'une solution quand il change d'une ligne à l'autre. */
 const GENERIQUES: Record<string, string> = {
   reprendre: 'Reprendre la valeur du mois précédent', corriger: 'Remplacer par la valeur proposée', positif: 'Remplacer par le montant positif',
-  'MUTATION:reprendre': 'Remplacer par la valeur du mois précédent (erreur dans le fichier)',
   'MUTATION:confirmer': 'Confirmer la mutation à partir du mois de chaque ligne',
 }
 
@@ -209,7 +208,8 @@ function options(points: AnomalieLot[], multi: boolean, saisissable: boolean): O
     liste.push({ id: 'saisie', libelle, propose: false, pour: () => undefined, extra: 'saisie' })
   }
   if (points.every(ignorable) && aucune('vide')) liste.push({ id: 'vide', libelle: 'Laisser vide', propose: false, pour: () => undefined, extra: 'vide' })
-  if (a0.gravite === 'bloquant' && points.every((a) => a.ligne != null) && aucune('retirer') && a0.code !== 'DOUBLON') {
+  // Mutation douteuse : la ligne peut aussi être écartée (après « Confirmer » et « Le remplacer par »).
+  if ((a0.gravite === 'bloquant' || a0.code === 'MUTATION') && points.every((a) => a.ligne != null) && aucune('retirer') && a0.code !== 'DOUBLON') {
     liste.push({ id: 'retirer', libelle: multi ? 'Retirer les lignes de l’import' : 'Retirer la ligne de l’import', propose: false, pour: RETIRER, extra: 'retirer' })
   }
   return liste
@@ -217,14 +217,14 @@ function options(points: AnomalieLot[], multi: boolean, saisissable: boolean): O
 
 interface Props {
   /** En-tête du groupe ouvert : le bouton « Appliquer les N corrections proposées » s'y place. */
-  tete: { numero: number; titre: string; aide: string }
+  tete: { titre: string; aide: string }
   /** Points du groupe ouvert. */
   points: AnomalieLot[]
   /** Tous les points du lot : couleur des cellules de l'extrait. */
   tous: AnomalieLot[]
   lotId: number
   edition: Edition
-  /** Vérification des changements en cours : une carte appliquée reste hors de la liste en attendant. */
+  /** Vérification des changements en cours : un point appliqué reste réglé en attendant. */
   enAttente: boolean
   /** Clés des points encore présents dans le lot enregistré : les autres sont réglés et enregistrés. */
   enregistres: Set<string>
@@ -232,32 +232,63 @@ interface Props {
   verifiable: boolean
 }
 
-/** Cartes d'anomalie du groupe ouvert (étude du parcours paie §9.5, §9.6, §13). */
+/** Point réglé, montré en vert à la place de sa ligne. */
+interface Regle { id: string; texte: string; annuler?: () => void }
+
+const doux = () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/**
+ * Points du groupe ouvert, une ligne chacun (maquette contrôle de la paie v2) : un seul ouvert à la fois ;
+ * « Appliquer » passe la ligne au vert sur place et ouvre le point suivant.
+ */
 export default function CartesAnomalie({ tete, points, tous, lotId, edition, enAttente, enregistres, verifiable }: Props) {
   const { plan, setPlan, restants } = edition
-  // Dernière action annoncée : numéros des entrées du journal et texte.
-  const [dernier, setDernier] = useState<{ texte: string; entrees: number[] } | null>(null)
   const present = (a: AnomalieLot) => restants.has(cle(a)) && !(planifie(a, plan) && enAttente)
   const cartes = regrouper(points)
   const actionnable = (a: AnomalieLot) => a.gravite === 'bloquant' || decisions(a) !== null
-  const ouvertes = cartes.filter((c) => c.points.some(present) && c.points.some(actionnable))
-  const info = cartes.filter((c) => c.points.some(present) && !c.points.some(actionnable))
-  // Anomalies traitées : une entrée par application, puis les points réglés autrement (saisie, autre changement, enregistrés).
+  const actives = cartes.filter((c) => c.points.some(present) && c.points.some(actionnable))
+  const aRegler = cartes.filter((c) => c.points.some(actionnable))
+  // Point ouvert : `undefined` ouvre le premier qui reste à régler, `null` les laisse tous fermés.
+  const [ouvert, setOuvert] = useState<string | null | undefined>(undefined)
+  const auto = actives.find((c) => c.points.some((a) => present(a) && !planifie(a, plan))) ?? actives[0]
+  const ouvertId = ouvert === null ? null : ouvert !== undefined && actives.some((c) => c.id === ouvert) ? ouvert : auto?.id ?? null
+  // Après « Appliquer », le point qui s'ouvre est amené à l'écran.
+  const amener = useRef(false)
+  useEffect(() => {
+    if (!amener.current || !ouvertId) return
+    amener.current = false
+    document.getElementById(idCarte(ouvertId))?.scrollIntoView?.({ block: 'nearest', behavior: doux() ? 'smooth' : 'auto' })
+  }, [ouvertId])
+  // Points réglés : une entrée par application, puis les points réglés autrement (saisie, autre changement, enregistrés).
   const duGroupe = new Set(points.map(cle))
+  const carteDe = new Map(cartes.flatMap((c) => c.points.map((a) => [cle(a), c.id] as const)))
   // Journal relu contre le plan : seuls les points dont la solution y est encore (le plan a pu changer ailleurs).
   const entrees = plan.journal.map((e) => ({ ...e, points: e.points.filter((a) => planifie(a, plan)) }))
     .filter((e) => e.points.some((a) => duGroupe.has(cle(a))))
   const journalises = new Set(entrees.flatMap((e) => e.points.map(cle)))
-  const autres = cartes.flatMap((c) => {
+  const annuler = (e: { n?: number[]; points: AnomalieLot[] }, carte?: string) => {
+    setPlan((p) => oublier(e.points, { ...p, journal: p.journal.filter((x) => !e.n?.includes(x.n)) }))
+    if (carte) setOuvert(carte)
+  }
+  const regles = new Map<string, Regle[]>()
+  const noter = (carte: string | undefined, r: Regle) => { if (carte) regles.set(carte, [...(regles.get(carte) ?? []), r]) }
+  for (const e of entrees) {
+    const carte = carteDe.get(cle(e.points.find((a) => duGroupe.has(cle(a)))!))
+    noter(carte, { id: `j${e.n}`, texte: `${titreCarte(e.points[0])}${lignesTxt(e.points)} : ${e.libelle}`,
+      annuler: edition.lectureSeule ? undefined : () => annuler({ n: [e.n], points: e.points }, carte) })
+  }
+  for (const c of cartes) {
     const faits = c.points.filter((a) => !present(a) && !journalises.has(cle(a)) && (planifie(a, plan) || !restants.has(cle(a))))
     const etat = (a: AnomalieLot) => (planifie(a, plan) ? resume(a, plan) : enregistres.has(cle(a)) ? 'Réglé par un autre changement en attente' : 'Réglé et enregistré')
     const parEtat = new Map<string, AnomalieLot[]>()
     for (const a of faits) parEtat.set(etat(a), [...(parEtat.get(etat(a)) ?? []), a])
-    return [...parEtat].map(([texte, pts]) => ({ id: `${c.id}|${texte}`, texte: `${titreCarte(pts[0])}${lignesTxt(pts)} : ${texte}`, pts,
-      annulable: pts.some((a) => planifie(a, plan)) }))
-  })
+    for (const [texte, pts] of parEtat) {
+      noter(c.id, { id: `${c.id}|${texte}`, texte: `${titreCarte(pts[0])}${lignesTxt(pts)} : ${texte}`,
+        annuler: pts.some((a) => planifie(a, plan)) && !edition.lectureSeule ? () => annuler({ points: pts }, c.id) : undefined })
+    }
+  }
   // Correction en bloc : solution recommandée sans complément, appliquée aux seules lignes qui l'ont.
-  const enBloc = ouvertes.flatMap((c) => {
+  const enBloc = actives.flatMap((c) => {
     const reste = c.points.filter(present)
     const o = options(reste, c.multi, false).find((x) => x.propose)
     if (!o || o.id === 'creer' || o.id === 'rattacher') return []
@@ -265,81 +296,68 @@ export default function CartesAnomalie({ tete, points, tous, lotId, edition, enA
     return cibles.length ? [{ libelle: o.libelle, cibles }] : []
   })
   /** Applique une solution à des points : leurs anciennes décisions sont retirées, puis la nouvelle est notée au journal. */
-  const appliquer = (lots: { libelle: string; points: AnomalieLot[]; poser: (p: Plan) => Plan }[], texte: string) => {
+  const appliquer = (lots: { libelle: string; points: AnomalieLot[]; poser: (p: Plan) => Plan }[]) => {
     const entrees: Entree[] = lots.map((l) => ({ n: ++numero, libelle: l.libelle, points: l.points }))
     setPlan((p) => lots.reduce((s, l, k) => {
       const suite = l.poser(oublier(l.points, s))
       return { ...suite, journal: [...suite.journal, entrees[k]] }
     }, p))
-    setDernier({ texte, entrees: entrees.map((e) => e.n) })
+    amener.current = true
+    setOuvert(undefined)
   }
-  const annuler = (e: { n?: number[]; points: AnomalieLot[] }) => {
-    setPlan((p) => oublier(e.points, { ...p, journal: p.journal.filter((x) => !e.n?.includes(x.n)) }))
-    setDernier(null)
-  }
-  const annonce = dernier && entrees.filter((e) => dernier.entrees.includes(e.n))
-  const nbTraites = entrees.length + autres.length
+  const bloque = actives.some((c) => c.points.some((a) => present(a) && a.gravite === 'bloquant'))
   return (
     <>
       <TeteGroupe {...tete}>
         {enBloc.length > 1 && !edition.lectureSeule && (
           <Bouton className="bouton-valider" disabled={edition.occupe} onClick={() => appliquer(
-            enBloc.map((x) => ({ libelle: x.libelle, points: x.cibles.map(([a]) => a), poser: (p: Plan) => poser(x.cibles, p) })),
-            `${enBloc.length} corrections proposées appliquées`)}>{`Appliquer les ${enBloc.length} corrections proposées`}</Bouton>
+            enBloc.map((x) => ({ libelle: x.libelle, points: x.cibles.map(([a]) => a), poser: (p: Plan) => poser(x.cibles, p) })))}>
+            {`Appliquer les ${enBloc.length} corrections proposées`}
+          </Bouton>
         )}
+        {actives.length > 0
+          ? <span className={`controle-compte compte-${bloque ? 'ko' : 'attention'}`}>{`${actives.length} à régler sur ${aRegler.length}`}</span>
+          : aRegler.length > 0 && <span className="fin">✓ Tout est réglé</span>}
       </TeteGroupe>
-      <p className="annonce-action" aria-live="polite">
-        {dernier && annonce && annonce.length > 0 && (
-          <>
-            {`✓ ${dernier.texte}`}
-            {!edition.lectureSeule && (
-              <button type="button" className="lien" disabled={edition.occupe}
-                onClick={() => annuler({ n: annonce.map((e) => e.n), points: annonce.flatMap((e) => e.points) })}>Annuler</button>
-            )}
-          </>
-        )}
-      </p>
-      <div className="liste-pb">
-        {ouvertes.map((c, i) => (
-          <CarteAnomalie key={c.id} carte={c} points={c.points.filter(present)} tous={tous} lotId={lotId} edition={edition}
-            rang={`${i + 1} sur ${ouvertes.length}`}
-            revenu={verifiable && !enAttente && c.points.some((a) => planifie(a, plan) && restants.has(cle(a)))}
-            onAppliquer={(libelle, pts, poser, texte) => appliquer([{ libelle, points: pts, poser }], texte)} />
-        ))}
-        {info.map((c) => (
-          <article key={c.id} className="pb info" aria-label={titreCarte(c.points[0])}>
-            <div className="pb-tete"><h4>{titreCarte(c.points[0])}<span className="niveau info">Pour information</span></h4></div>
-            {c.points.filter(present).map((a) => <p key={cle(a)} className="phrase">{a.ligne != null && c.points.length > 1 ? `Ligne ${a.ligne} : ` : ''}{a.message}</p>)}
-            <p className="phrase muted">Aucune action requise.</p>
-          </article>
-        ))}
+      <div className="pb-liste">
+        {cartes.map((c) => {
+          const active = actives.includes(c)
+          const lignes = regles.get(c.id) ?? []
+          return (
+            <Fragment key={c.id}>{[
+            ...lignes.map((r) => (
+              <div key={r.id} className="pb-ligne regle">
+                <div className="pb-resume">
+                  <span className="txt" title={r.texte}>{r.texte}</span>
+                  {r.annuler && <button type="button" className="lien" disabled={edition.occupe} onClick={r.annuler}>Annuler</button>}
+                </div>
+              </div>
+            )),
+            active && (
+              <CarteAnomalie key={c.id} carte={c} points={c.points.filter(present)} tous={tous} lotId={lotId} edition={edition}
+                ouvert={ouvertId === c.id} onBasculer={() => setOuvert(ouvertId === c.id ? null : c.id)}
+                revenu={verifiable && !enAttente && c.points.some((a) => planifie(a, plan) && restants.has(cle(a)))}
+                onAppliquer={(libelle, pts, poser) => appliquer([{ libelle, points: pts, poser }])} />
+            ),
+            !active && c.points.some(present) && (
+              <div key={c.id} className="pb-ligne info">
+                <div className="pb-resume">
+                  <span className="chev" aria-hidden="true" />
+                  <span className="puce info" aria-hidden="true" />
+                  <span className="txt" title={c.points.find(present)!.message}>{c.points.length > 1 ? `${titreCarte(c.points[0])}.` : c.points[0].message}</span>
+                  <span className="nb">Pour information</span>
+                </div>
+              </div>
+            ),
+            ]}</Fragment>
+          )
+        })}
       </div>
-      {nbTraites > 0 && (
-        <details className="traites">
-          <summary>{`Anomalies traitées (${nbTraites})`}</summary>
-          <ul>
-            {entrees.map((e) => (
-              <li key={`j${e.n}`}>
-                <span>{`${titreCarte(e.points[0])}${lignesTxt(e.points)} : ${e.libelle}`}</span>
-                {!edition.lectureSeule && (
-                  <button type="button" className="lien" disabled={edition.occupe} onClick={() => annuler({ n: [e.n], points: e.points })}>Annuler</button>
-                )}
-              </li>
-            ))}
-            {autres.map((x) => (
-              <li key={x.id}>
-                <span>{x.texte}</span>
-                {x.annulable && !edition.lectureSeule && (
-                  <button type="button" className="lien" disabled={edition.occupe} onClick={() => annuler({ points: x.pts })}>Annuler</button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </>
   )
 }
+
+const idCarte = (id: string) => `pb-${id.replace(/[^\w-]/g, '_')}`
 
 interface CarteProps {
   carte: Carte
@@ -348,22 +366,28 @@ interface CarteProps {
   tous: AnomalieLot[]
   lotId: number
   edition: Edition
-  rang: string
+  ouvert: boolean
+  onBasculer: () => void
   /** Une solution appliquée n'a pas réglé le point. */
   revenu: boolean
-  onAppliquer: (libelle: string, points: AnomalieLot[], poser: (p: Plan) => Plan, texte: string) => void
+  onAppliquer: (libelle: string, points: AnomalieLot[], poser: (p: Plan) => Plan) => void
 }
 
-const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
+/** Codes dont la solution vaut pour toutes les lignes qui portent la valeur. */
+const PAR_VALEUR = ['REFERENTIEL_INCONNU', 'POSTE_NOUVEAU', 'POSTE_SANS_ACTIVITE']
+/** « le site », « l’emploi »… pour « Le remplacer par … ». */
+const ARTICLES: Record<string, string> = { Site: 'le site', Service: 'le service', Poste: 'l’emploi', Activité: 'l’activité', Département: 'le département' }
+const MEME: Record<string, string> = { site: 'C’est le même site que', service: 'C’est le même service que', poste: 'C’est le même emploi que' }
+const POUR_CE_FICHIER = ['saisie', 'vide', 'reprendre', 'corriger', 'positif']
 
-function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAppliquer }: CarteProps) {
+function CarteAnomalie({ carte, points, tous, lotId, edition, ouvert, onBasculer, revenu, onAppliquer }: CarteProps) {
   const a0 = points[0]
   const { multi } = carte
   // Doublon : toutes les lignes en cause, pour les comparer ; sinon les lignes des points.
   const nums = a0.code === 'DOUBLON' && (a0.proposition?.lignes?.length ?? 0) > 1
     ? [...a0.proposition!.lignes!].sort((x, y) => x - y)
     : [...new Set(points.map((a) => a.ligne).filter((n): n is number => n != null))]
-  const qs = useQueries({ queries: nums.map((n) => ({ queryKey: ['saisie', 'ligne', lotId, n], queryFn: () => lireLigne(lotId, n) })) })
+  const qs = useQueries({ queries: nums.map((n) => ({ queryKey: ['saisie', 'ligne', lotId, n], queryFn: () => lireLigne(lotId, n), enabled: ouvert })) })
   const donnees = qs.map((q) => q.data).filter((d): d is LigneLot => d != null)
   const ligne0 = donnees.find((d) => d.ligne === a0.ligne)
   const brut0 = ligne0?.brut
@@ -378,6 +402,8 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
   const [complement, setComplement] = useState('')
   // « ＋ Nouveau département… » : nom saisi, créé à l'intégration seulement.
   const [nomDep, setNomDep] = useState('')
+  // « Voir toutes les colonnes » : l'extrait montre toute la ligne du fichier.
+  const [toutesColonnes, setToutesColonnes] = useState(false)
 
   const avec = (o: Option | undefined) => (o ? points.filter((a) => o.pour(a) || o.extra === 'vide' || o.extra === 'saisie') : [])
   const [cochees, setCochees] = useState<Set<number>>(() => new Set(avec(reco).filter((a) => conseille(reco!, a)).map((a) => a.ligne!)))
@@ -423,12 +449,33 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
     const suite = ajout && comp ? (ajout.dimension === 'service' ? `, rattaché au ${complement === NOUVEAU_DEP && !voisin.meme ? 'nouveau ' : ''}département ${comp}`
       : ajout.dimension === 'site' ? `, type ${TYPES_SITE.find(([v]) => v === complement)?.[1] ?? complement}`
         : ajout.dimension === 'poste' ? `, activité ${complement}` : '') : ''
-    const texte = `${libelle}${suite}${lignesTxt(pts)}`
+    if (option.extra === 'saisie' && valeursListe.length > 0) {
+      // Valeur choisie dans la liste : on croit l'utilisateur. Le point est accepté avec la nouvelle valeur,
+      // sans qu'un nouvel avertissement naisse sur la cellule (ex. mutation vers le service choisi) ;
+      // une erreur bloquante, elle, reste signalée par le serveur.
+      const v = saisie.trim()
+      onAppliquer(libelle, pts, (p) => {
+        const modifs = { ...p.modifs }
+        for (const a of pts) {
+          const m = { ...modifs[a.ligne!] }
+          delete m[a.colonne!]
+          if (Object.keys(m).length) modifs[a.ligne!] = m
+          else delete modifs[a.ligne!]
+        }
+        const choix = { ...p.choix }
+        for (const a of pts) {
+          choix[cle(a)] = { index: -1, ligne: a.ligne!,
+            decision: { libelle, sorte: 'saisie', valeurs: { [a.colonne!]: v }, accepter: `${a.ligne}|${a.colonne}` } }
+        }
+        return { ...p, modifs, choix }
+      })
+      return
+    }
     if (extra) {
       // Saisie ou cellule laissée vide : l'ancienne décision du point a déjà été retirée (saisie et vide s'excluent).
       onAppliquer(`${libelle}${suite}`, pts, (p) => (option.extra === 'vide'
         ? { ...p, ignores: [...p.ignores, ...pts.map(cellule)] }
-        : { ...p, modifs: pts.reduce((m, a) => ({ ...m, [a.ligne!]: { ...m[a.ligne!], [a.colonne!]: saisie.trim() } }), p.modifs) }), texte)
+        : { ...p, modifs: pts.reduce((m, a) => ({ ...m, [a.ligne!]: { ...m[a.ligne!], [a.colonne!]: saisie.trim() } }), p.modifs) }))
       return
     }
     onAppliquer(`${libelle}${suite}`, pts, (p) => {
@@ -438,14 +485,12 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
       if (ajout?.dimension === 'service' && comp) return { ...s, departementService: { ...s.departementService, [ajout.valeur]: comp } }
       if (rattache) return { ...s, rattache: { ...s.rattache, [`${rattache.dimension}|${rattache.valeur}`]: complement } }
       return s
-    }, texte)
+    })
   }
-  const id = `pb-${carte.id.replace(/[^\w-]/g, '_')}`
+  const id = idCarte(carte.id)
   const titre = titreCarte(a0)
   const bloquant = a0.gravite === 'bloquant'
-  const nbReco = reco ? points.filter((a) => conseille(reco, a)).length : 0
   const listeRattache = rattache ? (donnees[0]?.choix?.[rattache.colonne] ?? []).filter((v) => v !== rattache.valeur) : []
-  const deja = carte.points.length - points.length
   const toutes = points.every((a) => cochees.has(a.ligne!))
   // Emploi nouveau : activité majoritaire du département présélectionnée quand elle est sûre (§9.4, §15).
   const act = a0.proposition?.activite
@@ -476,136 +521,151 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, rang, revenu, onAp
   }
   const rappel = (a: AnomalieLot) => (a.proposition?.avant ? ` Montant de ${a.proposition.avant.periode} : ${a.proposition.avant.valeur}.` : '')
   const sansPoste = a0.code === 'POSTE_SANS_ACTIVITE'
+  // Lignes en cause : toutes celles qui portent la valeur pour un emploi, site ou service inconnu.
+  const enCause = PAR_VALEUR.includes(a0.code) && (a0.proposition?.lignes?.length ?? 0) > 0 ? a0.proposition!.lignes! : nums
+  const nbLignes = enCause.length
+  const resumeTxt = multi ? `${titre}.` : a0.message
+  const lignesResume = nbLignes ? `${nbLignes} ligne${nbLignes > 1 ? 's' : ''} : ${enCause.slice(0, 6).join(', ')}${nbLignes > 6 ? '…' : ''}` : ''
+  const libelleDe = (o: Option) => {
+    const d = o.pour(a0)
+    if (o.id === 'creer' && d?.ajout) {
+      const dim = d.ajout.dimension
+      if (dim === 'site') return 'Créer ce site, de type'
+      if (dim === 'service') return 'Créer ce service, dans le département'
+      if (dim === 'poste') return sansPoste ? 'Lui donner l’activité' : 'Créer cet emploi, d’activité'
+    }
+    if (o.id === 'rattacher') return MEME[d?.rattacher?.dimension ?? ''] ?? `Rattacher « ${a0.valeur ?? ''} » à`
+    if (o.extra === 'saisie') {
+      if (valeursListe.length) return `Le remplacer par ${ARTICLES[a0.colonne ?? ''] ?? 'la valeur'}`
+      return a0.colonne === 'MATRICULE' ? 'Saisir un autre matricule' : 'Saisir une autre valeur'
+    }
+    if (o.id === 'retirer') return nbLignes > 1 ? 'Retirer ces lignes de l’import' : 'Retirer cette ligne de l’import'
+    return o.libelle.replace(/ :$/, '')
+  }
+  const noteDe = (o: Option) => (o.id === 'creer' || o.id === 'rattacher' ? 'Retenu pour les prochains mois'
+    : o.id === 'retirer' ? (nbLignes > 1 ? 'Elles ne seront pas intégrées' : 'Elle ne sera pas intégrée')
+      : POUR_CE_FICHIER.includes(o.id.split('#')[0]) ? 'Pour ce fichier seulement' : '')
+  // Liste de la solution « Créer » : type du site, activité de l'emploi ou département du service.
+  const listeCreer = (o: Option): [string, string][] => {
+    const dim = o.pour(a0)?.ajout?.dimension
+    if (dim === 'site') return TYPES_SITE.map(([v, l]) => [v, l] as [string, string])
+    if (dim === 'poste') return ACTIVITES_POSTE.map((v) => [v, v] as [string, string])
+    if (dim === 'service') return [...(o.pour(a0)?.ajout?.departements ?? []).map((v) => [v, v] as [string, string]), [NOUVEAU_DEP, '＋ Nouveau département…']]
+    return []
+  }
+  const choisirAvec = (o: Option, v: string) => {
+    if (choisi !== o.id) choisirOption(o)
+    setComplement(v)
+  }
+  const manque = option == null ? ''
+    : option.extra === 'saisie' && saisie.trim() === '' ? (valeursListe.length ? 'Choisissez une valeur dans la liste.' : 'Saisissez la valeur.')
+      : besoin && comp === '' ? (complement === NOUVEAU_DEP ? 'Saisissez le nom du nouveau département.' : 'Choisissez une valeur dans la liste.')
+        : ''
+  const optChoisie = opts.find((o) => o.id === choisi)
+  const noteChoisie = optChoisie ? noteDe(optChoisie) : ''
+  const erreur = revenu ? 'La solution choisie ne règle pas ce point : choisissez-en une autre.' : manque
+  const vaut = multi ? 'les lignes cochées' : nbLignes > 1 ? `les ${nbLignes} lignes` : 'cette ligne'
   return (
-    <article className={`pb ${bloquant ? 'bloquant' : 'verifier'}`} aria-labelledby={`${id}-t`}>
-      <div className="pb-tete">
-        <h4 id={`${id}-t`}>{titre}<span className={`niveau ${bloquant ? 'bloquant' : 'verifier'}`}><span aria-hidden="true">{bloquant ? '⛔ ' : '⚠ '}</span>{bloquant ? 'Bloquant' : 'À vérifier'}</span></h4>
-        <span className="rang">{deja > 0 ? `${pluriel(deja, 'ligne')} déjà traitée${deja > 1 ? 's' : ''} · ` : ''}{rang}</span>
-      </div>
-      {multi
-        ? (
-          <>
-            <p className="phrase">{points.length > 1 ? `${points.length} lignes sont concernées.` : '1 ligne est concernée.'}</p>
-            <ul className="indices">{points.map((a) => <li key={cle(a)}>{`Ligne ${a.ligne} : ${a.message}${rappel(a)}`}</li>)}</ul>
-          </>
-        )
-        : <p className="phrase">{`${a0.message}${rappel(a0)}`}</p>}
-      {revenu && <p className="champ-erreur" role="alert">La solution choisie ne règle pas ce point : choisissez-en une autre ou saisissez la valeur.</p>}
-      {nums.length > 0 && (qs.every((q) => q.isSuccess)
-        ? (
-          <LigneFichier fleches numeros signalee={a0.ligne ?? nums[0]} cible={a0.colonne} restants={edition.restants} enCours={occupe}
-            colonnes={nums.length > 1 ? [...new Set(donnees.flatMap((d) => Object.keys(d.montants)))] : undefined}
-            coches={multi ? { cochees, sans, basculer: (n) => setCochees((s) => { const t = new Set(s); if (t.has(n)) t.delete(n); else t.add(n); return t }),
-              toutes, basculerToutes: () => setCochees(new Set(toutes ? [] : points.map((a) => a.ligne!))) } : undefined}
-            rangs={donnees.map((l) => ({
-              num: l.ligne, l, points: tous.filter((x) => x.ligne === l.ligne), modifs: edition.lignes[l.ligne],
-              onModifie: l.brut && !lectureSeule ? modifier(l.ligne, l.brut) : undefined, proposes: proposes(l.ligne),
-            }))} />
-        )
-        : <p className="muted extrait-attente">{qs.some((q) => q.isPending) ? 'Chargement de la ligne…' : 'Ligne indisponible.'}</p>)}
-      {!lectureSeule && opts.length === 0 && qs.every((q) => !q.isPending) && (
-        <p className="phrase muted">Aucune solution possible dans l’écran : corrigez le fichier et déposez-le à nouveau.</p>
-      )}
-      {!lectureSeule && opts.length > 0 && (
-        <div className="solution">
-          <p className={reco ? 'propo' : 'propo aucune'}>
-            {reco
-              ? (multi ? `Proposition pour ${pluriel(nbReco, 'ligne')} sur ${points.length} : ${reco.libelle}.` : `Proposition : ${reco.libelle}.`)
-              : 'Aucune proposition : choisissez une solution.'}
-          </p>
-          <fieldset className="options" disabled={occupe}>
-            <legend>{multi ? 'Solution pour les lignes cochées' : 'Solution'}</legend>
-            {opts.map((o) => (
-              <div key={o.id}>
-                <label className={o === reco ? 'opt reco' : 'opt'}>
-                  <input type="radio" name={id} value={o.id} checked={choisi === o.id} onChange={() => choisirOption(o)} />
-                  <span>{o.id === 'rattacher' ? `Rattacher « ${a0.valeur} » à` : o.extra === 'saisie' && valeursListe.length ? 'Remplacer par' : o.libelle}</span>
-                  {o.extra === 'saisie' && (valeursListe.length
-                    ? (
-                      <select aria-label="Autre valeur" value={saisie} onChange={(e) => { setChoisi('saisie'); setSaisie(e.target.value) }}>
-                        <option value="" disabled>Choisir…</option>
-                        {valeursListe.map((v) => <option key={v} value={v}>{v}</option>)}
-                      </select>
-                    )
-                    : (
-                      <input type="text" size={16} value={saisie} aria-label="Autre valeur"
-                        onFocus={() => setChoisi('saisie')} onChange={(e) => setSaisie(e.target.value)} />
-                    ))}
-                  {o.id === 'rattacher' && (
-                    <select aria-label="Valeur de la liste" value={choisi === 'rattacher' ? complement : ''}
-                      onChange={(e) => { setChoisi('rattacher'); setComplement(e.target.value) }}>
-                      <option value="" disabled>Choisir…</option>
-                      {listeRattache.map((v) => <option key={v} value={v}>{v}</option>)}
-                    </select>
-                  )}
-                  {o === reco && <span className="badge-reco">Recommandé</span>}
-                </label>
-                {o.id === 'creer' && choisi === 'creer' && (
-                  <div className="complement">
-                    {ajout?.dimension === 'site' && (
-                      <label>Type du nouveau site <span className="oblig">obligatoire</span>
-                        <select value={complement} aria-required="true" onChange={(e) => setComplement(e.target.value)}>
-                          <option value="" disabled>Choisir…</option>
-                          {TYPES_SITE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                        </select>
-                      </label>
-                    )}
-                    {ajout?.dimension === 'poste' && (
-                      <label>Activité de l’emploi <span className="oblig">obligatoire</span>
-                        <select value={complement} aria-required="true" onChange={(e) => setComplement(e.target.value)}>
-                          <option value="" disabled>Choisir…</option>
-                          {ACTIVITES_POSTE.map((v) => <option key={v} value={v}>{v}</option>)}
-                        </select>
-                      </label>
-                    )}
-                    {ajout?.dimension === 'poste' && act && (
-                      <p className="note">{`Les emplois ${act.departement ? `du département ${act.departement}` : 'de ce département'} sont à ${act.part} % en ${act.valeur}${act.sur ? ' : activité présélectionnée.' : '.'}`}</p>
-                    )}
-                    {ajout?.dimension === 'service' && (
-                      <label>Département de rattachement {deps.length > 0 && <span className="oblig">obligatoire</span>}
-                        <select value={complement} aria-required={deps.length > 0} onChange={(e) => setComplement(e.target.value)}>
-                          {deps.length > 0 ? <option value="" disabled>Choisir…</option> : <option value="">Aucun (service sans département)</option>}
-                          {deps.map((v) => <option key={v} value={v}>{v}</option>)}
-                          <option value={NOUVEAU_DEP}>＋ Nouveau département…</option>
-                        </select>
-                      </label>
-                    )}
-                    {ajout?.dimension === 'service' && complement === NOUVEAU_DEP && (
-                      <label>Nom du nouveau département <span className="oblig">obligatoire</span>
-                        <input type="text" size={22} maxLength={a0.proposition?.longueur_max} value={nomDep} aria-required="true"
-                          aria-describedby={`${id}-dep`} onChange={(e) => setNomDep(e.target.value)} />
-                      </label>
-                    )}
-                    {ajout?.dimension === 'service' && complement === NOUVEAU_DEP && (
-                      <p className="note" id={`${id}-dep`} role="status">{voisin.meme
-                        ? `« ${voisin.meme} » existe déjà : le service y sera rattaché, aucun département n’est créé.`
-                        : voisin.proche ? `Nom proche de « ${voisin.proche} » : vérifiez qu’il ne s’agit pas du même département.`
-                          : depNouveauFichier && nomDep === depNouveauFichier ? 'Pré-rempli avec le département du fichier, absent de la liste.' : ''}</p>
-                    )}
-                    {ajout?.dimension === 'service' && (
-                      <p className="note">{deps.length === 0 && complement !== NOUVEAU_DEP
-                        ? 'Aucun département n’est défini : le service est créé sans département, sauf si vous en créez un.'
-                        : `${depFichier && complement === depFichier ? 'Pré-rempli avec le département du fichier. ' : ''}Le service sera visible par les comptes qui voient tout ou ce département ; les comptes limités à certains services ne le verront que si vous le leur accordez.`}</p>
-                    )}
-                    <p className="note">{sansPoste
-                      ? 'L’activité est enregistrée avec la paie ; « Annuler » la retire.'
-                      : 'Créé seulement à l’intégration ; « Annuler » le retire.'}</p>
-                  </div>
-                )}
-              </div>
-            ))}
-          </fieldset>
-          {exclues.length > 0 && (
-            <p className="note" role="status">{`Cette solution ne s’applique pas ${exclues.length > 1 ? 'aux lignes' : 'à la ligne'} ${enumerer(exclues.map((a) => a.ligne!))} : ${exclues.length > 1 ? 'elles restent' : 'elle reste'} à traiter.`}</p>
-          )}
-          <div className="solution-pied">
-            {multi
-              ? <span className="aide-coche">Les lignes traitées disparaissent ; les autres restent ici.</span>
-              : <span />}
-            <Bouton className="bouton-valider" disabled={!pret || occupe} onClick={valider}>
-              {multi ? (nb === 1 ? 'Appliquer à la ligne cochée (1)' : `Appliquer aux lignes cochées (${nb})`) : 'Appliquer'}
-            </Bouton>
+    <article id={id} aria-label={titre} className={['pb-ligne', ouvert && 'ouvert', !bloquant && 'att'].filter(Boolean).join(' ')}>
+      <button type="button" className="pb-resume" aria-expanded={ouvert} aria-controls={ouvert ? `${id}-c` : undefined} onClick={onBasculer}>
+        <span className="chev" aria-hidden="true">›</span>
+        <span className={`puce ${bloquant ? 'ko' : 'att'}`} title={bloquant ? 'Bloque l’intégration' : 'À vérifier'} />
+        <span className="sr-only">{bloquant ? 'Bloquant : ' : 'À vérifier : '}</span>
+        <span className="txt" title={resumeTxt}>{resumeTxt}</span>
+        <span className="nb">{lignesResume}</span>
+      </button>
+      {ouvert && (
+        <div className="pb-corps" id={`${id}-c`}>
+          {nums.length > 0 && (qs.every((q) => q.isSuccess)
+            ? (
+              <LigneFichier key={toutesColonnes ? 'toutes' : 'reduit'} numeros reduit={!toutesColonnes} fleches={toutesColonnes}
+                signalee={a0.ligne ?? nums[0]} cible={a0.colonne} restants={edition.restants} enCours={occupe}
+                colonnes={toutesColonnes && nums.length > 1 ? [...new Set(donnees.flatMap((d) => Object.keys(d.montants)))] : undefined}
+                coches={multi ? { cochees, sans, basculer: (n) => setCochees((s) => { const t = new Set(s); if (t.has(n)) t.delete(n); else t.add(n); return t }),
+                  toutes, basculerToutes: () => setCochees(new Set(toutes ? [] : points.map((a) => a.ligne!))) } : undefined}
+                rangs={donnees.map((l) => ({
+                  num: l.ligne, l, points: tous.filter((x) => x.ligne === l.ligne), modifs: edition.lignes[l.ligne],
+                  onModifie: l.brut && !lectureSeule ? modifier(l.ligne, l.brut) : undefined, proposes: proposes(l.ligne),
+                }))} />
+            )
+            : <p className="muted">{qs.some((q) => q.isPending) ? 'Chargement de la ligne…' : 'Ligne indisponible.'}</p>)}
+          <div className="sous">
+            <span>{`La solution choisie vaut pour ${vaut}.${multi ? '' : rappel(a0)}`}{noteChoisie && <> · <span className="portee">{noteChoisie}</span></>}</span>
+            {nums.length > 0 && (
+              <button type="button" className="lien" onClick={() => setToutesColonnes((v) => !v)}>
+                {toutesColonnes ? 'Voir moins de colonnes' : 'Voir toutes les colonnes'}
+              </button>
+            )}
           </div>
+          {!lectureSeule && opts.length === 0 && qs.every((q) => !q.isPending) && (
+            <p className="muted">Aucune solution possible dans l’écran : corrigez le fichier et déposez-le à nouveau.</p>
+          )}
+          {!lectureSeule && opts.length > 0 && (
+            <>
+              <div className="decision">
+              <fieldset className="choix" disabled={occupe} style={{ '--colonnes': Math.min(opts.length, 3) } as CSSProperties}>
+                <legend className="q">Que faire ?</legend>
+                {opts.map((o) => {
+                  const liste = o.id === 'creer' ? listeCreer(o) : []
+                  return (
+                    <label key={o.id} className="opt">
+                      <input type="radio" name={id} value={o.id} checked={choisi === o.id} onChange={() => choisirOption(o)} />
+                      <span className="lib">{libelleDe(o)}</span>
+                      {o.extra !== 'saisie' && o.id !== 'rattacher' && liste.length === 0 && (
+                        <span className="desc">{noteDe(o) || `Vaut pour ${vaut}`}</span>
+                      )}
+                      {o.extra === 'saisie' && (valeursListe.length
+                        ? (
+                          <select aria-label="Valeur de remplacement" value={saisie} onChange={(e) => { setChoisi('saisie'); setSaisie(e.target.value) }}>
+                            <option value="">Choisir…</option>
+                            {valeursListe.map((v) => <option key={v} value={v}>{v}</option>)}
+                          </select>
+                        )
+                        : (
+                          <input type="text" size={16} value={saisie} aria-label="Autre valeur"
+                            onFocus={() => setChoisi('saisie')} onChange={(e) => setSaisie(e.target.value)} />
+                        ))}
+                      {o.id === 'rattacher' && (
+                        <select aria-label="Valeur de la liste" value={choisi === 'rattacher' ? complement : ''}
+                          onChange={(e) => { setChoisi('rattacher'); setComplement(e.target.value) }}>
+                          <option value="">Choisir…</option>
+                          {listeRattache.map((v) => <option key={v} value={v}>{v}</option>)}
+                        </select>
+                      )}
+                      {liste.length > 0 && (
+                        <select aria-label={libelleDe(o)} value={choisi === o.id ? complement : ''} onChange={(e) => choisirAvec(o, e.target.value)}>
+                          <option value="">{deps.length === 0 && o.pour(a0)?.ajout?.dimension === 'service' ? 'Aucun' : 'Choisir…'}</option>
+                          {liste.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                        </select>
+                      )}
+                    </label>
+                  )
+                })}
+                <div className="actions">
+                  <Bouton className="bouton-valider" disabled={!pret || occupe} onClick={valider}>Appliquer</Bouton>
+                </div>
+              </fieldset>
+              <span className="err" role={revenu ? 'alert' : 'status'}>{erreur}</span>
+              </div>
+              {choisi === 'creer' && complement === NOUVEAU_DEP && (
+                <div className="complement">
+                  <label>Nom du nouveau département
+                    <input type="text" size={22} maxLength={a0.proposition?.longueur_max} value={nomDep} aria-required="true"
+                      aria-describedby={`${id}-dep`} onChange={(e) => setNomDep(e.target.value)} />
+                  </label>
+                  <span className="note" id={`${id}-dep`} role="status">{voisin.meme
+                    ? `« ${voisin.meme} » existe déjà : le service y sera rattaché.`
+                    : voisin.proche ? `Nom proche de « ${voisin.proche} » : vérifiez qu’il ne s’agit pas du même département.` : ''}</span>
+                </div>
+              )}
+              {choisi === 'creer' && ajout?.dimension === 'poste' && act && (
+                <p className="note">{`Les emplois ${act.departement ? `du département ${act.departement}` : 'de ce département'} sont à ${act.part} % en ${act.valeur}.`}</p>
+              )}
+              {exclues.length > 0 && (
+                <p className="note" role="status">{`Cette solution ne s’applique pas ${exclues.length > 1 ? 'aux lignes' : 'à la ligne'} ${enumerer(exclues.map((a) => a.ligne!))} : ${exclues.length > 1 ? 'elles restent' : 'elle reste'} à régler.`}</p>
+              )}
+            </>
+          )}
         </div>
       )}
     </article>

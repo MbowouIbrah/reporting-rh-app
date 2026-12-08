@@ -11,6 +11,7 @@ afterEach(() => vi.restoreAllMocks())
 const json = (corps: unknown, status = 200) => new Response(JSON.stringify(corps), { status })
 const LOTS = [
   { id: 4, fichier_nom: 'BrutFinal1226.csv', statut: 'rejete', code: 'MOIS_A_CONFIRMER', raison: 'Mois du fichier à confirmer', action: 'Confirmer le mois',
+    phrase: 'Le nom du fichier indique décembre 2026, mais son contenu correspond à novembre 2026.',
     recu_le: '2026-09-04T07:55:00', dernier_mois: 'juillet 2026' },
   { id: 3, fichier_nom: 'BrutFinal1126.csv', statut: 'pret', code: null, raison: 'Prêt à intégrer', action: 'Terminer l’intégration' },
 ]
@@ -46,7 +47,7 @@ function rendu(permissions: string[], url = '/resume') {
 test('import à traiter : alerte non fermable, un seul bouton qui ouvre le fichier', async () => {
   rendu(['import:write', 'saisie:write'])
   await screen.findByRole('button', { name: 'Confirmer le mois' })
-  expect(screen.getByRole('status').textContent).toBe('⛔ Fichier de paie non lu : mois du fichier à confirmer. BrutFinal1226.csv, reçu le 04/09/2026 à 07:55. Rien n’est enregistré ; les rapports restent sur juillet 2026. Et 1 autre fichier.Confirmer le mois')
+  expect(screen.getByRole('status').textContent).toBe('Mois du fichier de paie à confirmer. Le nom du fichier indique décembre 2026, mais son contenu correspond à novembre 2026. Et 1 autre fichier.Confirmer le mois')
   expect(screen.getAllByRole('button')).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: 'Confirmer le mois' }))
   expect(await screen.findByText('écran import, lot 4')).toBeTruthy()
@@ -62,14 +63,19 @@ test('sans droit sur les imports : ni alerte ni appel', async () => {
   expect(screen.getByRole('status').textContent).toBe('')  // région annoncée montée, vide
 })
 
-test('titre du serveur commençant par un sigle : gardé tel quel en milieu de phrase', async () => {
+test('fichier non lu sans phrase du serveur : titre repris avec le nom du fichier', async () => {
   const avant = { ...LOTS[0] }
-  Object.assign(LOTS[0], { code: 'FORMAT', raison: 'CSV illisible', action: 'Corriger' })
+  Object.assign(LOTS[0], { code: 'FICHIER_ILLISIBLE', raison: 'Format de fichier non reconnu', action: 'Corriger', phrase: null, mois: 'décembre 2026' })
   try {
     rendu(['import:write', 'saisie:write'])
     await screen.findByRole('button', { name: 'Corriger' })
-    expect(screen.getByRole('status')).toHaveTextContent('Fichier de paie non lu : CSV illisible.')
+    expect(screen.getByRole('status')).toHaveTextContent('Fichier de paie de décembre 2026 non lu. Format de fichier non reconnu (BrutFinal1226.csv).')
   } finally {
     Object.assign(LOTS[0], avant)
   }
+})
+
+test('accueil de l’Administration : pas d’alerte (ses cartes la portent)', async () => {
+  rendu(['import:write', 'saisie:write'], '/admin')
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe(''))
 })

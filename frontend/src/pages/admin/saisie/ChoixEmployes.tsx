@@ -103,7 +103,7 @@ export default function ChoixEmployes({ prepa, selection, brouillon, onValider, 
 
   return (
     <section className="page-ecran rapport-excel saisie-choix">
-      <BarreParcours libelle="Choix du mois" onRetour={onRetour}>
+      <BarreParcours libelle="Choix du mois" courant="Employés concernés" onRetour={onRetour}>
         <Etapes parcours="grille" actuelle={1} />
       </BarreParcours>
       <h2 className="bandeau-titre">EMPLOYÉS CONCERNÉS — {periode.toUpperCase()}</h2>

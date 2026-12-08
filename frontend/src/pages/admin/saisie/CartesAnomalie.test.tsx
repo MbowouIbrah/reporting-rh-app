@@ -13,7 +13,7 @@ const ligne = (n: number) => ({
   ligne: n, annee: 2026, mois: 8, matricule: `EMP0${n}`, nom: 'John Doe', poste: 'Vendeur', type_contrat: null,
   activite: 'VN', site: 'Kribi', service: 'SAV PL', montants: {},
   brut: { 'ANNÉE': '2026', MOIS: 'Août', MATRICULE: `EMP0${n}`, Noms: 'John Doe', 'Type Contrat': '', Site: 'Kribi', Service: '' },
-  choix: { Site: ['Douala', 'Yaoundé'], 'Type Contrat': ['CDD', 'CDI'] },
+  choix: { Site: ['Douala', 'Yaoundé'], 'Type Contrat': ['CDD', 'CDI'], Service: ['Autofast', 'Pneumatique'] },
 })
 
 function point(code: string, n: number, colonne: string, extra: Partial<AnomalieLot> = {}): AnomalieLot {
@@ -39,40 +39,50 @@ function controle(anomalies: AnomalieLot[]) {
 
 afterEach(() => vi.restoreAllMocks())
 
-test('carte : phrase, extrait, solution recommandée cochée ; « Appliquer » la sort, « Annuler » la rend, « Enregistrer » envoie', async () => {
+/** Un seul point ouvert à la fois : ouvre celui-ci s'il est fermé. */
+function ouvrir(carte: HTMLElement) {
+  const resume = carte.querySelector<HTMLButtonElement>('button.pb-resume')!
+  if (resume.getAttribute('aria-expanded') !== 'true') fireEvent.click(resume)
+  return carte
+}
+
+/** Ligne verte d'un point réglé (texte du journal). */
+const regle = (texte: RegExp | string) => screen.getByText(texte).closest<HTMLElement>('.pb-ligne.regle')!
+
+test("carte : phrase, extrait, solution recommandée cochée ; « Appliquer » la sort, « Annuler » la rend, « Enregistrer » envoie", async () => {
   const p = point('VALEUR_MANQUANTE', 40, 'Type Contrat', { proposition: { valeur: 'CDD', periode: 'juillet 2026' } })
   const { appliquer } = serveur()
   controle([p])
   const carte = screen.getByRole('article', { name: /Type Contrat non renseigné/ })
   expect(within(carte).getByText('Message ligne 40')).toBeInTheDocument()
   expect(await within(carte).findByRole('table', { name: 'Ligne 40 du fichier' })).toBeInTheDocument()
-  expect(within(carte).getByText('Proposition : Reprendre la valeur de juillet 2026 (CDD).')).toBeInTheDocument()
   const reco = within(carte).getByRole('radio', { name: /Reprendre la valeur de juillet 2026 \(CDD\)/ })
   expect(reco).toBeChecked()
-  expect(within(carte).getByRole('radio', { name: /Retirer la ligne de l’import/ })).not.toBeChecked()
+  expect(within(carte).getByRole('radio', { name: /Retirer cette ligne de l’import/ })).not.toBeChecked()
   fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
   expect(screen.queryByRole('article', { name: /non renseigné/ })).toBeNull()
-  expect(screen.getByText('Anomalies traitées (1)')).toBeInTheDocument()
-  // Annuler (dans l'annonce) : la carte revient.
-  fireEvent.click(screen.getAllByRole('button', { name: 'Annuler' })[0])
+  // Ligne verte du point réglé ; « Annuler » : la carte revient.
+  const fait = regle(/Type Contrat non renseigné.* : Reprendre la valeur de juillet 2026 \(CDD\)/)
+  fireEvent.click(within(fait).getByRole('button', { name: 'Annuler' }))
   expect(await screen.findByRole('article', { name: /non renseigné/ })).toBeInTheDocument()
   fireEvent.click(within(screen.getByRole('article', { name: /non renseigné/ })).getByRole('button', { name: 'Appliquer' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ lignes: { 40: { 'Type Contrat': 'CDD' } } })))
 })
 
-test('sans proposition : rien de coché, « Appliquer » inactif ; « Remplacer par » pose la valeur choisie', async () => {
+test('sans proposition : rien de coché, Appliquer inactif ; Remplacer par pose la valeur choisie', async () => {
   const { appliquer } = serveur()
   controle([point('VALEUR_MANQUANTE', 40, 'Type Contrat')])
   const carte = screen.getByRole('article', { name: /non renseigné/ })
-  expect(within(carte).getByText('Aucune proposition : choisissez une solution.')).toBeInTheDocument()
+  // Sans proposition : rien de coché, Appliquer inactif
+  expect(within(carte).queryByRole('radio', { checked: true })).toBeNull()
   expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeDisabled()
-  // Colonne à liste : « Remplacer par [liste] ».
-  fireEvent.change(await within(carte).findByRole('combobox', { name: 'Autre valeur' }), { target: { value: 'CDI' } })
-  expect(within(carte).getByRole('radio', { name: /Remplacer par/ })).toBeChecked()
+  // Colonne à liste : Le remplacer par [liste] (libellé mis à jour).
+  fireEvent.change(await within(carte).findByRole('combobox', { name: 'Valeur de remplacement' }), { target: { value: 'CDI' } })
+  expect(within(carte).getByRole('radio', { name: /Le remplacer par/ })).toBeChecked()
   fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
-  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ lignes: { 40: { 'Type Contrat': 'CDI' } } })))
+  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ lignes: { 40: { 'Type Contrat': 'CDI' } }, ignores: ['40|Type Contrat'] })))
 })
 
 test('plusieurs lignes : une carte, lignes avec proposition cochées, les autres restent dans la carte', async () => {
@@ -82,17 +92,16 @@ test('plusieurs lignes : une carte, lignes avec proposition cochées, les autres
   controle([avec, sans])
   const carte = screen.getAllByRole('article')
   expect(carte).toHaveLength(1)
-  expect(within(carte[0]).getByText('Proposition pour 1 ligne sur 2 : Reprendre la valeur de juillet 2026 (SAV).')).toBeInTheDocument()
+  expect(within(carte[0]).getByRole('radio', { name: /Reprendre la valeur de juillet 2026 \(SAV\)/ })).toBeChecked()
   expect(await within(carte[0]).findByRole('checkbox', { name: 'Ligne 40' })).toBeChecked()
   expect(within(carte[0]).getByRole('checkbox', { name: 'Ligne 41, aucune proposition' })).not.toBeChecked()
   expect(within(carte[0]).getByText('aucune proposition')).toBeInTheDocument()
   // Ligne cochée sans solution de cette nature : signalée, pas comptée.
   fireEvent.click(within(carte[0]).getByRole('checkbox', { name: 'Ligne 41, aucune proposition' }))
-  expect(within(carte[0]).getByText('Cette solution ne s’applique pas à la ligne 41 : elle reste à traiter.')).toBeInTheDocument()
-  fireEvent.click(within(carte[0]).getByRole('button', { name: 'Appliquer à la ligne cochée (1)' }))
+  expect(within(carte[0]).getByText("Cette solution ne s’applique pas à la ligne 41 : elle reste à régler.")).toBeInTheDocument()
+  fireEvent.click(within(carte[0]).getByRole('button', { name: 'Appliquer' }))
   const reste = await screen.findByRole('article', { name: /Service non renseigné/ })
-  expect(within(reste).getByText(/1 ligne déjà traitée ·/)).toBeInTheDocument()
-  expect(within(reste).getByText('1 ligne est concernée.')).toBeInTheDocument()
+  expect(regle(/ligne 40 : Reprendre la valeur de juillet 2026 \(SAV\)/)).toBeInTheDocument()
   expect(within(reste).queryByRole('checkbox', { name: 'Ligne 40' })).toBeNull()
   // Carte réduite à une ligne : la case reste.
   expect(await within(reste).findByRole('checkbox', { name: 'Ligne 41' })).toBeInTheDocument()
@@ -102,9 +111,9 @@ test('créer un site : type obligatoire avant « Appliquer », envoyé avec l’
   const { appliquer } = serveur()
   controle([point('REFERENTIEL_INCONNU', 40, 'Site', { valeur: 'Kribi', proposition: { dimension: 'site', lignes: [40] } })])
   const carte = screen.getByRole('article', { name: /Site « Kribi » absent de la liste/ })
-  fireEvent.click(within(carte).getByRole('radio', { name: /Créer le site « Kribi »/ }))
+  fireEvent.click(within(carte).getByRole('radio', { name: /Créer ce site, de type/ }))
   expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeDisabled()
-  fireEvent.change(within(carte).getByRole('combobox', { name: /Type du nouveau site/ }), { target: { value: 'agence' } })
+  fireEvent.change(within(carte).getByRole('combobox', { name: 'Créer ce site, de type' }), { target: { value: 'agence' } })
   fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7,
@@ -119,9 +128,8 @@ test('créer un service : département du fichier pré-rempli, envoyé avec l’
   const { appliquer } = serveur()
   controle([SERVICE({ departement: 'Commercial' })])
   const carte = screen.getByRole('article', { name: /Service « Lubrifiants » absent de la liste/ })
-  fireEvent.click(within(carte).getByRole('radio', { name: /Créer le service « Lubrifiants »/ }))
-  expect(within(carte).getByRole('combobox', { name: /Département de rattachement/ })).toHaveValue('Commercial')
-  expect(within(carte).getByText(/Pré-rempli avec le département du fichier/)).toBeInTheDocument()
+  fireEvent.click(within(carte).getByRole('radio', { name: /Créer ce service, dans le département/ }))
+  expect(within(carte).getByRole('combobox', { name: 'Créer ce service, dans le département' })).toHaveValue('Commercial')
   fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7,
@@ -132,8 +140,8 @@ test('créer un service sans département dans le fichier : choix obligatoire av
   serveur()
   controle([SERVICE()])
   const carte = screen.getByRole('article', { name: /Service « Lubrifiants » absent de la liste/ })
-  fireEvent.click(within(carte).getByRole('radio', { name: /Créer le service « Lubrifiants »/ }))
-  const choix = within(carte).getByRole('combobox', { name: /Département de rattachement/ })
+  fireEvent.click(within(carte).getByRole('radio', { name: /Créer ce service, dans le département/ }))
+  const choix = within(carte).getByRole('combobox', { name: 'Créer ce service, dans le département' })
   expect(choix).toHaveValue('')
   expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeDisabled()
   fireEvent.change(choix, { target: { value: 'Après-vente' } })
@@ -144,13 +152,13 @@ test('créer un service : « ＋ Nouveau département… » demande un nom, envo
   const { appliquer } = serveur()
   controle([SERVICE()])
   const carte = screen.getByRole('article', { name: /Service « Lubrifiants » absent de la liste/ })
-  fireEvent.click(within(carte).getByRole('radio', { name: /Créer le service « Lubrifiants »/ }))
-  fireEvent.change(within(carte).getByRole('combobox', { name: /Département de rattachement/ }), { target: { value: '__nouveau__' } })
+  fireEvent.click(within(carte).getByRole('radio', { name: /Créer ce service, dans le département/ }))
+  fireEvent.change(within(carte).getByRole('combobox', { name: 'Créer ce service, dans le département' }), { target: { value: '__nouveau__' } })
   const nom = within(carte).getByRole('textbox', { name: /Nom du nouveau département/ })
   expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeDisabled()
   fireEvent.change(nom, { target: { value: ' Énergie ' } })
   fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
-  await vi.waitFor(() => expect(screen.getByText(/Anomalies traitées/).closest('details')).toHaveTextContent('rattaché au nouveau département Énergie'))
+  expect(await screen.findByText(/rattaché au nouveau département Énergie/)).toBeInTheDocument()
   fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7,
     envoi({ ajouts: [{ dimension: 'service', valeur: 'Lubrifiants', type_site: null, departement: 'Énergie', departement_nouveau: true }] })))
@@ -160,53 +168,48 @@ test('aucun département défini : « Aucun » par défaut, création d’un dé
   serveur()
   controle([point('REFERENTIEL_INCONNU', 40, 'Service', { valeur: 'Lubrifiants', proposition: { dimension: 'service', lignes: [40] } })])
   const carte = screen.getByRole('article', { name: /Service « Lubrifiants » absent de la liste/ })
-  fireEvent.click(within(carte).getByRole('radio', { name: /Créer le service « Lubrifiants »/ }))
-  const choix = within(carte).getByRole('combobox', { name: /Département de rattachement/ })
-  expect(choix).toHaveAttribute('aria-required', 'false')
+  fireEvent.click(within(carte).getByRole('radio', { name: /Créer ce service, dans le département/ }))
+  const choix = within(carte).getByRole('combobox', { name: 'Créer ce service, dans le département' })
   expect(choix).toHaveValue('')
-  expect(within(choix).getByRole('option', { name: 'Aucun (service sans département)' })).toBeInTheDocument()
+  expect(within(choix).getByRole('option', { name: 'Aucun' })).toBeInTheDocument()
   expect(within(choix).getByRole('option', { name: '＋ Nouveau département…' })).toBeInTheDocument()
-  expect(within(carte).getByText('Aucun département n’est défini : le service est créé sans département, sauf si vous en créez un.')).toBeInTheDocument()
   expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeEnabled()
-  expect(screen.getByText(/« Remplacer par » ne vaut que pour ce fichier/)).toBeInTheDocument()
 })
 
 test('créer un service : la note du pré-remplissage suit le choix ; le journal dit le département', async () => {
   serveur()
   controle([SERVICE({ departement: 'Commercial' })])
   const carte = screen.getByRole('article', { name: /Service « Lubrifiants » absent de la liste/ })
-  fireEvent.click(within(carte).getByRole('radio', { name: /Créer le service « Lubrifiants »/ }))
-  const choix = within(carte).getByRole('combobox', { name: /Département de rattachement/ })
-  expect(choix).toHaveAttribute('aria-required', 'true')
+  fireEvent.click(within(carte).getByRole('radio', { name: /Créer ce service, dans le département/ }))
+  const choix = within(carte).getByRole('combobox', { name: 'Créer ce service, dans le département' })
   fireEvent.change(choix, { target: { value: 'Après-vente' } })
-  expect(within(carte).queryByText(/Pré-rempli avec le département du fichier/)).toBeNull()
   fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
-  // Annonce et entrée de la liste « Anomalies traitées ».
-  await vi.waitFor(() => expect(screen.getByText(/Anomalies traitées/).closest('details')).toHaveTextContent('rattaché au département Après-vente'))
+  // Ligne verte du point réglé.
+  expect(regle(/rattaché au département Après-vente/)).toBeInTheDocument()
 })
 
 test('« Remplacer par [liste] » sur toutes les lignes garde le retrait d’une ligne décidé sur une autre carte', async () => {
   const { appliquer } = serveur()
   controle([point('REFERENTIEL_INCONNU', 40, 'Site', { valeur: 'Kribi', proposition: { dimension: 'site', lignes: [40, 41] } }),
     point('REFERENTIEL_INCONNU', 41, 'Service', { valeur: 'Xyz', proposition: { dimension: 'service', lignes: [41] } })])
-  const service = screen.getByRole('article', { name: /Service « Xyz » absent de la liste/ })
-  fireEvent.click(within(service).getByRole('radio', { name: /Retirer la ligne/ }))
+  const service = ouvrir(screen.getByRole('article', { name: /Service « Xyz » absent de la liste/ }))
+  fireEvent.click(within(service).getByRole('radio', { name: /Retirer cette ligne/ }))
   fireEvent.click(within(service).getByRole('button', { name: 'Appliquer' }))
   const site = screen.getByRole('article', { name: /Site « Kribi » absent de la liste/ })
-  fireEvent.change(await within(site).findByRole('combobox', { name: 'Autre valeur' }), { target: { value: 'Douala' } })
+  fireEvent.change(await within(site).findByRole('combobox', { name: 'Valeur de remplacement' }), { target: { value: 'Douala' } })
   fireEvent.click(within(site).getByRole('button', { name: 'Appliquer' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
-  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ lignes: { 40: { Site: 'Douala' } }, retirees: [41] })))
+  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ lignes: { 40: { Site: 'Douala' } }, retirees: [41], ignores: ['40|Site'] })))
 })
 
 test('valeur absente : « Remplacer par [liste] » vaut pour toutes les lignes qui portent la valeur', async () => {
   const { appliquer } = serveur()
   controle([point('REFERENTIEL_INCONNU', 40, 'Site', { valeur: 'Kribi', proposition: { dimension: 'site', lignes: [40, 41] } })])
   const carte = screen.getByRole('article', { name: /Site « Kribi » absent de la liste/ })
-  fireEvent.change(await within(carte).findByRole('combobox', { name: 'Autre valeur' }), { target: { value: 'Douala' } })
+  fireEvent.change(await within(carte).findByRole('combobox', { name: 'Valeur de remplacement' }), { target: { value: 'Douala' } })
   fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
-  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ lignes: { 40: { Site: 'Douala' }, 41: { Site: 'Douala' } } })))
+  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ lignes: { 40: { Site: 'Douala' }, 41: { Site: 'Douala' } }, ignores: ['40|Site', '41|Site'] })))
 })
 
 test('« Appliquer les 2 corrections proposées » traite les cartes qui ont une proposition', async () => {
@@ -225,7 +228,7 @@ test('montant ambigu : deux lectures, aucune recommandée ni appliquée en bloc'
   controle([point('SEPARATEUR_AMBIGU', 40, 'Transport', { valeur: '45.000', proposition: { corrections } }),
     point('SEPARATEUR_AMBIGU', 41, 'Prime', { valeur: '12.500', proposition: { corrections } })])
   const carte = screen.getAllByRole('article', { name: /Format de montant ambigu/ })[0]
-  expect(within(carte).getByText('Aucune proposition : choisissez une solution.')).toBeInTheDocument()
+  expect(within(carte).queryByRole('radio', { checked: true })).toBeNull()
   expect(within(carte).getByRole('radio', { name: /Lire 45 000/ })).not.toBeChecked()
   expect(screen.queryByRole('button', { name: /corrections proposées/ })).toBeNull()
 })
@@ -244,20 +247,19 @@ test('une entrée et un « Annuler » par application ; point réglé par un aut
   controle([p(40), p(41), autre])
   const carte = screen.getByRole('article', { name: /Service non renseigné/ })
   fireEvent.click(await within(carte).findByRole('checkbox', { name: 'Ligne 41' }))
-  fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer à la ligne cochée (1)' }))
+  fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
   const reste = await screen.findByRole('article', { name: /Service non renseigné/ })
   fireEvent.click(await within(reste).findByRole('checkbox', { name: 'Ligne 41' }))
-  fireEvent.click(within(reste).getByRole('button', { name: 'Appliquer à la ligne cochée (1)' }))
-  const traites = await screen.findByText('Anomalies traitées (2)')
-  const liste = traites.closest('details')!
-  expect(within(liste).getByText(/ligne 40 : Reprendre la valeur de juillet 2026 \(SAV\)/)).toBeInTheDocument()
-  expect(within(liste).getByText(/ligne 41 : Reprendre la valeur de juillet 2026 \(SAV\)/)).toBeInTheDocument()
-  expect(within(liste).getAllByRole('button', { name: 'Annuler' })).toHaveLength(2)
-  // Annuler la ligne 41 seulement : la carte revient avec elle.
-  fireEvent.click(within(liste).getAllByRole('button', { name: 'Annuler' })[1])
+  fireEvent.click(within(reste).getByRole('button', { name: 'Appliquer' }))
+  await vi.waitFor(() => expect(screen.queryByRole('article', { name: /Service non renseigné/ })).toBeNull())
+  const l40 = regle(/ligne 40 : Reprendre la valeur de juillet 2026 \(SAV\)/)
+  const l41 = regle(/ligne 41 : Reprendre la valeur de juillet 2026 \(SAV\)/)
+  expect(within(l40).getByRole('button', { name: 'Annuler' })).toBeInTheDocument()
+  // Annuler la ligne 41 seulement : la carte revient avec elle, ouverte.
+  fireEvent.click(within(l41).getByRole('button', { name: 'Annuler' }))
   const revenue = await screen.findByRole('article', { name: /Service non renseigné/ })
-  expect(within(revenue).getByText('Ligne 41 : Message ligne 41')).toBeInTheDocument()
-  expect(screen.getByText('Anomalies traitées (1)')).toBeInTheDocument()
+  expect(await within(revenue).findByRole('checkbox', { name: 'Ligne 41' })).toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: 'Annuler' })).toHaveLength(1)
 })
 
 test('point réglé par un autre changement en attente : dit comme tel, sans « Annuler »', async () => {
@@ -266,9 +268,9 @@ test('point réglé par un autre changement en attente : dit comme tel, sans « 
   serveur([])
   controle([a, b])
   fireEvent.click(within(screen.getByRole('article', { name: /Type Contrat non renseigné/ })).getByRole('button', { name: 'Appliquer' }))
-  const liste = (await screen.findByText('Anomalies traitées (2)')).closest('details')!
-  expect(within(liste).getByText('Site non renseigné — ligne 40 : Réglé par un autre changement en attente')).toBeInTheDocument()
-  expect(within(liste).getAllByRole('button', { name: 'Annuler' })).toHaveLength(1)
+  const autre = await vi.waitFor(() => regle('Site non renseigné — ligne 40 : Réglé par un autre changement en attente'))
+  expect(within(autre).queryByRole('button', { name: 'Annuler' })).toBeNull()
+  expect(screen.getAllByRole('button', { name: 'Annuler' })).toHaveLength(1)
 })
 
 describe('oublier', () => {
@@ -327,7 +329,7 @@ describe('mouvements du personnel (§14)', () => {
     controle([entree(40), entree(41), absent('EMP118', { proposition: { incomplet: false } })])
     expect(screen.getByRole('heading', { name: /Mouvements du personnel/ })).toBeInTheDocument()
     const carte = screen.getByRole('article', { name: /Nouveau salarié/ })
-    expect(within(carte).getByText('Proposition pour 2 lignes sur 2 : Confirmer l’entrée en août 2026.')).toBeInTheDocument()
+    expect(within(carte).getByRole('radio', { name: /Confirmer l’entrée en août 2026/ })).toBeChecked()
     expect(screen.getByRole('article', { name: /Salarié absent du fichier/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Appliquer les 2 corrections proposées' }))
     expect(screen.queryByRole('article', { name: /Nouveau salarié|absent/ })).toBeNull()
@@ -353,7 +355,7 @@ describe('mouvements du personnel (§14)', () => {
     controle([absent('EMP118', { proposition: { incomplet: true } }), absent('EMP119', { proposition: { incomplet: true } })])
     const cartes = screen.getAllByRole('article', { name: /Salarié absent du fichier/ })
     expect(cartes).toHaveLength(2)
-    expect(within(cartes[0]).getByText('Aucune proposition : choisissez une solution.')).toBeInTheDocument()
+    expect(within(cartes[0]).queryByRole('radio', { checked: true })).toBeNull()
     expect(within(cartes[0]).getByRole('button', { name: 'Appliquer' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: /corrections proposées/ })).toBeNull()
   })
@@ -362,21 +364,22 @@ describe('mouvements du personnel (§14)', () => {
     serveur()
     controle([absent('EMP118', { proposition: { incomplet: false, incertain: true } })])
     const carte = screen.getByRole('article', { name: /Salarié absent du fichier/ })
-    expect(within(carte).getByText('Aucune proposition : choisissez une solution.')).toBeInTheDocument()
+    expect(within(carte).getAllByRole('radio').length).toBeGreaterThan(0)
+    expect(within(carte).queryByRole('radio', { checked: true })).toBeNull()
   })
 
   test('oubli enregistré : bloquant, « Confirmer finalement la sortie » reste possible', async () => {
     const { appliquer } = serveur()
     controle([absent('EMP118', { code: 'OUBLI_SIGNALE', gravite: 'bloquant' })])
     const carte = screen.getByRole('article', { name: /Salarié oublié : fichier incomplet/ })
-    expect(within(carte).getByText('Bloquant')).toBeInTheDocument()
+    expect(within(carte).getByText('Bloquant :')).toBeInTheDocument()
     fireEvent.click(within(carte).getByRole('radio', { name: /Confirmer finalement la sortie en août 2026/ }))
     fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
     await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ ignores: ['|EMP118'] })))
   })
 
-  test('mutation : une seule solution, recommandée seulement pour les lignes dont l’emploi a changé', () => {
+  test('mutation : une seule solution, recommandée seulement pour les lignes dont l’emploi a changé', async () => {
     serveur()
     const mut = (n: number, emploi?: { avant: string; apres: string }) => point('MUTATION', n, 'Service', {
       gravite: 'avertissement', proposition: { valeur: 'SAV PL', periode: 'juillet 2026', mois: 'août 2026', emploi },
@@ -385,10 +388,26 @@ describe('mouvements du personnel (§14)', () => {
     const carte = screen.getByRole('article', { name: /Changement d’affectation : Service/ })
     expect(within(carte).getByRole('radio', { name: /^Confirmer la mutation à partir de août 2026/ })).toBeChecked()
     expect(within(carte).queryByRole('radio', { name: /Confirmer le changement/ })).toBeNull()
-    expect(within(carte).getByRole('radio', { name: /^Remplacer par SAV PL \(erreur dans le fichier\)/ })).toBeInTheDocument()
+    expect(within(carte).getByRole('radio', { name: /^Retirer ces lignes de l’import/ })).toBeInTheDocument()
     expect(within(carte).getAllByRole('radio')).toHaveLength(2)
-    expect(within(carte).getByText('Proposition pour 1 ligne sur 2 : Confirmer la mutation à partir de août 2026.')).toBeInTheDocument()
+    expect(await within(carte).findByRole('checkbox', { name: 'Ligne 40' })).toBeChecked()
+    expect(within(carte).getByRole('checkbox', { name: 'Ligne 41, aucune proposition' })).not.toBeChecked()
   })
+})
+
+test('mutation sur une ligne : confirmer, remplacer par une valeur choisie (crue, point accepté) ou retirer la ligne', async () => {
+  const { appliquer } = serveur()
+  controle([point('MUTATION', 40, 'Service', { gravite: 'avertissement', valeur: 'SAV PL',
+    proposition: { valeur: 'Pneumatique', periode: 'juillet 2026', mois: 'septembre 2026' } })])
+  const carte = ouvrir(screen.getByRole('article', { name: /Changement d’affectation/ }))
+  await within(carte).findByRole('combobox', { name: 'Valeur de remplacement' })
+  expect(within(carte).getAllByRole('radio').map((r) => r.closest('label')?.textContent ?? '')).toEqual([
+    expect.stringMatching(/^Confirmer la mutation à partir de septembre 2026/), expect.stringMatching(/^Le remplacer par le service/),
+    expect.stringMatching(/^Retirer cette ligne de l’import/)])
+  fireEvent.change(await within(carte).findByRole('combobox', { name: 'Valeur de remplacement' }), { target: { value: 'Autofast' } })
+  fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
+  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ lignes: { 40: { Service: 'Autofast' } }, ignores: ['40|Service'] })))
 })
 
 test('departementVoisin : même nom (accents, casse, espaces), nom proche, ou rien', () => {

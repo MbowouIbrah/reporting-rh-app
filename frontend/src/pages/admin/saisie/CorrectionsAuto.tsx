@@ -30,7 +30,7 @@ export function typeDe(a: AnomalieLot): { cle: string; libelle: string; refusabl
 }
 
 interface Props {
-  tete: { numero: number; titre: string; aide: string }
+  tete: { titre: string; aide: string }
   points: AnomalieLot[]
   /** Clés des points encore présents (changements en attente compris). */
   restants: Set<string>
@@ -53,14 +53,13 @@ export default function CorrectionsAuto({ tete, points, restants, occupe, onRefu
   }
   return (
     <>
-      <TeteGroupe numero={tete.numero} titre={tete.titre}
-        aide="Aucune action requise. Chaque type de correction peut être refusé : les cas concernés passent alors au groupe 1, à corriger." />
+      <TeteGroupe titre={tete.titre} aide={tete.aide} />
       {/* Région annoncée toujours montée ; le message ne vient qu'après l'enregistrement réussi du refus. */}
       <div role="status">
         {refuses > 0 && (
           <p className="fin-groupe">
-            <b>{`Corrections refusées : ${refuses > 1 ? `les ${refuses} cas sont ajoutés` : 'le cas est ajouté'} au groupe 1.`}</b>
-            <Bouton variante="secondaire" onClick={onGroupe1}>Aller au groupe 1 →</Bouton>
+            <b>{`Corrections refusées : ${refuses > 1 ? `les ${refuses} cas sont ajoutés` : 'le cas est ajouté'} aux données à corriger.`}</b>
+            <Bouton variante="secondaire" onClick={onGroupe1}>Passer à : Données manquantes ou illisibles →</Bouton>
           </p>
         )}
       </div>

@@ -101,7 +101,7 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
 
   return (
     <section className="page-ecran rapport-excel saisie-apercu saisie-verif">
-      <BarreParcours libelle={parcours === 'grille' ? 'Saisie des montants' : 'Choix du fichier'} onRetour={onRetour} desactive={envoi.cours}>
+      <BarreParcours courant="Vérification avant enregistrement" libelle={parcours === 'grille' ? 'Saisie des montants' : 'Choix du fichier'} onRetour={onRetour} desactive={envoi.cours}>
         <Etapes parcours={parcours} actuelle={3} />
       </BarreParcours>
       <h2 className="bandeau-titre">{parcours === 'fichier' ? 'INTÉGRATION' : 'VÉRIFICATION AVANT ENREGISTREMENT'}{objet && ` — ${objet}`}</h2>

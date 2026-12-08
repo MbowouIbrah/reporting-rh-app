@@ -3,9 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, queryRetry } from '../../../api/client'
 import { deciderFichier, envoyerFichier, lireAnomalies, lireLot, problemeDuLot, urlRapport, type Lot, type ProblemeFichier } from '../../../api/saisie'
 import Etat from '../../../components/Etat'
+import EntetePage from '../../../components/EntetePage'
 import { Bouton, ChoixFichier } from '../../../components/Kit'
 import { MOIS, PaieDe, recuLe } from '../../../lib/format'
-import BarreParcours from './BarreParcours'
 import CarteFichier, { type DecisionFichier } from './CarteFichier'
 import Etapes from './Etapes'
 import FormulesRefusees, { CODES_FORMULE } from './FormulesRefusees'
@@ -131,25 +131,28 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
   return (
     <section className="page-ecran rapport-excel saisie-apercu">
       {/* Bande collante (maquette du parcours paie) : retour, titre du mois, sous-titre ; étapes à droite. */}
+      {/* En-tête commun des pages (fil, titre, contexte), étapes à droite ; collant pendant le contrôle. */}
       <div className="bande-controle" ref={bandeRef}>
-        <div>
-          <BarreParcours libelle="Renseigner des données" onRetour={onRetour} />
-          <h2 className="bandeau-titre">{etat.probleme || lot ? 'CONTRÔLE DE LA PAIE' : etat.erreur ? 'FICHIER NON INTÉGRÉ' : 'LECTURE DU FICHIER'} — {moisPaie ? moisPaie.toUpperCase() : fichier.name}</h2>
-          <p className="note bandeau-sous">
-            {sous}
-            {lot && <> · <a className="bouton bouton-lien" href={urlRapport(lot.id)} download><span aria-hidden="true">⭳ </span>Rapport d’anomalies<span className="sr-only"> (fichier Excel)</span></a></>}
-          </p>
-        </div>
-        <Etapes parcours="fichier" actuelle={lot ? 2 : 1} />
+        <EntetePage
+          fil={[{ lib: 'Administration', to: '/admin' }, { lib: 'Renseigner des données', onClick: onRetour }]}
+          courante="Contrôle de la paie"
+          titre={`${etat.probleme || lot ? 'Contrôle de la paie' : etat.erreur ? 'Fichier non intégré' : 'Lecture du fichier'} — ${moisPaie ?? fichier.name}`}
+          section="Administration"
+          meta={lot
+            ? <a className="bouton bouton-lien" href={urlRapport(lot.id)} title={sous} download><span aria-hidden="true">⭳ </span>Rapport d’anomalies<span className="sr-only"> (fichier Excel)</span></a>
+            : <span className="meta-txt" title={sous}>{sous}</span>}
+          actions={<Etapes parcours="fichier" actuelle={lot ? 2 : 1} />}
+        />
       </div>
       {/* Région toujours montée : « fichier non lu » est annoncé dès que le problème apparaît (WCAG 4.1.3). */}
       <p className="sr-only" role="status">{etat.probleme ? `Fichier non lu : ${etat.probleme.pb.titre}. Rien n’est enregistré.` : ''}</p>
       {etat.probleme && (
         <>
           <ControleGroupes onChoisir={() => {}} actif="fichier" progression="Les lignes seront contrôlées une fois le fichier lisible."
-            items={[{ id: 'fichier', numero: 0, titre: 'Le fichier', compte: { texte: '1 à traiter', ton: 'ko' } },
+            etat={{ texte: 'Paie bloquée : le fichier n’est pas lisible.', ton: 'ko' }}
+            items={[{ id: 'fichier', titre: 'Le fichier', compte: { texte: '1 à régler', ton: 'ko' } },
               ...GROUPES_CONTROLE.map((g) => ({ ...g, desactive: true }))]}>
-            <TeteGroupe numero={0} titre="Le fichier" aide="Tant que ce point n’est pas réglé, aucune ligne n’est lue et rien n’est enregistré." />
+            <TeteGroupe titre="Le fichier" aide="Tant que ce point n’est pas réglé, aucune ligne n’est lue et rien n’est enregistré." />
             <CarteFichier key={`${etat.probleme.lot?.id ?? 'envoi'}-${etat.probleme.pb.code}`} probleme={etat.probleme.pb} occupe={occupe} onAppliquer={(c) => void appliquer(c)} />
           </ControleGroupes>
         </>
@@ -184,7 +187,7 @@ export default function ImportFichier({ fichier, lotId, onLot, onAutre, onRetour
         </form>
       )}
       {!lot && !etat.erreur && !etat.probleme && etat.modifications === undefined && !etat.moisAChoisir && <Etat type="chargement" />}
-      {(lot || etat.erreur) && (
+      {(etat.erreur || (lot && formules)) && (
         <p className={pret && !etat.erreur ? 'bandeau' : 'bandeau ko'} role={pret && !etat.erreur ? 'status' : 'alert'}>
           {etat.erreur ?? (pret ? `${Paie} est prête à intégrer. Toutes les anomalies bloquantes sont traitées${nbConfirmer > 0 ? ` ; ${nbConfirmer > 1 ? `${nbConfirmer} points restent` : 'un point reste'} à vérifier, puis cliquez` : ' : cliquez'} sur « Intégrer ». Rien n’est intégré pour l’instant.` : formules ? 'Fichier refusé : des formules n’ont pas de valeur utilisable. Corrigez le fichier dans Excel, puis importez-le de nouveau. Rien n’est enregistré.' : `${Paie} est bloquée : ${lot!.nb_bloquants ? `${lot!.nb_bloquants} anomalie${lot!.nb_bloquants > 1 ? 's' : ''} bloquante${lot!.nb_bloquants > 1 ? 's' : ''} à corriger` : 'contrôle à reprendre'}. Rien n’est intégré pour l’instant.`)}
         </p>

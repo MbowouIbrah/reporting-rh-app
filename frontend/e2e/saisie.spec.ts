@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+﻿import { expect, type Page, test } from '@playwright/test'
 import { PW, courriel } from './identites'
 
 async function connecter(page: Page, email: string) {
@@ -20,20 +20,24 @@ async function collerExcel(page: Page, nom: string, texte: string) {
   }, texte)
 }
 
-/** Page de départ de la saisie, sur le mois voulu (listes Année et Mois du bandeau « Période à renseigner »). */
+/** Page de départ de la saisie, sur le mois voulu (frise des mois de l'année en cours). */
 async function choisirMois(page: Page, mois: string, annee = '2026') {
-  const periode = page.getByRole('group', { name: 'Période à renseigner' })
-  await periode.getByRole('combobox', { name: 'Année', exact: true }).selectOption(annee)
-  await periode.getByRole('combobox', { name: 'Mois', exact: true }).selectOption({ label: mois })
+  await page.getByRole('group', { name: `Mois de ${annee}` }).getByRole('button', { name: new RegExp(`^${mois} :`) }).click()
+  await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^Données du mois — ${mois} ${annee}`) })).toBeVisible()
+}
+
+/** Saisie dans l'application : écran « Employés concernés ». */
+async function saisirDansApplication(page: Page) {
+  await page.getByRole('button', { name: 'saisir dans l’application' }).click()
 }
 
 test('renseigner un mois : cases, collage Excel, aperçu, enregistrement puis annulation', async ({ page }) => {
   await connecter(page, courriel('admin'))
   await page.goto('admin')
   await page.getByRole('link', { name: 'Renseigner des données' }).click()
-  await expect(page).toHaveURL(/admin\/saisie$/)
+  await expect(page).toHaveURL(/admin\/saisie/)
   await choisirMois(page, 'Mars')
-  await page.getByRole('button', { name: 'Étape 1 : choisir les employés de Mars 2026 →' }).click()
+  await saisirDansApplication(page)
 
   await page.getByRole('button', { name: 'Tout cocher' }).click()
   const ouvrir = page.getByRole('button', { name: /^Continuer : saisir les montants \(\d+\) →$/ })
@@ -54,7 +58,7 @@ test('renseigner un mois : cases, collage Excel, aperçu, enregistrement puis an
   await expect(page.getByRole('heading', { name: /VÉRIFICATION AVANT ENREGISTREMENT/ })).toBeVisible()
   await page.screenshot({ path: 'test-results/saisie-apercu.png' })
   await page.getByRole('button', { name: /^Enregistrer \d+ lignes?$/ }).click()
-  await expect(page).toHaveURL(/admin$/)
+  await expect(page).toHaveURL(/admin\/donnees$/)
   await expect(page.getByText(/^Enregistré : \d+ ligne/)).toBeVisible()
 
   await page.getByRole('button', { name: 'Annuler cet enregistrement' }).click()
@@ -66,7 +70,7 @@ test('employés ajoutés : nom proche d’un employé connu signalé, aucun iden
   await connecter(page, courriel('admin'))
   await page.goto('admin/saisie')
   await choisirMois(page, 'Avril')
-  await page.getByRole('button', { name: 'Étape 1 : choisir les employés de Avril 2026 →' }).click()
+  await saisirDansApplication(page)
 
   // Nouveaux employés ajoutés à l'étape du choix ; matricule et nom sont obligatoires, les attributs sont choisis dans les listes.
   const ajouter = async (matricule: string, nom: string) => {
@@ -100,7 +104,7 @@ test('employés ajoutés : nom proche d’un employé connu signalé, aucun iden
   await page.screenshot({ path: 'test-results/saisie-apercu-noms.png', fullPage: true })
 
   await page.getByRole('button', { name: /^Enregistrer \d+ lignes?$/ }).click()
-  await expect(page).toHaveURL(/admin$/)
+  await expect(page).toHaveURL(/admin\/donnees$/)
   await expect(page.getByText(/^Enregistré : \d+ ligne/)).toBeVisible()
   await page.getByRole('button', { name: 'Annuler cet enregistrement' }).click()
   await page.getByRole('button', { name: 'Annuler l’enregistrement' }).click()
@@ -112,10 +116,9 @@ test('pilotage d’un mois sans paie : CA, marge et budgets ouvrent le mois', as
   await connecter(page, courriel('admin'))
   await page.goto('admin/saisie')
   await choisirMois(page, 'Octobre')
-  await expect(page.getByRole('heading', { name: 'DONNÉES DE OCTOBRE 2026' })).toBeVisible()
 
   // CA et marge : grille au niveau global (une ligne, deux cases)
-  await page.getByRole('button', { name: 'Saisir les résultats financiers de Octobre 2026 →' }).click()
+  await page.getByRole('button', { name: 'Saisir les résultats financiers d’octobre 2026 →' }).click()
   await expect(page.getByRole('heading', { level: 2, name: 'DONNÉES — OCTOBRE 2026' })).toBeVisible()
   await page.getByRole('textbox', { name: 'CA : Global' }).fill('1 000 000')
   await page.getByRole('textbox', { name: 'Marge : Global' }).fill('-250 000')
@@ -125,7 +128,7 @@ test('pilotage d’un mois sans paie : CA, marge et budgets ouvrent le mois', as
   await page.screenshot({ path: 'test-results/saisie-pilotage.png', fullPage: true })
 
   await page.getByRole('button', { name: 'Retour : Choix du mois' }).click()
-  await page.getByRole('button', { name: 'Saisir les budgets de Octobre 2026 →' }).click()
+  await page.getByRole('button', { name: 'Saisir les budgets d’octobre 2026 →' }).click()
   await expect(page.getByRole('heading', { name: 'BUDGETS — OCTOBRE 2026' })).toBeVisible()
   const sites = page.getByRole('table', { name: /sites/ })
   await sites.getByRole('textbox').first().fill('12 000 000')
@@ -139,20 +142,19 @@ test('pilotage d’un mois sans paie : CA, marge et budgets ouvrent le mois', as
   await page.screenshot({ path: 'test-results/saisie-budgets.png' })
 
   await page.getByRole('button', { name: 'Retour : Choix du mois' }).click()
-  const resume = page.getByText('Sites', { exact: true }).locator('xpath=..')
-  await expect(resume).toContainText(/12\s000\s000\sFCFA/)
+  await expect(page.getByRole('row', { name: /^Budgets/ })).toContainText('Renseigné')
 })
 
 test('départ : deux façons de faire, retour en haut à gauche ; grille triable et filtrable', async ({ page }) => {
   await connecter(page, courriel('admin'))
   await page.goto('admin')
   await page.getByRole('link', { name: 'Renseigner des données' }).click()
-  await expect(page.getByRole('link', { name: 'Retour : Administration' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByRole('link', { name: 'Administration' })).toBeVisible()
   await choisirMois(page, 'Mai')
-  await expect(page.getByRole('link', { name: 'Télécharger le modèle vide' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Importer un fichier (.xlsx)' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'modèle Excel vide' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Importer l’export de paie' })).toBeVisible()
   await page.screenshot({ path: 'test-results/saisie-depart.png' })
-  await page.getByRole('button', { name: 'Étape 1 : choisir les employés de Mai 2026 →' }).click()
+  await saisirDansApplication(page)
   await page.getByRole('button', { name: 'Tout cocher' }).click()
   await page.getByRole('button', { name: /^Continuer : saisir les montants \(\d+\) →$/ }).click()
 

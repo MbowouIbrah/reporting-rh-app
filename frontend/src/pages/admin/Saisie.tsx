@@ -1,26 +1,26 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
 import { apresImport, usePilotage, type Groupe } from '../../api/pilotage'
-import { urlModele, useDernierePeriode, usePreparation, type Lot } from '../../api/saisie'
+import { useDernierePeriode, usePreparation, type Lot } from '../../api/saisie'
 import Etat, { etatErreur } from '../../components/Etat'
-import { Bouton, Carte, ChoixFichier, Confirmer } from '../../components/Kit'
+import { Bouton, Confirmer } from '../../components/Kit'
 import { MOIS } from '../../lib/format'
 import type { Ligne } from '../../lib/grille'
 import ApercuLot from './saisie/ApercuLot'
+import AvisRattacher from '../../components/AvisRattacher'
 import EnteteAdmin from '../../components/EnteteAdmin'
 import BarreParcours from './saisie/BarreParcours'
-import CartesMois from './saisie/CartesMois'
+import DonneesDuMois from './saisie/DonneesDuMois'
 import SaisieBudgets from './saisie/SaisieBudgets'
 import SaisieDonnees from './saisie/SaisieDonnees'
 import { cleBrouillon, effacerBrouillon, lireBrouillon, nouveauBrouillonId } from './saisie/brouillon'
 import ChoixEmployes, { selectionDefaut } from './saisie/ChoixEmployes'
 import type { Enregistrement } from './saisie/Enregistre'
 import GrilleSaisie, { lignesSelection } from './saisie/GrilleSaisie'
-import FichiersDossier from './saisie/FichiersDossier'
-import ImportFichier, { ACCEPT_IMPORT } from './saisie/ImportFichier'
+import ImportFichier from './saisie/ImportFichier'
 
 type Etape =
   | { e: 'depart' }
@@ -45,6 +45,14 @@ export default function Saisie() {
     ? (suivant(derniere.data.annee, derniere.data.mois) as [number, number])
     : [auj.getFullYear(), auj.getMonth() + 1]
   const [annee, mois] = choixPeriode ?? propose
+  // Écran d'accueil de la saisie : année et mois dans l'adresse (liens de l'accueil, retour du navigateur).
+  const [params, setParams] = useSearchParams()
+  const annees = Array.from({ length: 5 }, (_, i) => auj.getFullYear() - 3 + i)
+  const urlAnnee = annees.includes(Number(params.get('annee'))) ? Number(params.get('annee')) : auj.getFullYear()
+  const urlMois = Number(params.get('mois')) >= 1 && Number(params.get('mois')) <= 12 ? Number(params.get('mois')) : null
+  const allerA = (a: number, m: number | null) => setParams(m ? { annee: String(a), mois: String(m) } : { annee: String(a) }, { replace: true })
+  // Retour au choix du mois : la frise montre le mois sur lequel on travaillait.
+  const retourDepart = () => { allerA(annee, mois || null); setEtape({ e: 'depart' }) }
   // Arrivée par l'alerte « Import à traiter » : le fichier du dossier est ouvert tout de suite.
   const location = useLocation()
   const ouvrirLot = (location.state as { ouvrirLot?: { id: number; nom: string } } | null)?.ouvrirLot
@@ -56,7 +64,6 @@ export default function Saisie() {
   useEffect(() => {
     if (ouvrirLot) navigate(location.pathname, { replace: true, state: null })
   }, [ouvrirLot, navigate, location.pathname])
-  const fichierRef = useRef<HTMLInputElement>(null)
   // Saisie non enregistrée dans la grille de données : toute action qui la quitterait demande confirmation.
   const [sale, setSale] = useState(false)
   const [enAttente, setEnAttente] = useState<{ action: () => void } | null>(null)
@@ -65,9 +72,7 @@ export default function Saisie() {
   const changerPeriode = (a: number, m: number) => garde(() => setChoixPeriode([a, m]))
 
   const prepa = usePreparation(annee, mois, etape.e === 'choix' || etape.e === 'grille')
-  // Mois 0 : plusieurs mois dans un même fichier, chaque ligne porte son année et son mois.
-  const plusieurs = mois === 0
-  const pilotage = usePilotage(annee, mois, !plusieurs && (etape.e === 'depart' || etape.e === 'budgets'))
+  const pilotage = usePilotage(annee, mois, mois > 0 && etape.e === 'budgets')
   const periode = `${MOIS[mois - 1]} ${annee}`
   const cle = cleBrouillon(annee, mois)
   const [brouillon, setBrouillon] = useState(() => lireBrouillon(cle))
@@ -85,82 +90,32 @@ export default function Saisie() {
     navigate('/admin/donnees', { state: { enregistrement } })
   }
 
-  const annees = Array.from({ length: 5 }, (_, i) => auj.getFullYear() - 3 + i)
 
   if (etape.e === 'depart') {
+    // Mois figé pour les étapes suivantes : un rafraîchissement du « dernier mois saisi » ne doit plus le déplacer.
+    const ouvrir = (m: number, suite: () => void) => garde(() => { setChoixPeriode([urlAnnee, m]); suite() })
     return (
-      <section className="page-ecran rapport-excel saisie-depart">
-        <EnteteAdmin page="saisie" />
-        <div className="filtres saisie-periode" role="group" aria-label="Période à renseigner">
-          <label>
-            Année
-            <select value={annee} disabled={plusieurs} onChange={(e) => changerPeriode(Number(e.target.value), mois)}>
-              {annees.map((a) => <option key={a}>{a}</option>)}
-            </select>
-          </label>
-          <label>
-            Mois
-            <select value={mois} onChange={(e) => changerPeriode(annee, Number(e.target.value))}>
-              {MOIS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
-              <option value={0}>Plusieurs mois</option>
-            </select>
-          </label>
-          {derniere.data && (
-            <span className="note">Dernier mois saisi : {MOIS[derniere.data.mois - 1]} {derniere.data.annee} ({derniere.data.lignes} lignes)</span>
-          )}
-        </div>
-        <FichiersDossier onOuvrir={(nom, lotId) => garde(() => ouvrirDuDossier(nom, lotId))} />
-        <div className="saisie-cartes saisie-cartes-depart">
-          <Carte titre="Saisir dans l’application">
-            <ol className="saisie-deux-temps">
-              <li><span>Choisissez les employés : décochez les départs, ajoutez les arrivées (« Nouvel employé »).</span></li>
-              <li><span>Tapez ou collez les montants dans la grille.</span></li>
-              <li><span>Vérifiez l’aperçu, puis enregistrez.</span></li>
-            </ol>
-            <div className="saisie-carte-action">
-              {plusieurs ? (
-                <p className="note">Choisissez un mois précis pour saisir dans l’application.</p>
-              ) : (
-                /* Mois figé : un rafraîchissement du « dernier mois saisi » ne doit plus le déplacer. */
-                <Bouton onClick={() => garde(() => { setChoixPeriode([annee, mois]); setSelection(null); setBrouillon(lireBrouillon(cle)); setEtape({ e: 'choix' }) })}>
-                  Étape 1 : choisir les employés de {periode} →
-                </Bouton>
-              )}
-            </div>
-          </Carte>
-          {depotManuel && <Carte titre="Remplir un fichier Excel">
-            <ol className="saisie-deux-temps">
-              <li><span>Téléchargez le modèle vide (sans la liste des employés).</span></li>
-              <li>
-                <span>
-                  {plusieurs
-                    ? 'Remplissez-le dans Excel : une ligne par employé et par mois.'
-                    : `Remplissez-le dans Excel : une ligne par employé de ${periode}.`}
-                </span>
-              </li>
-              <li><span>Importez le fichier rempli. Rien n’est enregistré avant l’aperçu.</span></li>
-            </ol>
-            <div className="saisie-carte-action">
-              <a className="bouton bouton-secondaire" href={plusieurs ? urlModele() : urlModele(annee, mois)} download>
-                <Download aria-hidden="true" size={16} strokeWidth={2.25} /> Télécharger le modèle vide
-              </a>
-              <ChoixFichier libelle="Importer un fichier (.xlsx ou .csv)" variante="primaire" accept={ACCEPT_IMPORT} inputRef={fichierRef} onFichier={(f) => garde(() => choisirFichier(f))} />
-            </div>
-          </Carte>}
-        </div>
-        <h3 className="saisie-sous-bandeau">{plusieurs ? 'DONNÉES DU MOIS' : `DONNÉES DE ${periode.toUpperCase()}`}</h3>
-        {/* CA, marge, activité et budgets se rattachent à un seul mois : chaque carte ouvre sa page ; plusieurs mois, la raison remplace les cartes. */}
-        {plusieurs ? (
-          <p className="note">Choisissez un mois précis pour saisir le CA, la marge, l’activité, les objectifs et les budgets.</p>
-        ) : (
-          <CartesMois
-            annee={annee}
-            mois={mois}
-            periode={periode}
-            onBudgets={() => { setChoixPeriode([annee, mois]); setEtape({ e: 'budgets' }) }}
-            onDonnees={(groupe) => { setChoixPeriode([annee, mois]); setEtape({ e: 'donnees', groupe }) }}
-          />
-        )}
+      <section className="page-ecran rapport-excel admin-excel saisie-depart renseigner">
+        <EnteteAdmin page="saisie" phrase="Choisissez un mois pour voir où en sont ses données et renseigner ce qui manque." />
+        {/* Colonnes du dernier fichier de paie comptées nulle part : signalées seulement sur l'année en cours. */}
+        {urlAnnee === auj.getFullYear() && <AvisRattacher />}
+        <DonneesDuMois
+          annee={urlAnnee}
+          mois={urlMois}
+          annees={annees}
+          depotManuel={depotManuel}
+          onPeriode={allerA}
+          onOuvrirLot={(nom, lotId) => garde(() => ouvrirDuDossier(nom, lotId))}
+          onImporter={(f) => garde(() => choisirFichier(f))}
+          onSaisirApplication={(m) => ouvrir(m, () => {
+            const c = cleBrouillon(urlAnnee, m)
+            setSelection(null)
+            setBrouillon(lireBrouillon(c))
+            setEtape({ e: 'choix' })
+          })}
+          onDonnees={(m, groupe) => ouvrir(m, () => setEtape({ e: 'donnees', groupe }))}
+          onBudgets={(m) => ouvrir(m, () => setEtape({ e: 'budgets' }))}
+        />
       </section>
     )
   }
@@ -168,7 +123,7 @@ export default function Saisie() {
   if (etape.e === 'donnees') {
     return (
       <section className="page-ecran rapport-excel saisie-donnees-page">
-        <BarreParcours libelle="Choix du mois" onRetour={() => garde(() => { setSale(false); setEtape({ e: 'depart' }) })} />
+        <BarreParcours libelle="Choix du mois" courant={`Données — ${periode}`} onRetour={() => garde(() => { setSale(false); retourDepart() })} />
         <div className="titre-rapport saisie-donnees-titre">
           <h2 className="bandeau-titre">DONNÉES — {periode.toUpperCase()}</h2>
           <div className="filtres saisie-periode" role="group" aria-label="Mois affiché">
@@ -212,7 +167,7 @@ export default function Saisie() {
 
   if (etape.e === 'budgets') {
     if (!pilotage.data) return <Etat type={pilotage.isError ? etatErreur(pilotage.error) : 'chargement'} onRetry={() => pilotage.refetch()} />
-    return <SaisieBudgets key={periode} vue={pilotage.data} periode={periode} onRetour={() => setEtape({ e: 'depart' })} />
+    return <SaisieBudgets key={periode} vue={pilotage.data} periode={periode} onRetour={retourDepart} />
   }
 
   if (etape.e === 'fichier') {
@@ -234,7 +189,7 @@ export default function Saisie() {
         prepa={p}
         selection={selection ?? (brouillon ? brouillon.lignes.filter((l) => l._connu).map((l) => l.matricule) : selectionDefaut(p))}
         brouillon={brouillon}
-        onRetour={() => setEtape({ e: 'depart' })}
+        onRetour={retourDepart}
         onReprendre={() => brouillon && setEtape({ e: 'grille', lignes: brouillon.lignes, brouillonId: brouillon.id })}
         onOublier={() => { effacerBrouillon(cle); setBrouillon(null) }}
         onImporter={choisirFichier}

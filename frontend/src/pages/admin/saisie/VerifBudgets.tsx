@@ -21,7 +21,7 @@ export default function VerifBudgets({ periode, verif, envoi, onRetour, onEnregi
   const n = changements.length
   return (
     <section className="page-ecran rapport-excel saisie-apercu saisie-budgets-verif">
-      <BarreParcours libelle="Saisie des budgets" onRetour={onRetour} desactive={envoi.cours}>
+      <BarreParcours libelle="Saisie des budgets" courant="Vérification avant enregistrement" onRetour={onRetour} desactive={envoi.cours}>
         <Etapes parcours="budgets" actuelle={2} />
       </BarreParcours>
       <h2 className="bandeau-titre">VÉRIFICATION AVANT ENREGISTREMENT — BUDGETS {periode.toUpperCase()}</h2>

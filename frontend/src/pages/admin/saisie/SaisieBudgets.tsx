@@ -139,7 +139,7 @@ export default function SaisieBudgets({ vue, periode, onRetour }: { vue: Pilotag
 
   return (
     <section className="page-ecran rapport-excel saisie-budgets">
-      <BarreParcours libelle="Choix du mois" onRetour={retour}>
+      <BarreParcours libelle="Choix du mois" courant="Saisie des budgets" onRetour={retour}>
         <Etapes parcours="budgets" actuelle={1} />
       </BarreParcours>
       <h2 className="bandeau-titre">BUDGETS — {periode.toUpperCase()}</h2>

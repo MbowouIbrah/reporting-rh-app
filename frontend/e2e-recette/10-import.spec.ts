@@ -21,7 +21,7 @@ test.describe.serial('import de fichiers', () => {
   test('juillet : fichier refusé, erreurs listées, rapport téléchargeable, enregistrement impossible', async ({ page }) => {
     await connecter(page, ADMIN)
     await importer(page, f.juilletErreurs)
-    await expect(page.getByRole('heading', { name: 'CONTRÔLE DE LA PAIE — JUILLET 2026' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^Contrôle de la paie — juillet 2026$/i })).toBeVisible()
     await expect(page.getByRole('alert')).toContainText('La paie de juillet 2026 est bloquée : 6 anomalies bloquantes à corriger')
     await expect(page.getByRole('button', { name: 'Intégrer la paie de juillet 2026' })).toBeDisabled()
 

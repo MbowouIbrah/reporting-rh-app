@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Lot } from '../../../api/saisie'
@@ -34,9 +35,9 @@ function rendre(l: Lot) {
     return json(200, apercu(l))
   })
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>
       <ApercuLot lot={l} parcours="fichier" onRetour={vi.fn()} onFini={vi.fn()} />
-    </QueryClientProvider>,
+    </MemoryRouter></QueryClientProvider>,
   )
   return fetch
 }
@@ -81,9 +82,9 @@ test('volet « Ajouts aux listes » : valeurs créées à l’intégration, avec
     { liste: 'poste', valeur: 'Soudeur', precision: 'Atelier' },
   ] }))
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>
       <ApercuLot lot={l} parcours="fichier" onRetour={vi.fn()} onFini={vi.fn()} />
-    </QueryClientProvider>,
+    </MemoryRouter></QueryClientProvider>,
   )
   const bouton = await screen.findByRole('button', { name: /Ajouts aux listes/ })
   expect(bouton).toHaveTextContent('4')

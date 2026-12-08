@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import * as saisie from '../../../api/saisie'
-import type { AnomalieLot } from '../../../api/saisie'
+import type { AnomalieLot, ImportATraiter } from '../../../api/saisie'
 import AlerteImport from '../../../components/AlerteImport'
 import { PaieDe, paieDe } from '../../../lib/format'
 import PointsAttention from './PointsAttention'
@@ -137,7 +137,7 @@ test('« Intégrer la paie d’août 2026 » : inactif tant qu’un bloquant res
 test('points non bloquants restants : « Intégrer » actif, sans rien enregistrer ; la progression le dit', () => {
   const { appliquer } = serveur()
   const onIntegrer = controle([point('MONTANT_X10', 40, 'Formation', { gravite: 'avertissement', valeur: '500000' })], 'montants')
-  expect(screen.getByText('0 sur 1 anomalie traitée · 1 à vérifier (non bloquante)')).toBeInTheDocument()
+  expect(screen.getByText('0 point réglé sur 1.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Intégrer la paie d’août 2026' }))
   expect(onIntegrer).toHaveBeenCalledWith()
   expect(appliquer).not.toHaveBeenCalled()
@@ -148,7 +148,7 @@ test('matricule retrouvé par le nom mais pas sûr : proposé sans être recomma
   controle([point('VALEUR_MANQUANTE', 40, 'MATRICULE', { proposition: { corrections: [
     { valeur: 'EMP118', libelle: 'Reprendre le matricule de KAMGA Luc (EMP118)', sur: false }] } })], 'donnees')
   const carte = screen.getByRole('article', { name: /MATRICULE/ })
-  expect(within(carte).getByText('Aucune proposition : choisissez une solution.')).toBeInTheDocument()
+  expect(within(carte).queryByRole('radio', { checked: true })).toBeNull()
   expect(within(carte).getByRole('radio', { name: /Reprendre le matricule de KAMGA Luc/ })).not.toBeChecked()
 })
 
@@ -171,7 +171,7 @@ test('groupe 6 : une ligne par type avec son nombre ; « Refuser » enregistre l
   fireEvent.click(refuser[0])  // double clic : un seul envoi
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ ignores: ['!40|Service', '!41|Service'] })))
   expect(appliquer).toHaveBeenCalledTimes(1)
-  expect(await screen.findByText('Corrections refusées : les 2 cas sont ajoutés au groupe 1.')).toBeInTheDocument()
+  expect(await screen.findByText('Corrections refusées : les 2 cas sont ajoutés aux données à corriger.')).toBeInTheDocument()
 })
 
 test('groupe 6 : refus en échec, pas de message de succès et rien ne reste en attente', async () => {
@@ -217,29 +217,32 @@ test('emploi sans activité : activité majoritaire sûre présélectionnée, av
   serveur()
   controle([point('POSTE_SANS_ACTIVITE', 40, 'Poste', { valeur: 'Comptable', proposition: { dimension: 'poste',
     activite: { valeur: 'Front office', part: 86, departement: 'Atelier', sur: true } } })], 'referentiels')
-  fireEvent.click(screen.getByRole('radio', { name: /Choisir l’activité de l’emploi/ }))
-  expect(screen.getByRole('combobox', { name: /Activité de l’emploi/ })).toHaveValue('Front office')
-  expect(screen.getByText('Les emplois du département Atelier sont à 86 % en Front office : activité présélectionnée.')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('radio', { name: /Lui donner l’activité/ }))
+  expect(screen.getByRole('combobox', { name: 'Lui donner l’activité' })).toHaveValue('Front office')
+  expect(screen.getByText('Les emplois du département Atelier sont à 86 % en Front office.')).toBeInTheDocument()
 })
 
-test('alerte : la paie du mois prête à intégrer, ou bloquée', () => {
+test('alerte : intégration non terminée, import à corriger, contrôle à reprendre', () => {
   const base = { fichier_nom: 'BrutFinal0826.csv', code: null, raison: '', action: 'Terminer l’intégration' }
-  const { unmount } = render(<MemoryRouter><AlerteImport lots={[{ id: 1, statut: 'pret', mois: 'août 2026', ...base }]} /></MemoryRouter>)
-  expect(screen.getByText('La paie d’août 2026 est prête à intégrer.')).toBeInTheDocument()
-  expect(screen.getByText(/il reste à cliquer sur « Intégrer »/)).toBeInTheDocument()
-  expect(screen.getByRole('status')).toHaveClass('alerte-import', 'prete')
-  unmount()
-  render(<MemoryRouter><AlerteImport lots={[{ id: 1, statut: 'rejete', mois: 'août 2026', nb_bloquants: 2, ...base,
-    recu_le: '2026-09-04T07:55:00', dernier_mois: 'juillet 2026' }]} /></MemoryRouter>)
-  expect(screen.getByRole('status').textContent).toBe('⛔ La paie d’août 2026 est bloquée : 2 anomalies bloquantes à corriger (BrutFinal0826.csv, reçu le 04/09/2026 à 07:55). Les rapports restent sur juillet 2026.Terminer l’intégration')
+  const texte = (lot: Partial<ImportATraiter>) => {
+    const { unmount } = render(<MemoryRouter><AlerteImport lots={[{ id: 1, statut: 'pret', mois: 'août 2026', ...base, ...lot }]} /></MemoryRouter>)
+    const t = screen.getByRole('status').textContent
+    expect(screen.getByRole('status')).toHaveClass('alerte-import')
+    unmount()
+    return t
+  }
+  expect(texte({})).toBe('Intégration de la paie d’août 2026 non terminée. Les contrôles sont faits ; il reste à intégrer le fichier.Terminer l’intégration')
+  expect(texte({ statut: 'rejete', nb_bloquants: 2, action: 'Corriger' })).toBe('Import de la paie d’août 2026 à corriger. 2 problèmes bloquent l’intégration de BrutFinal0826.csv.Corriger')
+  expect(texte({ statut: 'rejete', nb_bloquants: 1, action: 'Corriger' })).toBe('Import de la paie d’août 2026 à corriger. 1 problème bloque l’intégration de BrutFinal0826.csv.Corriger')
+  expect(texte({ statut: 'rejete', nb_bloquants: 0, action: 'Corriger' })).toBe('Import de la paie d’août 2026 à corriger. Le contrôle de BrutFinal0826.csv est à reprendre.Corriger')
 })
 
 test('complément manquant (activité d’un emploi) : la carte ne s’applique pas, rien d’incomplet n’est intégré', () => {
   const { appliquer } = serveur()
   const onIntegrer = controle([point('POSTE_SANS_ACTIVITE', 40, 'Poste', { gravite: 'avertissement', valeur: 'Comptable', proposition: {
     dimension: 'poste', activite: { valeur: 'Front office', part: 55, departement: 'Atelier', sur: false } } })], 'referentiels')
-  fireEvent.click(screen.getByRole('radio', { name: /Choisir l’activité de l’emploi/ }))
-  expect(screen.getByRole('combobox', { name: /Activité de l’emploi/ })).toHaveValue('')
+  fireEvent.click(screen.getByRole('radio', { name: /Lui donner l’activité/ }))
+  expect(screen.getByRole('combobox', { name: 'Lui donner l’activité' })).toHaveValue('')
   expect(screen.getByRole('button', { name: 'Appliquer' })).toBeDisabled()
   // Rien en attente : « Intégrer » part sans envoyer d'emploi sans activité.
   fireEvent.click(integrer())

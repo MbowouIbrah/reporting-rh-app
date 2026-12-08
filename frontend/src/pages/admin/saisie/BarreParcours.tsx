@@ -1,34 +1,22 @@
-import { ArrowLeft } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import FilNav from '../../../components/FilNav'
 
 interface Props {
-  /** Écran auquel la flèche ramène. */
+  /** Écran auquel le retour ramène. */
   libelle: string
-  vers?: string
-  onRetour?: () => void
+  /** Écran affiché. */
+  courant: string
+  onRetour: () => void
   desactive?: boolean
   /** Fil d'étapes, aligné à droite de la barre. */
   children?: ReactNode
 }
 
-/** Barre du parcours de saisie : retour en haut à gauche, fil d'étapes à droite. */
-export default function BarreParcours({ libelle, vers, onRetour, desactive, children }: Props) {
-  const contenu = (
-    <>
-      <ArrowLeft aria-hidden="true" size={18} strokeWidth={2.25} />
-      {libelle}
-    </>
-  )
-  const nom = `Retour : ${libelle}`
+/** Barre du parcours de saisie : « ← Retour » | Administration › écran précédent › écran affiché | étapes à droite. */
+export default function BarreParcours({ libelle, courant, onRetour, desactive, children }: Props) {
   return (
-    <div className="barre-parcours">
-      {vers ? (
-        <Link className="barre-retour" to={vers} aria-label={nom}>{contenu}</Link>
-      ) : (
-        <button type="button" className="barre-retour" onClick={onRetour} disabled={desactive} aria-label={nom}>{contenu}</button>
-      )}
+    <FilNav fil={[{ lib: 'Administration', to: '/admin' }, { lib: libelle, onClick: onRetour }]} courant={courant} onRetour={onRetour} desactive={desactive}>
       {children}
-    </div>
+    </FilNav>
   )
 }

@@ -22,7 +22,6 @@ const NIVEAUX: Record<Niveau, { libelle: string; ton?: 'ko' | 'attention' }> = {
 interface Groupe {
   id: string
   /** Rang dans l'ordre de priorité (1 à 6). */
-  numero: number
   titre: string
   niveau: Niveau
   aide: string
@@ -47,28 +46,28 @@ const DONNEES = codes('VALEUR_MANQUANTE', 'DOUBLON', 'LIGNE_TOTAL', 'SEPARATEUR_
  * Un point tombe dans le groupe de son code ; un point bloquant sans groupe va dans le 1, tout autre point dans le 5.
  */
 const GROUPES: Groupe[] = [
-  { id: VOLET_ERREURS, numero: 1, titre: 'Données obligatoires manquantes ou illisibles', niveau: 'corriger',
+  { id: VOLET_ERREURS, titre: 'Données manquantes ou illisibles', niveau: 'corriger',
     aide: 'Ces lignes ne peuvent pas être intégrées telles quelles.',
     retenir: (a) => !IDENTITE(a) && !MOUVEMENTS(a) && !REFERENTIELS(a) && (DONNEES(a) || a.gravite === 'bloquant') },
-  { id: 'identite', numero: 2, titre: 'Identification des salariés', niveau: 'confirmer',
-    aide: 'Le fichier écrit certains salariés autrement que le registre du personnel. Une erreur ici créerait une fausse entrée et une fausse sortie.',
+  { id: 'identite', titre: 'Identification des salariés', niveau: 'confirmer',
+    aide: 'Vérifiez les salariés que le fichier écrit autrement que le registre du personnel.',
     retenir: IDENTITE },
-  { id: 'mouvements', numero: 3, titre: 'Mouvements du personnel', niveau: 'confirmer',
-    aide: 'Ce qui a changé depuis la paie du mois précédent : entrées, sorties et changements de service, d’établissement, de contrat ou d’activité.',
+  { id: 'mouvements', titre: 'Mouvements du personnel', niveau: 'confirmer',
+    aide: 'Vérifiez les arrivées, départs et changements depuis le mois dernier.',
     retenir: MOUVEMENTS },
-  { id: 'referentiels', numero: 4, titre: 'Valeurs absentes des référentiels', niveau: 'confirmer',
-    aide: 'Une valeur inconnue créerait un nouveau service, établissement ou emploi dans les rapports. Votre choix vaut pour toutes les lignes qui portent cette valeur ; « Créer » et « Rattacher à » sont retenus pour les prochains imports, « Remplacer par » ne vaut que pour ce fichier.',
+  { id: 'referentiels', titre: 'Valeurs inconnues de l’application', niveau: 'confirmer',
+    aide: 'Dites quoi faire des emplois, sites et services que l’application ne connaît pas encore.',
     retenir: REFERENTIELS },
-  { id: 'montants', numero: 5, titre: 'Contrôles de cohérence des montants', niveau: 'confirmer',
-    aide: 'Ces montants sont lisibles mais inhabituels. Ils ne bloquent pas l’intégration ; vérifiez-les.',
+  { id: 'montants', titre: 'Contrôles de cohérence des montants', niveau: 'confirmer',
+    aide: 'Vérifiez ces montants inhabituels : ils ne bloquent pas l’intégration.',
     retenir: (a) => !AUTOMATIQUES(a) },
-  { id: 'auto', numero: 6, titre: 'Corrections automatiques appliquées', niveau: 'auto',
-    aide: 'Espaces, casse, nombres en texte, colonnes non utilisées, cellules liées : rien à faire.',
+  { id: 'auto', titre: 'Corrections automatiques appliquées', niveau: 'auto',
+    aide: 'Rien à faire. Refusez une correction pour traiter ses cas vous-même.',
     retenir: () => true },
 ]
 
-/** Numéros et noms des groupes, pour les montrer avant la lecture du fichier. */
-export const GROUPES_CONTROLE = GROUPES.map(({ id, numero, titre }) => ({ id, numero, titre }))
+/** Noms des groupes, pour les montrer avant la lecture du fichier. */
+export const GROUPES_CONTROLE = GROUPES.map(({ id, titre }) => ({ id, titre }))
 
 const groupeDe = (a: AnomalieLot) => GROUPES.find((g) => g.retenir(a))!
 
@@ -316,21 +315,30 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
       // Points sans décision possible (pour information) : comptés en gris, jamais « Traité ».
       const presents = g.lignes.filter((a) => restants.has(cle(a))).length
       return {
-        id: g.id, numero: g.numero, titre: g.titre,
-        compte: reste > 0 ? { texte: `${reste} à traiter`, ton: tonDe(g) === 'ko' ? 'ko' : 'attention' }
+        id: g.id, titre: g.titre,
+        compte: reste > 0 ? { texte: `${reste} à régler`, ton: tonDe(g) === 'ko' ? 'ko' : 'attention' }
           : g.niveau === 'auto' || presents > 0 ? { texte: String(presents), ton: 'info' }
-          : { texte: '✓ Traité', ton: 'ok' },
+          : { texte: '✓ Réglé', ton: 'ok' },
       }
     })
     const actif = groupes.find((g) => g.id === ouvert) ?? groupes[0]
     const i = groupes.indexOf(actif)
     const suivant = groupes[i + 1]
-    const termine = actif && actif.niveau !== 'auto' && !actif.lignes.some((a) => aTraiter(a) && restants.has(cle(a)))
+    const resteDe = (g: (typeof groupes)[number]) => g.lignes.filter((a) => aTraiter(a) && restants.has(cle(a))).length
+    // Groupe fini : on propose le suivant seulement s'il reste quelque chose à y régler.
+    const termine = actif && actif.niveau !== 'auto' && resteDe(actif) === 0 && suivant != null && resteDe(suivant) > 0
     // Bloquants vus par le serveur, changements en attente compris (un point nouveau n'a pas encore de carte).
     // Sans changement en attente, le statut du lot fait foi : la liste lue peut être coupée.
     const bloquantsServeur = (envoi && simulation.data ? simulation.data.anomalies : anomalies).filter((a) => a.gravite === 'bloquant').length
     const bloque = envoi ? bloquantsServeur > 0 : pret === false || bloquantsServeur > 0
     const modifiable = lotId != null && afficherLigne && !lectureSeule
+    // Seul endroit qui dit où en est la paie (en tête de la colonne des groupes).
+    const reste = suivis.length - faits
+    const pl = (n: number) => (n > 1 ? 's' : '')
+    const nbBloq = bloquants || bloquantsServeur
+    const etatPaie = bloque
+      ? { ton: 'ko' as const, texte: nbBloq > 0 ? `Paie bloquée : encore ${nbBloq} point${pl(nbBloq)} à régler.` : 'Paie bloquée : contrôle à reprendre.' }
+      : { ton: 'ok' as const, texte: reste > 0 ? `Paie prête : ${reste} point${pl(reste)} à vérifier.` : 'Paie prête à intégrer.' }
     const attente = sansType ? 'Choisir le type du nouveau site' : sansActivite ? 'Choisir l’activité de l’emploi'
       : sansDepartement ? 'Choisir le département du nouveau service' : sansCible ? 'Choisir la valeur de rattachement' : enAttente ? 'Vérification…' : null
     // Enregistrer (« Intégrer », « Refuser ») : impossible tant que la vérification attend ou a échoué.
@@ -373,21 +381,21 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
       envoyer({ corps: corps(p2) }, { onSuccess: fait, onError: () => setPlan(avant) })
     }
     return (
-      <ControleGroupes items={items} actif={actif?.id} onChoisir={onOuvrir}
-        progression={{ faits, total: suivis.length, bloquants }} action={integrer}>
+      <ControleGroupes items={items} actif={actif?.id} onChoisir={onOuvrir} etat={etatPaie}
+        progression={{ faits, total: suivis.length }} action={integrer}>
         {actif && (
           <>
             {actif.niveau !== 'auto' && lotId != null && afficherLigne
-              ? <CartesAnomalie key={actif.id} tete={{ numero: actif.numero, titre: actif.titre, aide: actif.aide }} points={actif.lignes} tous={tous} lotId={lotId} edition={edition} enAttente={enAttente}
+              ? <CartesAnomalie key={actif.id} tete={{ titre: actif.titre, aide: actif.aide }} points={actif.lignes} tous={tous} lotId={lotId} edition={edition} enAttente={enAttente}
                 enregistres={new Set(anomalies.map(cle))} verifiable={!simulation.error} />
               : actif.niveau === 'auto' && modifiable
-                ? <CorrectionsAuto key={actif.id} tete={{ numero: actif.numero, titre: actif.titre, aide: actif.aide }} points={actif.lignes}
+                ? <CorrectionsAuto key={actif.id} tete={{ titre: actif.titre, aide: actif.aide }} points={actif.lignes}
                   restants={restants} occupe={verrou} onRefuser={refuser} onGroupe1={() => onOuvrir(VOLET_ERREURS)} />
-                : <><TeteGroupe numero={actif.numero} titre={actif.titre} aide={actif.aide} />{contenu(actif, tonDe(actif))}</>}
-            {termine && suivant && (
+                : <><TeteGroupe titre={actif.titre} aide={actif.aide} />{contenu(actif, tonDe(actif))}</>}
+            {termine && (
               <p className="fin-groupe">
-                <b>✓ Toutes les anomalies de ce groupe sont traitées.</b>
-                <Bouton variante="secondaire" onClick={() => onOuvrir(suivant.id)}>{`Groupe suivant : ${suivant.titre} →`}</Bouton>
+                <span>✓ Ce groupe est réglé.</span>
+                <Bouton variante="secondaire" onClick={() => onOuvrir(suivant.id)}>{`Passer à : ${suivant.titre} →`}</Bouton>
               </p>
             )}
           </>
@@ -671,11 +679,12 @@ export function decisions(point: AnomalieLot): { question: string; choix: Decisi
   if (noms) return noms
   if (point.code === 'MUTATION' && prop?.valeur && point.ligne != null) {
     // Recommandée seulement quand le serveur la juge probable (`emploi` : §9.4, §14) ; même solution sinon.
+    // Les autres solutions sont ajoutées par la carte : « Le remplacer par » (valeur choisie, crue telle quelle)
+    // et « Retirer la ligne ». Plus de « Remplacer par la valeur précédente » : elle est dans la liste.
     const mois = prop.mois ?? 'ce mois'
     return {
       question: 'Mutation ou erreur ?',
-      choix: [{ libelle: `Confirmer la mutation à partir de ${mois}`, sorte: 'confirmer', propose: !!prop.emploi, accepter: `${point.ligne}|${col}` },
-      { libelle: `Remplacer par ${prop.valeur} (erreur dans le fichier)`, sorte: 'reprendre', valeurs: { [col]: prop.valeur } }],
+      choix: [{ libelle: `Confirmer la mutation à partir de ${mois}`, sorte: 'confirmer', propose: !!prop.emploi, accepter: `${point.ligne}|${col}` }],
     }
   }
   const mvt = decisionsMouvement(point)
@@ -940,17 +949,23 @@ interface LigneProps {
   fleches?: boolean
   /** Colonne « Ligne » figée même pour une seule ligne (cartes d'anomalie). */
   numeros?: boolean
+  /** Extrait réduit : Matricule, Nom, Emploi, Activité, Site, Service, Brut et les colonnes en cause. */
+  reduit?: boolean
 }
+
+/** Colonnes de l'extrait réduit et leur titre. */
+const REDUITES: Record<string, string> = { MATRICULE: 'Matricule', Noms: 'Nom', Poste: 'Emploi', Activité: 'Activité', Site: 'Site', Service: 'Service' }
+const BRUT = 'Brut Réel'
 
 /** « 3 », « 3 et 5 », « 3, 5 et 7 ». */
 export const enumerer = (v: (string | number)[]) => (v.length > 1 ? `${v.slice(0, -1).join(', ')} et ${v[v.length - 1]}` : String(v[0] ?? ''))
 
-export function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, enCours, coches, fleches, numeros }: LigneProps) {
+export function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, enCours, coches, fleches, numeros, reduit }: LigneProps) {
   const [edition, setEdition] = useState<{ num: number; col: string; valeur: string; actif: number; saisi?: boolean } | null>(null)
   const [ancre, setAncre] = useState<HTMLElement | null>(null)
   const comparer = rangs.length > 1 || coches != null || Boolean(numeros)
   // Lignes comparées : leur numéro en tête, figé avec ANNÉE, MOIS, MATRICULE, Noms.
-  const figees = FIGEES + (comparer ? 1 : 0)
+  const figees = (reduit ? 0 : FIGEES) + (comparer ? 1 : 0)
   const rang = edition ? rangs.find((r) => r.num === edition.num) : undefined
   const ouvrir = (r: Rang, n: string) => {
     ferme.current = false
@@ -972,11 +987,15 @@ export function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, 
     if (garder) rang?.onModifie?.(edition.col, v || null)
   }
   const reste = (p: AnomalieLot) => !restants || restants.has(cle(p))
-  const rubriques = [...new Set([...rangs.flatMap((r) => [...Object.keys(r.l.montants), ...r.points.map((p) => p.colonne ?? '')]), ...colonnes])]
+  const enCause = new Set(rangs.flatMap((r) => r.points.map((p) => p.colonne ?? '')))
+  const rubriques = [...new Set(reduit
+    ? [...rangs.flatMap((r) => r.points.map((p) => p.colonne ?? '')), BRUT]
+    : [...rangs.flatMap((r) => [...Object.keys(r.l.montants), ...r.points.map((p) => p.colonne ?? '')]), ...colonnes])]
     .filter((c) => c && !ATTRIBUTS.some(([n]) => n === c))
+  const attributs = reduit ? ATTRIBUTS.filter(([n]) => n in REDUITES || enCause.has(n)) : ATTRIBUTS
   const cellules = (l: LigneLot): [string, string | null][] => [
-    ...ATTRIBUTS.map(([n, f]): [string, string | null] => [n, f(l)]),
-    ...rubriques.map((r): [string, string | null] => [r, l.montants[r] != null ? valeurBrute(l.montants[r]) : null]),
+    ...attributs.map(([n, f]): [string, string | null] => [n, f(l)]),
+    ...rubriques.map((r): [string, string | null] => [r, l.montants?.[r] != null ? valeurBrute(l.montants[r]) : null]),
   ]
   const noms = cellules(rangs[0].l).map(([n]) => n)
   const cadre = useRef<HTMLDivElement>(null)
@@ -1017,7 +1036,7 @@ export function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, 
             )}
             {noms.map((n, j) => {
               const i = j + (comparer ? 1 : 0)
-              return <th key={n} scope="col" className={cx(i < figees && 'fige', i === figees - 1 && 'fige-bord')}>{n}</th>
+              return <th key={n} scope="col" className={cx(i < figees && 'fige', i === figees - 1 && 'fige-bord')}>{reduit ? REDUITES[n] ?? (n === BRUT ? 'Brut' : n) : n}</th>
             })}
           </tr>
         </thead>
@@ -1046,10 +1065,10 @@ export function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, 
                   const p = parColonne.get(n)
                   const ok = p != null && !reste(p)
                   const classe = cx(ok && 'cellule-ok', p && !ok && !change && (p.gravite === 'bloquant' ? 'cellule-ko' : 'cellule-attention'),
-                    change && !ok && 'cellule-modifiee',
-                    num === signalee && n === cible && 'cellule-cible', i < figees && 'fige', i === figees - 1 && 'fige-bord')
+                    change && !ok && 'cellule-modifiee', p && !ok && !change && MOUVEMENTS(p) && 'cellule-ref',
+                    j >= attributs.length && 'mt', num === signalee && n === cible && 'cellule-cible', i < figees && 'fige', i === figees - 1 && 'fige-bord')
                   const modifiable = onModifie != null && l.brut != null && n in l.brut && !enCours
-                  if (edition?.num === num && edition.col === n) {
+                  if (edition?.num === num && edition?.col === n) {
                     const ouverte = options.length > 0
                     const touche = (e: KeyboardEvent) => {
                       // Liste ouverte : les flèches parcourent les valeurs, Entrée retient celle en surbrillance.
@@ -1087,7 +1106,8 @@ export function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, 
                       onClick={modifiable ? () => ouvrir(r, n) : undefined}>
                       {change
                         ? <><span className="ancienne">{ancienne || 'vide'}</span>{` → ${v ?? 'vide'}`}</>
-                        : <>{v ?? p?.valeur ?? ''}{proposee !== undefined && <span className="sugg">{`→ ${proposee ?? 'vide'}`}</span>}</>}
+                        : <>{p && !ok && (v ?? p.valeur ?? '') === '' ? <span className="vide">vide</span> : v ?? p?.valeur ?? ''}
+                          {proposee !== undefined && <span className="sugg">{`→ ${proposee ?? 'vide'}`}</span>}</>}
                     </td>
                   )
                 })}
@@ -1102,7 +1122,7 @@ export function LigneFichier({ rangs, signalee, cible, colonnes = [], restants, 
   return (
     <div className="extrait">
       <div className="defile-outils">
-        <span>Toutes les colonnes du fichier</span>
+        <span />
         <span>
           <button type="button" className="fleche" onClick={() => defiler(-1)} aria-label="Colonnes précédentes">‹</button>
           <button type="button" className="fleche" onClick={() => defiler(1)} aria-label="Colonnes suivantes">›</button>

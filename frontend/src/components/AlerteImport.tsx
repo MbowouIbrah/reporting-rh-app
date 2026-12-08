@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useImportsATraiter, type ImportATraiter } from '../api/saisie'
 import { useAuth } from '../auth/AuthContext'
-import { PaieDe, recuLe } from '../lib/format'
+import { paieDe } from '../lib/format'
 import { Bouton } from './Kit'
 
 /** Écran où l'import se règle : l'alerte n'y est pas répétée (la liste du dossier y met ces fichiers en tête). */
@@ -21,25 +21,25 @@ export function useAlerteImport(): ImportATraiter[] {
   return actif ? q.data ?? [] : []
 }
 
-/** Phrase de l'alerte (maquette du parcours paie) : prête à intégrer, bloquée, ou fichier non lu ;
- *  avec la réception du fichier et le mois sur lequel les rapports restent. */
+/** Phrase de l'alerte (maquette de l'Administration) : un titre en gras, puis une phrase. */
 function phrase(lot: ImportATraiter) {
-  const Paie = PaieDe(lot.mois)
-  const recu = recuLe(lot.recu_le, true)
-  const fichier = `${lot.fichier_nom}${recu ? `, reçu le ${recu}` : ''}`
-  const sur = lot.dernier_mois ? ` restent sur ${lot.dernier_mois}` : ''
-  if (!lot.code && lot.statut === 'pret') {
-    return <><strong><span aria-hidden="true">⚠ </span>{`${Paie} est prête à intégrer.`}</strong>{' Toutes les anomalies bloquantes sont traitées ; il reste à cliquer sur « Intégrer ».'}</>
+  const paie = paieDe(lot.mois)
+  const titre = (t: string, suite: string) => <><b>{t}</b>{` ${suite}`}</>
+  if (lot.code) {
+    // Problème du fichier entier : phrase du serveur ; à défaut, son titre.
+    const suite = lot.phrase || `${lot.raison.replace(/\.$/, '')} (${lot.fichier_nom}).`
+    return lot.code.startsWith('MOIS_')
+      ? titre('Mois du fichier de paie à confirmer.', suite)
+      : titre(`Fichier de paie${lot.mois ? ` ${paie.slice('la paie '.length)}` : ''} non lu.`, suite)
   }
-  if (!lot.code && lot.statut === 'rejete') {
-    // Fichier lu mais refusé : nombre d'anomalies bloquantes, jamais « 0 » (contrôle à reprendre).
-    const n = lot.nb_bloquants ?? 0, s = n > 1 ? 's' : ''
-    return <><strong><span aria-hidden="true">⛔ </span>{`${Paie} est bloquée : ${n ? `${n} anomalie${s} bloquante${s} à corriger` : 'contrôle à reprendre'}`}</strong>{` (${fichier}).${sur ? ` Les rapports${sur}.` : ''}`}</>
+  if (lot.statut === 'pret') {
+    return titre(`Intégration de ${paie} non terminée.`, 'Les contrôles sont faits ; il reste à intégrer le fichier.')
   }
-  // Titre du serveur repris en milieu de phrase : minuscule initiale, sauf sigle (« CSV… ») ou nom propre en tête.
-  const sigle = lot.raison.length > 1 && lot.raison.charAt(1) === lot.raison.charAt(1).toUpperCase() && /\p{L}/u.test(lot.raison.charAt(1))
-  const raison = sigle ? lot.raison : lot.raison.charAt(0).toLowerCase() + lot.raison.slice(1)
-  return <><strong><span aria-hidden="true">⛔ </span>{`Fichier de paie non lu : ${raison}.`}</strong>{` ${fichier}. Rien n’est enregistré${sur ? ` ; les rapports${sur}` : ''}.`}</>
+  // Fichier lu mais refusé : nombre d'anomalies bloquantes, jamais « 0 » (contrôle à reprendre).
+  const n = lot.nb_bloquants ?? 0
+  return titre(`Import de ${paie} à corriger.`, n
+    ? `${n} problème${n > 1 ? 's bloquent' : ' bloque'} l’intégration de ${lot.fichier_nom}.`
+    : `Le contrôle de ${lot.fichier_nom} est à reprendre.`)
 }
 
 /** Alerte d'un import à traiter, en haut des pages (sauf l'écran d'import) : impossible à fermer, elle
@@ -48,18 +48,18 @@ function phrase(lot: ImportATraiter) {
 export default function AlerteImport({ lots }: { lots: ImportATraiter[] }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  // Accueil de l'Administration : ses cartes portent déjà les problèmes.
-  const lot = pathname.startsWith(ECRAN_IMPORT) || pathname === '/admin' ? undefined : lots[0]
+  // Accueil de l'Administration : ses cartes portent déjà les problèmes. Écran d'import : le fichier y est ouvert (en attendant une adresse par étape).
+  const lot = pathname === '/admin' || pathname.startsWith(ECRAN_IMPORT) ? undefined : lots[0]
   const autres = lots.length - 1
   return (
-    <div role="status" className={lot ? `alerte-import${lot.statut === 'pret' && !lot.code ? ' prete' : ''}` : undefined}>
+    <div role="status" className={lot ? 'alerte-import' : undefined}>
       {lot && (
         <>
           <p>
             {phrase(lot)}
             {autres > 0 && ` Et ${autres} autre${autres > 1 ? 's' : ''} fichier${autres > 1 ? 's' : ''}.`}
           </p>
-          <Bouton onClick={() => navigate(ECRAN_IMPORT, { state: { ouvrirLot: { id: lot.id, nom: lot.fichier_nom } } })}>{lot.action}</Bouton>
+          <Bouton className="petit" onClick={() => navigate(ECRAN_IMPORT, { state: { ouvrirLot: { id: lot.id, nom: lot.fichier_nom } } })}>{lot.action}</Bouton>
         </>
       )}
     </div>

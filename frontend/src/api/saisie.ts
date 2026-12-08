@@ -261,6 +261,8 @@ export interface ImportATraiter {
   nb_bloquants?: number
   code: ProblemeFichier['code'] | null
   raison: string
+  /** Phrase du problème du fichier entier (serveur) ; null hors problème de fichier. */
+  phrase?: string | null
   action: string
   /** Réception du fichier (ISO). */
   recu_le?: string | null
