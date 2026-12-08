@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useSynthese, type EtatCase, type EtatMois, type GroupeSynthese, type Synthese } from '../../api/admin'
-import { useTitreAdmin } from '../../components/EnteteAdmin'
+import EntetePage from '../../components/EntetePage'
 import Etat, { etatErreur } from '../../components/Etat'
 import { MOIS } from '../../lib/format'
 
@@ -187,14 +187,11 @@ function TableauAnnee({ annee, d }: { annee: number; d: NonNullable<Synthese['do
 
 /** Accueil de l'Administration : cartes qui mènent aux pages (filtrées par droit), puis l'état des mois de l'année. */
 export default function Accueil() {
-  useTitreAdmin()
   const q = useSynthese()
   const s = q.data
   return (
     <section className="page-ecran rapport-excel admin-excel admin-accueil" aria-busy={q.isPending || undefined}>
-      <header className="admin-entete">
-        <div><h1 className="bandeau-titre">ADMINISTRATION</h1></div>
-      </header>
+      <EntetePage titre="Administration" section="Administration" />
       {q.isPending ? (
         <Etat type="chargement" />
       ) : q.isError || !s ? (

@@ -132,7 +132,7 @@ test('clic sur une carte : tableau de l’axe, adresse et fil d’Ariane', async
   ouvrir(['report:read'])
   fireEvent.click(await screen.findByRole('link', { name: /Sites/ }))
   expect(await screen.findByRole('heading', { name: 'Sites' })).toBeInTheDocument()
-  expect(screen.getByRole('navigation', { name: "Fil d'Ariane" })).toHaveTextContent('Répartition des charges')
+  expect(screen.getByRole('navigation', { name: 'Fil d’Ariane' })).toHaveTextContent('Répartition des charges')
   expect(screen.getByRole('row', { name: /Douala/ })).toHaveTextContent('700 000')
   expect(screen.getByRole('row', { name: /Yaoundé/ })).toBeInTheDocument()
   expect(screen.getByRole('row', { name: /TOTAL/ })).toHaveTextContent('1 150 000')

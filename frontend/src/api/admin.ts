@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, queryRetry } from './client'
 
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) })
@@ -18,34 +18,6 @@ export const useEnregistrerColonnes = () =>
     api('/parametrage/colonnes', json('PUT', { colonnes })),
   )
 
-// ---- colonnes (rubriques) : remplissage, ajout, activation ----
-export interface ColonneRemplie {
-  id: number
-  libelle: string
-  nature: 'paie' | 'activite'
-  unite: 'FCFA' | 'jours' | 'nombre'
-  actif: boolean
-  /** Rubrique lue par le calcul des KPI : ne se désactive pas. */
-  moteur: boolean
-  valeurs: number
-  dernier_mois: number | null
-}
-export interface Remplissage {
-  annee: number
-  annees: number[]
-  colonnes: ColonneRemplie[]
-}
-export const useRemplissage = (annee: number | null) =>
-  useQuery({
-    queryKey: ['admin', 'colonnes', annee],
-    queryFn: () => api<Remplissage>(`/parametrage/colonnes/remplissage${annee ? `?annee=${annee}` : ''}`),
-    retry: queryRetry,
-  })
-export const useCreerColonne = () =>
-  useEcriture((b: { libelle: string; nature: string; unite: string }) => api('/parametrage/rubriques', json('POST', b)))
-export const useActiverColonne = () =>
-  useEcriture(({ id, actif }: { id: number; actif: boolean }) => api(`/parametrage/rubriques/${id}`, json('PUT', { actif })))
-
 // ---- listes de valeurs (sites et services) ----
 export type DimensionRef = 'site' | 'service' | 'poste' | 'departement'
 export interface ValeurRef {
@@ -58,16 +30,6 @@ export interface ValeurRef {
   /** Services seulement : compte dans l'effectif productif (OR et factures par productif). */
   productif?: boolean
   /** Services seulement : département de rattachement (null : non rattaché). */
-  departement_id?: number | null
-}
-export interface ModifRef {
-  dim: DimensionRef
-  id: number
-  libelle?: string
-  actif?: boolean
-  type_site?: string
-  productif?: boolean
-  activite_id?: number | null
   departement_id?: number | null
 }
 export const TYPES_SITE = ['principal', 'agence', 'deporte'] as const
@@ -84,14 +46,6 @@ export const useActivites = () =>
     queryFn: () => api<{ valeurs: { id: number; libelle: string }[] }>('/referentiels/activite'),
     retry: queryRetry,
   })
-export const apercuRenommage = (dim: DimensionRef, id: number, libelle: string) =>
-  api<{ perimetres_maj: number; comptes_maj: number }>(`/referentiels/${dim}/${id}?apercu=true`, json('PUT', { libelle }))
-export const useModifierRef = () =>
-  useEcriture(({ dim, id, ...b }: ModifRef) => api<ValeurRef>(`/referentiels/${dim}/${id}`, json('PUT', b)))
-export const useCreerRef = () =>
-  useEcriture(({ dim, ...b }: { dim: DimensionRef; libelle: string; type_site?: string }) =>
-    api<ValeurRef>(`/referentiels/${dim}`, json('POST', b)),
-  )
 
 // ---- employés ----
 export const CHAMPS_FICHE = ['poste', 'type_contrat', 'activite', 'site', 'service'] as const
@@ -110,6 +64,48 @@ export const useSalaries = () =>
   useQuery({ queryKey: ['admin', 'salaries'], queryFn: () => api<Fiche[]>('/salaries'), retry: queryRetry })
 export const useListes = () =>
   useQuery({ queryKey: ['admin', 'salaries', 'listes'], queryFn: () => api<Listes>('/salaries/listes'), retry: queryRetry })
+/** Ligne de la page Employés : fiche + présence sur la période (calculée par le serveur, périmètre appliqué). */
+export interface EmployePresence extends Fiche {
+  departement: string | null
+  /** Payé le dernier mois de la période (vue « Actifs »). */
+  paye_fin: boolean
+  arrivees: number
+  departs: number
+  jamais_paye: boolean
+  /** Début de la dernière présence continue, « AAAA-MM ». */
+  depuis: string | null
+  derniere_paie: string | null
+  /** Payé le dernier mois des données. */
+  present: boolean
+}
+export interface Presence {
+  du: string | null
+  au: string | null
+  premier: string | null
+  dernier: string | null
+  compteurs: { tous: number; actifs: number; completer: number; departs: number; arrivees: number }
+  employes: EmployePresence[]
+  noms: { matricule: string; nom: string; dans_periode: boolean }[]
+}
+export interface ParamsPresence {
+  du?: string
+  au?: string
+  /** Valeurs multiples séparées par « | ». */
+  site?: string
+  service?: string
+  contrat?: string
+  matricule?: string
+}
+export const usePresence = (p: ParamsPresence) =>
+  useQuery({
+    queryKey: ['admin', 'salaries', 'presence', p],
+    queryFn: () => {
+      const q = new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][]).toString()
+      return api<Presence>(`/salaries/presence${q ? `?${q}` : ''}`)
+    },
+    placeholderData: keepPreviousData,
+    retry: queryRetry,
+  })
 export const useCreerSalarie = () => useEcriture((b: FicheIn) => api<Fiche>('/salaries', json('POST', b)))
 export const useModifierSalarie = () =>
   useEcriture(({ id, ...b }: Fiche) => api<Fiche>(`/salaries/${id}`, json('PUT', b)))
@@ -151,27 +147,6 @@ export const useModifierCompte = () =>
 export const useSupprimerCompte = () =>
   useEcriture((id: number) => api(`/users/${id}`, { method: 'DELETE' }))
 
-// ---- correspondance de la paie : colonnes du fichier de paie additionnées dans chaque rubrique ----
-export interface LigneCorrespondance {
-  id: number
-  colonne: string
-  rubrique_id: number
-  rubrique: string
-}
-export const useCorrespondance = () =>
-  useQuery({
-    queryKey: ['admin', 'correspondance'],
-    queryFn: () => api<LigneCorrespondance[]>('/parametrage/correspondance-paie'),
-    retry: queryRetry,
-  })
-export const useCreerCorrespondance = () =>
-  useEcriture((b: { colonne: string; rubrique_id: number }) => api<LigneCorrespondance>('/parametrage/correspondance-paie', json('POST', b)))
-export const useModifierCorrespondance = () =>
-  useEcriture(({ id, ...b }: { id: number; colonne: string; rubrique_id: number }) =>
-    api<LigneCorrespondance>(`/parametrage/correspondance-paie/${id}`, json('PUT', b)))
-export const useSupprimerCorrespondance = () =>
-  useEcriture((id: number) => api(`/parametrage/correspondance-paie/${id}`, { method: 'DELETE' }))
-
 // ---- accueil de l'Administration ----
 /** État d'une case du tableau « Données de l'année » (calculé par le serveur). */
 export type EtatCase = 'ok' | 'att' | 'vide' | 'ko' | 'conf' | 'enc'
@@ -189,7 +164,8 @@ export interface MoisSynthese {
 }
 export interface Synthese {
   annee: number
-  donnees?: { colonnes: GroupeSynthese[]; mois: MoisSynthese[]; mois_urgent: number; aucune_paie: boolean }
+  /** `mois_ecoules` : mois terminés de l'année ; `mois` en contient 12 avec `tous_mois`. */
+  donnees?: { colonnes: GroupeSynthese[]; mois: MoisSynthese[]; mois_urgent: number; mois_ecoules: number; aucune_paie: boolean }
   employes?: { annee: number | null; mois: number | null; actifs: number; arrivees: number; departs: number; sans_service: number }
   utilisateurs?: { total: number; actifs: number; desactives: number; provisoires: number }
   structure?: {
@@ -201,5 +177,18 @@ export interface Synthese {
     postes_a_classer: number
   }
 }
-export const useSynthese = () =>
-  useQuery({ queryKey: ['admin', 'synthese'], queryFn: () => api<Synthese>('/admin/synthese'), retry: queryRetry })
+/** Sans argument : accueil (année en cours, mois terminés). Avec `tousMois` : les 12 mois (frise de « Renseigner »). */
+export const useSynthese = (annee?: number, tousMois = false) =>
+  useQuery({
+    queryKey: ['admin', 'synthese', annee ?? null, tousMois],
+    // Relue à chaque arrivée sur l'écran : une saisie ou un import vient peut-être de changer l'état des mois.
+    refetchOnMount: 'always',
+    queryFn: () => {
+      const q = new URLSearchParams()
+      if (annee) q.set('annee', String(annee))
+      if (tousMois) q.set('tous_mois', 'true')
+      const s = q.toString()
+      return api<Synthese>(`/admin/synthese${s ? `?${s}` : ''}`)
+    },
+    retry: queryRetry,
+  })

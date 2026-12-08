@@ -544,7 +544,7 @@ test('Budget réalisé : une carte ouvre son détail en gardant les filtres', as
 
 test('Détail masse salariale : chiffres clés, répartition, graphe, onglets et voisins', async () => {
   rendu(<DetailKpi />, '/budget-realise/ms', ['report:read'])
-  expect(await screen.findByRole('heading', { name: 'Masse salariale', level: 2 })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Masse salariale', level: 1 })).toBeInTheDocument()
   const cles = (await screen.findByRole('heading', { name: 'Chiffres clés' })).closest('section')!
   expect(within(cles).getByRole('rowheader', { name: 'Masse salariale' }).closest('tr')).toHaveTextContent(/2\s000\sFCFA/)
   const rep = screen.getByRole('heading', { name: 'Répartition' }).closest('section')!
@@ -572,8 +572,8 @@ test('Détail : deux sélections comparées, A et B à la place des périodes', 
 
 test('Détail : CA sans droit marge renvoie vers le premier indicateur autorisé', async () => {
   rendu(<DetailKpi />, '/budget-realise/ca?type_site=agence', ['report:read'])
-  expect(await screen.findByRole('heading', { name: 'Masse salariale', level: 2 })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: '← Budget réalisé' })).toHaveAttribute('href', '/budget-realise?type_site=agence')
+  expect(await screen.findByRole('heading', { name: 'Masse salariale', level: 1 })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Budget réalisé' })).toHaveAttribute('href', '/budget-realise?type_site=agence')
 })
 
 test('Détail : valeur absente et série vide dites en clair', async () => {

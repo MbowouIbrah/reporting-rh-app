@@ -130,7 +130,7 @@ L'ancienne page « Mois renseignés » disparaît. Ordre de la page : titre, sé
 - Colonne **Statut** remplacée par **Présence** (une date dit plus qu'« Actif ») : « Depuis mai 2024 » ; « Depuis janv. 2024 · ou avant (début des données) » pour ceux déjà présents au premier mois (on ne connaît pas leur vraie date d'entrée) ; « Parti en nov. 2026 · dernière paie : oct. 2026 » ; mention verte « arrivé sur la période ». Triable (ordre chronologique).
 - Recherche d'un employé hors de la période : le choix d'employé (ChoixSalarie, celui des rapports) propose aussi les employés hors période, marqués « · hors période » ; choisi, la liste dit « X n'est pas présent en novembre 2026 (parti en …) · Chercher sur toutes les données » au lieu d'un « aucun résultat » sec (NN/g *No results pages*).
 **Reste du modèle** inchangé (§6.5) : tableau `table.dense`, tri en en-tête, bouton « Modifier » sur chaque ligne, volet de fiche ; la fiche affiche la présence sous le nom. « Désactiver » reste dans la fiche : il retire l'employé des listes de saisie (`donnees.py`), il ne dit pas s'il est parti.
-**Backend à prévoir** : `GET /employes?du=&au=` renvoyant, par employé, premier et dernier mois payés (depuis les lignes de paie), et les cinq compteurs calculés côté serveur avec le filtre de périmètre (jamais côté front) ; filtres site, service, contrat multiples. Un employé parti puis revenu compte deux fois (une arrivée par retour), comme dans les rapports ; la colonne montre son dernier retour.
+**Backend à prévoir** : `GET /salaries/presence?du=&au=` renvoyant, par employé, premier et dernier mois payés (depuis les lignes de paie), et les cinq compteurs calculés côté serveur avec le filtre de périmètre (jamais côté front) ; filtres site, service, contrat multiples. Un employé parti puis revenu compte deux fois (une arrivée par retour), comme dans les rapports ; la colonne montre son dernier retour.
 **Points à trancher.** Aucun bloquant ; défauts pris : vue par défaut « Actifs », période par défaut = dernier mois importé, « Réinitialiser » garde la période.
 
 ### 6.6 Services (04/12, mêmes retouches que Sites §6.7)
@@ -156,7 +156,7 @@ L'ancienne page « Mois renseignés » disparaît. Ordre de la page : titre, sé
 - **Gardée, mais en vue du fichier** : Rubriques part d'une rubrique (« qu'est-ce qui l'alimente ? »), Correspondance part des ~100 colonnes du fichier de paie (« où va chaque colonne ? »). Même donnée, deux entrées ; une modification faite dans l'une se voit dans l'autre.
 - Les colonnes viennent du fichier : **pas de création**. Trois groupes dépliables avec le total de novembre : **À traiter** (ni additionnées ni ignorées), **Additionnées**, **Ignorées** (repliée par défaut, décision déjà prise). Avis « N colonnes … leur montant n'est compté nulle part · Traiter » (ouvre la première).
 - Colonnes : Colonne du fichier (étiquette) · Rubrique (lien vers Rubriques) · Total novembre · Statut (Additionnée / À traiter / Ignorée).
-- Fiche : « Que faire de cette colonne ? » — L'additionner dans une rubrique (liste) ou L'ignorer ; contrôles (choix et rubrique obligatoires) ; s'applique aux prochains imports, y compris le fichier de novembre en attente.
+- Fiche : « Que faire de cette colonne ? » — L'additionner dans une rubrique (liste) ou L'ignorer ; contrôles (choix et rubrique obligatoires) ; s'applique aux fichiers de paie reçus ensuite ; un fichier déjà en attente a été lu avant le choix : après l'enregistrement, un avis invite à le renvoyer (Renseigner des données) pour qu'il en tienne compte (décision du 08/12 : pas de relecture automatique, le fichier envoyé à la main n'est pas conservé).
 - Backend à prévoir : état « ignorée volontairement » distinct de « non reconnue », total du dernier mois par colonne.
 
 ### 6.7 Sites (04/12)
@@ -164,7 +164,7 @@ L'ancienne page « Mois renseignés » disparaît. Ordre de la page : titre, sé
 **Présentation retenue** (retours du 04/12 : pas de cartes de chiffres, « ça sert à rien » ; tableau aux couleurs des tableaux de l'appli ; modification visible) : **aucune barre de filtres** (retour du 04/12 : les filtres de l'admin ne ressemblaient pas à ceux des rapports ; une dizaine de lignes se lisent d'un coup d'œil — Genesys Spark *Table filtering* et Polaris *Index table* : filtrer seulement si la liste peut être longue), donc en-tête = titre + phrase + « Nouveau site », puis l'avis de la paie s'il y a lieu, puis le tableau ; tableau au style `table.dense` du Budget réalisé (en-tête bleu nuit texte blanc, lignes de type dépliables en gras « ▾ Agences (5) », total d'employés dans la colonne, nombres à droite, lignes serrées) — style appliqué à toutes les listes ; lignes dépliables comme la Répartition des charges (ligne de type en gras bleu nuit avec ▾/▸ et total d'employés, dépliée par défaut ; sites en retrait sur fond gris) ; colonnes Site · Employés actifs · Noms dans le fichier de paie (étiquettes) · Statut ; bouton **« Modifier »** en fin de ligne.
 - **Avis au-dessus du tableau** quand le dernier fichier de paie contient un établissement inconnu (« CFAO EDEA, 7 salariés ») ; « Créer le site » ouvre la fiche « Nouveau site » pré-remplie (nom Edea, nom de paie CFAO EDEA) ; l'avis disparaît une fois le site créé.
 - **Formulaire revu (04/12)**, tient sans défilement à 900 px : plus de rubrique « Site » ni « Utilisation » (employés, lien « Voir » — Employés filtrés sur ce site, de même pour un service ; pas de lien pour un poste — et comptes limités passent dans la sous-ligne de l'en-tête) ; aides réduites à une ligne ; Type en groupe de boutons radio sans choix par défaut à la création ; noms de paie ajoutés par Entrée ou « Ajouter », mis en majuscules, doublons refusés sur place (« déjà rattaché à Garoua ») ; retrait au clavier ; contrôles à l'enregistrement (nom vide ou déjà pris, type manquant) affichés sous le champ ; Échap = Annuler ; « Désactiver » dans le pied à gauche, avec confirmation si des employés actifs y sont rattachés (sinon immédiat + Annuler 8 s) ; « Réactiver » pour un site inactif.
-- Backend à prévoir : liste des alias par site dans `GET /referentiels/site`, retrait d'un alias (`DELETE`), nombre d'employés actifs et de comptes limités par site.
+- Backend à prévoir : liste des alias par site dans `GET /referentiels/{dim}/liste`, retrait d'un alias (`DELETE`), nombre d'employés actifs et de comptes limités par site.
 - Correctif de la maquette valable pour toutes les listes : l'en-tête collant était décalé de 62 px (conteneur `overflow-x: auto`) et masquait la première ligne.
 
 ### 6.8 Utilisateurs (04/12) : écran actuel à l'identique
@@ -183,7 +183,7 @@ Même règle que Utilisateurs : copie de l'écran réel (`capture-donnees.cjs` �
 - États de chaque page : chargement (squelette, `aria-busy`), erreur + « Réessayer », liste vide.
 
 ## 7. Impacts
-- **Serveur** : `GET /admin/synthese` (chiffres et pastilles des 4 cartes, tableau « Données de l'année »), filtré par droit côté serveur ; Employés `GET /employes?du=&au=` (§6.5 bis) ; alias des sites, services et postes (§6.6, §6.7) ; état « ignorée » des colonnes de paie (§6.6 quater). Aucune migration pour la tranche 1.
+- **Serveur** : `GET /admin/synthese` (chiffres et pastilles des 4 cartes, tableau « Données de l'année »), filtré par droit côté serveur ; Employés `GET /salaries/presence?du=&au=` (§6.5 bis) ; alias des sites, services et postes (§6.6, §6.7) ; état « ignorée » des colonnes de paie (§6.6 quater). Aucune migration pour la tranche 1.
 - **Front** : fil d'Ariane avec sélecteur, page d'accueil « Administration », composant de liste partagé (tableau dense, tri, volet de fiche, contrôles, message d'annulation) ; pages réécrites dessus une à une.
 - **Adresses** : `/admin` = accueil ; `/admin/saisie?mois=` ; `/admin/donnees` (feuille) ; `/admin/employes?site=|service=|vue=` ; `/admin/sites`, `/admin/services`, `/admin/postes`, `/admin/rubriques`, `/admin/correspondance`, `/admin/utilisateurs`. Redirections : `/admin/referentiels` → `/admin/sites`, `/admin/colonnes` → `/admin/rubriques`, `/admin/imports` → mois concerné.
 - **Droits** : inchangés ; l'accès à `/admin` élargi à tout droit d'administration.
@@ -199,7 +199,7 @@ Ordre demandé par l'utilisateur (04/12) : accueil, puis Renseigner des données
 1. Accueil « Administration » + `GET /admin/synthese` (4 cartes, tableau « Données de l'année ») + fil d'Ariane avec sélecteur + accès `/admin` pour tout droit d'administration ; anciens onglets retirés ; Utilisateurs et Données inchangés sauf fil et h1.
 2. Renseigner des données (option B + sélecteur d'année + frise + tableau « Données du mois » avec les fichiers de paie du mois, ex-Imports de la paie).
 3. Interface de correction de la paie ([etude-parcours-paie.md](etude-parcours-paie.md) §7).
-4. Composant de liste partagé (§6.5), appliqué à Employés (filtres des rapports, cartes, Présence, `GET /employes?du=&au=`).
+4. Composant de liste partagé (§6.5), appliqué à Employés (filtres des rapports, cartes, Présence, `GET /salaries/presence?du=&au=`).
 5. Sites, Services, Postes (avis, groupes dépliables, noms de paie).
 6. Rubriques et Correspondance de la paie.
 
@@ -214,5 +214,15 @@ Tranche 1, implémentation (07/12) :
 - Carte « Renseigner des données » : « N à traiter » = mois non validés ayant au moins une donnée attendue ; bloquant = paie à corriger. La pastille « colonnes de paie sans rubrique » attend la tranche 6.
 - « Sans service » = employé payé le dernier mois dont la fiche n'a pas de service. « Établissement sans site » n'est pas compté par l'accueil : il reste porté par l'alerte d'import.
 - Sites, Services, Postes, Rubriques ont déjà leur adresse (`/admin/sites`…) et montrent l'écran commun actuel jusqu'aux tranches 5 et 6 ; `/admin/referentiels` y renvoie.
+- 07/12 : tranche 1 testée et validée par l'utilisateur (« fonctionnelle et me convient ») ; suite : tranche 2.
 
 Sources : Personio, nouvelle page d'accueil des paramètres (community.personio.com, *New in Personio: the new settings homepage*) ; Shopify, *Interstitial nav* (shopify.dev/docs/api/app-home/latest/patterns/compositions/interstitial-nav) ; NN/g, *Local navigation* (nngroup.com/articles/local-navigation) ; NN/g, *Mobile navigation patterns* (nngroup.com/articles/mobile-navigation-patterns) ; modules et forum Odoo sur le menu « Configuration » (apps.odoo.com, odoo.com/forum).
+
+Tranche 2, conception (07/12, décidée par défaut, mode commanditaire) :
+- Frise : `GET /admin/synthese?annee=&tous_mois=1` renvoie les 12 mois (l'accueil garde les seuls mois terminés) ; un mois non terminé sans aucune donnée s'affiche « À venir ». Mois par défaut : `mois_urgent` du serveur ; l'adresse `?annee=&mois=` est tenue à jour au clic (remplacement, pas d'empilement d'historique).
+- Ligne Paie : état du mois donné par la synthèse (Intégrée, À corriger, Fichier non lu, Mois à confirmer, Intégration en cours, À recevoir) ; détail = fichiers du dossier de paie du mois, le plus récent d'abord, les précédents en ligne secondaire ; action selon le fichier (Corriger, Voir, Analyser maintenant, Voir le rapport) ; sans fichier : « Importer l'export de paie » + liens secondaires « saisir dans l'application » et « modèle Excel vide » (anciens deux cartes, parcours inchangés).
+- Fichiers du dossier sans mois lisible (« Mois à choisir ») : avis au-dessus du tableau, avec le choix du mois de l'écran actuel ; ils n'ont pas de place dans la frise.
+- Lignes Pilotage : état calculé comme les anciennes cartes (`/saisies` par groupe, `/pilotage` pour les budgets) : Renseigné, « En partie (x sur y) », À renseigner ; groupes masqués sans droit (lecture des imports, marge) comme avant.
+- Publication automatique et « Actualiser » : sous le tableau (réglages du dossier de paie, pas des données du mois).
+- « Plusieurs mois » quitte le sélecteur : le modèle Excel sur plusieurs mois reste proposé en lien secondaire ; un fichier qui couvre plusieurs mois s'importe comme avant.
+- `/admin/imports` → `/admin/saisie` (mois le plus urgent) ; l'alerte d'import ouvre toujours directement le fichier.

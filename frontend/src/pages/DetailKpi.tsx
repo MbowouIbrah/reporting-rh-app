@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom'
 import { getAnnuel } from '../api/rapports'
 import type { Annuel, Cell, SerieMois, Val } from '../api/types'
 import { usePeut } from '../auth/AuthContext'
+import EntetePage, { OngletsPage } from '../components/EntetePage'
 import Etat, { etatErreur } from '../components/Etat'
 import { libelleComparaison, libelleCourant, nomValeur } from '../components/FiltresPeriode'
 import { useFiltres } from '../hooks/useFiltres'
@@ -406,36 +407,40 @@ export default function DetailKpi() {
 
   return (
     <section className={`page-ecran page-etroite detail-kpi${ann.isPlaceholderData ? ' maj' : ''}`} aria-busy={ann.isFetching || undefined}>
-      <p className="fil"><Link to={{ pathname: `/${racine}`, search }}>← Budget réalisé</Link> / {k.groupe} / {k.titre}</p>
-      <nav className="onglets-kpi" aria-label="Autres indicateurs">
-        {autorises.map((x) => (
-          <Link key={x.id} to={lien(x.id)} aria-current={x.id === k.id ? 'page' : undefined} ref={x.id === k.id ? montrer : undefined}>{x.titre}</Link>
-        ))}
-      </nav>
-      <div className="det-entete">
-        <div>
-          <h2>{k.titre}{d?.partiel && (
-            <span className="partiel-mention" title="Total incomplet : une case attendue n’est pas renseignée">partiel</span>
-          )}</h2>
-          {periode && (
-            <p className="sous">Cumul <strong>{periode}</strong>{sel
-              ? <> · <strong>{perTab}</strong> comparé à <strong>{perCmp}</strong></>
-              : perCmp && <> · comparé à <strong>{perCmp}</strong></>} · {portee}</p>
-          )}
-        </div>
-        <div className="actions">
-          <button type="button" className="bouton bouton-secondaire" onClick={exporter} disabled={!d}>Exporter (Excel)</button>
+      <EntetePage
+        fil={[{ lib: 'Budget réalisé', to: { pathname: `/${racine}`, search } }]}
+        titre={k.titre}
+        section="Budget réalisé"
+        statut={d?.partiel ? { ton: 'att', lib: 'Partiel', aide: 'Total incomplet : une case attendue n’est pas renseignée' } : undefined}
+        meta={<>Famille : {k.groupe}{periode && (
+          <> · Cumul <strong>{periode}</strong>{sel
+            ? <> · <strong>{perTab}</strong> comparé à <strong>{perCmp}</strong></>
+            : perCmp && <> · comparé à <strong>{perCmp}</strong></>} · {portee}</>
+        )}</>}
+        actions={<>
           <button type="button" className="bouton bouton-secondaire" onClick={copier}>{copie === pathname + search ? 'Lien copié' : 'Copier le lien'}</button>
-        </div>
-      </div>
+          <button type="button" className="bouton bouton-secondaire" onClick={exporter} disabled={!d}>Exporter (Excel)</button>
+        </>}
+        bas={
+          <OngletsPage
+            label="Autres indicateurs"
+            fin={
+              <nav className="pn" aria-label="Indicateur voisin">
+                <Link to={lien(prec.id)} aria-label={`Indicateur précédent : ${prec.titre}`} title={`Précédent : ${prec.titre}`}>‹</Link>
+                <Link to={lien(suiv.id)} aria-label={`Indicateur suivant : ${suiv.titre}`} title={`Suivant : ${suiv.titre}`}>›</Link>
+              </nav>
+            }
+          >
+            {autorises.map((x) => (
+              <Link key={x.id} to={lien(x.id)} aria-current={x.id === k.id ? 'page' : undefined} ref={x.id === k.id ? montrer : undefined}>{x.titre}</Link>
+            ))}
+          </OngletsPage>
+        }
+      />
       {f.erreur ? <Etat type={etatErreur(f.erreur)} onRetry={f.relancer} /> : f.vide && <Etat type="vide" />}
       {ann.error && !a && <Etat type={etatErreur(ann.error)} onRetry={() => ann.refetch()} />}
       {!a && !ann.error && !f.erreur && !f.vide && <Etat type="chargement" />}
       {d && <Contenu d={d} id={k.id} titre={k.titre} perTab={perTab} perCmp={perCmp} />}
-      <nav className="pied-nav" aria-label="Indicateur voisin">
-        <Link className="bouton bouton-secondaire" to={lien(prec.id)}>‹ {prec.titre}</Link>
-        <Link className="bouton bouton-secondaire" to={lien(suiv.id)}>{suiv.titre} ›</Link>
-      </nav>
     </section>
   )
 }

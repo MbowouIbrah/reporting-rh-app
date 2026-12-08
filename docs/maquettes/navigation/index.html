@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquette — navigation entre les pages</title>
+<link rel="stylesheet" href="../../../frontend/src/styles/tokens.css">
+<link rel="stylesheet" href="../../../frontend/src/styles/base.css">
+<style>
+  body { margin: 0; padding: 16px 24px 80px; background: var(--surface-sunken); font-family: var(--font-body); color: var(--ink); }
+  .commandes { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-bottom: 12px; padding: 10px 12px; background: var(--paper); border: 1px solid var(--rule); font-size: var(--fs-sm); }
+  .commandes b { color: var(--navy); }
+  .commandes label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  /* Navigateur simulé */
+  .nav-web { max-width: 1240px; margin: 0 auto; border: 1px solid var(--rule-strong); background: var(--paper); }
+  .nav-web.mobile { max-width: 390px; }
+  .adresse { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--rule-strong); background: var(--surface); font-size: var(--fs-sm); }
+  .adresse button { border: 1px solid var(--rule-strong); background: var(--paper); padding: 2px 10px; cursor: pointer; font: inherit; border-radius: 8px; }
+  .adresse code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 8px; background: var(--paper); border: 1px solid var(--rule); color: var(--muted); }
+  .onglet-web { padding: 4px 10px; font-size: var(--fs-xs); color: var(--muted); border-bottom: 1px solid var(--rule); }
+  .cadre { height: 560px; overflow: auto; padding: 12px 20px; background: var(--surface-sunken); position: relative; }
+  .mobile .cadre { padding: 10px 12px; }
+  .notes { max-width: 1240px; margin: 12px auto 0; padding: 10px 14px; background: var(--paper); border: 1px solid var(--rule); font-size: var(--fs-sm); }
+  .notes h3 { margin: 0 0 6px; font-size: var(--fs-sm); color: var(--navy); }
+  .notes ul { margin: 0; padding-left: 18px; } .notes li { margin: 2px 0; }
+  /* Coque de l'application (reprise de la barre réelle) */
+  .cadre, .mobile .cadre { padding: 0; height: 620px; }
+  .app-barre { display: flex; align-items: center; gap: 24px; padding: 0 20px; min-height: 52px; background: var(--paper); border-top: 3px solid var(--red); border-bottom: 1px solid var(--rule); }
+  .marque-sim { display: inline-flex; gap: 10px; align-items: center; font-weight: 700; color: var(--navy); font-size: var(--fs-md); white-space: nowrap; }
+  .marque-sim img { height: 22px; }
+  .app-barre nav { display: flex; gap: 4px; flex: 1; }
+  .app-barre nav a { padding: 6px 12px; border-radius: 8px; color: var(--navy-2); font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; }
+  .app-barre nav a.active { background: var(--navy); color: #fff; }
+  .app-menu { margin-left: auto; font-weight: 600; color: var(--navy); font-size: var(--fs-sm); }
+  .profil { margin-left: auto; width: 30px; height: 30px; display: grid; place-items: center; background: var(--navy-3); color: #fff; font-size: 12px; font-weight: 700; }
+  .mobile .app-barre { gap: 12px; padding: 0 12px; } .mobile .profil { margin-left: 0; }
+  .pg { padding: 16px 20px 24px; }
+  .mobile .pg { padding: 12px; }
+
+  /* En-tête de page proposé : bande blanche, fil, titre + statut, actions, contexte, onglets ou étapes */
+  .ph { position: sticky; top: 0; z-index: 20; background: var(--paper); border-bottom: 1px solid var(--rule-strong); transition: box-shadow .15s; }
+  .ph-in { padding: 14px 20px 0; }
+  .mobile .ph-in { padding: 10px 12px 0; }
+  .ph-fil ol { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+  .ph-fil li { display: inline-flex; align-items: center; color: var(--ink); font-weight: 600; }
+  .ph-fil li + li::before { content: '›'; margin: 0 8px; color: var(--muted-2); font-weight: 400; }
+  .ph-fil a { color: var(--navy-3); font-weight: 500; text-decoration: none; }
+  .ph-fil a:hover { text-decoration: underline; }
+  .soeurs { position: relative; display: inline-flex; }
+  .soeurs-btn { display: inline-flex; gap: 6px; align-items: center; padding: 2px 8px; margin: -2px 0; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; }
+  .soeurs-btn:hover { background: var(--surface-hover); } .soeurs-btn .chev { font-size: 10px; color: var(--muted); }
+  .soeurs .liste { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; min-width: 240px; padding: 6px 0; background: var(--paper); border: 1px solid var(--rule-strong); box-shadow: 0 12px 28px rgba(0,0,0,.14); }
+  .soeurs .liste h4 { margin: 8px 14px 4px; font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
+  .soeurs .liste a { display: block; padding: 7px 14px; color: var(--ink); text-decoration: none; font-weight: 500; }
+  .soeurs .liste a:hover { background: var(--surface-hover); }
+  .soeurs .liste a[aria-current] { font-weight: 700; color: var(--navy); box-shadow: inset 3px 0 0 var(--red); }
+  .parent { display: inline-flex; gap: 4px; align-items: center; color: var(--navy-3); font-weight: 600; text-decoration: none; font-size: var(--fs-sm); }
+  .ph-titre { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 24px; margin-top: 8px; }
+  .mobile .ph-titre { flex-direction: column; align-items: stretch; margin-top: 6px; }
+  .ph h1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; font-size: var(--fs-2xl); line-height: 1.2; font-weight: 700; color: var(--navy); letter-spacing: -.01em; }
+  .mobile .ph h1 { font-size: var(--fs-xl); }
+  .ph .meta { margin: 4px 0 0; color: var(--muted); font-size: var(--fs-sm); }
+  .ph .actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
+  .ph .actions .bouton, .barre-actions .bouton { padding: 8px 14px; font-size: var(--fs-sm); }
+  .mobile .ph .actions .bouton { flex: 1; }
+  .statut { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0; border: 1px solid transparent; white-space: nowrap; }
+  .statut::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .statut.att { background: var(--warning-soft); color: var(--warning); border-color: #f0dca6; }
+  .statut.ok { background: var(--success-soft); color: var(--success); border-color: #b9dfc6; }
+  .statut.neutre { background: var(--surface-hover); color: var(--navy-2); border-color: var(--rule-strong); }
+  .court { display: none; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
+  .ctx { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .filtre-btn { display: inline-flex; gap: 6px; align-items: center; padding: 5px 10px; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); font: inherit; font-size: var(--fs-sm); color: var(--ink); cursor: pointer; }
+  .filtre-btn span:first-child { color: var(--muted); } .filtre-btn span:last-child { font-size: 10px; color: var(--muted); }
+  .filtre-btn:hover { background: var(--surface-hover); }
+  .ph-fin { height: 16px; }
+  /* Onglets attachés au bas de l'en-tête */
+  .ph-onglets { display: flex; align-items: flex-end; gap: 12px; margin-top: 14px; }
+  .ph-onglets nav { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .ph-onglets nav a { padding: 9px 14px 10px; border-radius: 8px 8px 0 0; border-bottom: 3px solid transparent; color: var(--muted); font-weight: 600; font-size: var(--fs-sm); text-decoration: none; white-space: nowrap; }
+  .ph-onglets nav a:hover { color: var(--navy); background: var(--surface-hover); }
+  .ph-onglets nav a[aria-current] { color: var(--navy); border-bottom-color: var(--red); }
+  .pn { display: flex; gap: 4px; padding-bottom: 6px; }
+  .pn button { width: 32px; height: 30px; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); cursor: pointer; font-size: 16px; color: var(--navy); }
+  .pn button:hover { background: var(--surface-hover); }
+  /* Étapes de parcours : bande pleine largeur sous le titre */
+  .pas { display: flex; margin: 14px -20px 0; padding: 12px 20px; list-style: none; border-top: 1px solid var(--rule); background: var(--paper-2); }
+  .pas li { flex: 1; display: flex; align-items: center; min-width: 0; }
+  .pas li:last-child { flex: none; }
+  .pas li:not(:last-child)::after { content: ''; flex: 1; height: 2px; margin: 0 14px; background: var(--rule-strong); }
+  .pas li.faite::after { background: var(--success); }
+  .pas .et { display: inline-flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: inherit; }
+  .pas button.et { cursor: pointer; } .pas button.et:hover b { text-decoration: underline; }
+  .pas .num { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--rule-strong); background: var(--paper); color: var(--muted); font-size: 13px; font-weight: 700; }
+  .pas li.active .num { background: var(--navy); border-color: var(--navy); color: #fff; }
+  .pas li.faite .num { background: var(--success); border-color: var(--success); color: #fff; }
+  .pas .lib { display: grid; line-height: 1.25; white-space: nowrap; }
+  .pas .lib b { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+  .pas li.active .lib b, .pas li.faite .lib b { color: var(--ink); }
+  .pas .lib small { font-size: var(--fs-xs); color: var(--muted); }
+  .pas li.active .lib small { color: var(--navy-3); font-weight: 600; }
+  .pas-mob { margin: 12px -12px 0; padding: 10px 12px 12px; border-top: 1px solid var(--rule); background: var(--paper-2); font-size: var(--fs-sm); color: var(--muted); }
+  .pas-mob b { color: var(--navy); }
+  .segs { display: flex; gap: 4px; margin-top: 8px; } .segs i { flex: 1; height: 4px; background: var(--rule-strong); } .segs i.fait { background: var(--success); } .segs i.actif { background: var(--navy); }
+  /* En-tête réduit au défilement */
+  .ph.compact { box-shadow: 0 4px 14px rgba(14,17,38,.10); }
+  .ph.compact .ph-fil, .ph.compact .meta, .ph.compact .ctx, .ph.compact .pas, .ph.compact .pas-mob { display: none; }
+  .ph.compact .ph-titre { margin: 0; align-items: center; } .ph.compact .ph-in { padding-top: 10px; }
+  .ph.compact h1 { font-size: var(--fs-lg); } .ph.compact .court { display: inline; }
+  .ph.compact .ph-fin { height: 10px; } .ph.compact .ph-onglets { margin-top: 6px; }
+  .mobile .ph.compact .actions { display: none; }
+  /* Barre d'actions du parcours, collée en bas */
+  .barre-actions { position: sticky; bottom: 0; z-index: 15; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 10px 20px; background: var(--paper); border-top: 1px solid var(--rule-strong); box-shadow: 0 -4px 14px rgba(14,17,38,.06); }
+  .barre-actions > div:last-child { justify-self: end; } .ba-c { font-size: var(--fs-sm); color: var(--muted); }
+  .mobile .barre-actions { grid-template-columns: 1fr 1fr; padding: 10px 12px; } .mobile .ba-c { display: none; }
+  .mobile .barre-actions .bouton { width: 100%; }
+  /* Corps simulé */
+  .panneau-sim { background: var(--paper); border: 1px solid var(--rule); padding: 16px; min-height: 900px; }
+  .panneau-sim h2 { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0 0 14px; font-size: var(--fs-md); color: var(--navy); }
+  .squelette { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 16px; padding: 12px 0; border-top: 1px solid var(--rule); }
+  .squelette i { height: 10px; background: var(--paper-3); }
+  .mobile .squelette { grid-template-columns: 2fr 1fr; } .mobile .squelette i:nth-child(n+3) { display: none; }
+  .pied { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule-strong); }
+  .sortie { padding: 40px 20px; text-align: center; background: var(--paper); border: 1px solid var(--rule); }
+  .sortie p { margin: 0 0 12px; }
+  a { cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="commandes" role="group" aria-label="Commandes de la maquette">
+  <b>Écran :</b>
+  <label><input type="radio" name="ecran" value="admin"> Page Administration</label>
+  <label><input type="radio" name="ecran" value="saisie" checked> Saisie des montants</label>
+  <label><input type="radio" name="ecran" value="controle"> Contrôle de la paie</label>
+  <label><input type="radio" name="ecran" value="charges"> Charges, vue d’un axe</label>
+  <label><input type="radio" name="ecran" value="kpi"> Détail d’un indicateur</label>
+  <b>Afficher :</b>
+  <label><input type="radio" name="mode" value="actuel"> Actuel</label>
+  <label><input type="radio" name="mode" value="propose" checked> Proposé</label>
+  <b>Largeur :</b>
+  <label><input type="radio" name="larg" value="bureau" checked> Bureau</label>
+  <label><input type="radio" name="larg" value="mobile"> Mobile</label>
+</div>
+
+<div class="nav-web" id="web">
+  <div class="adresse">
+    <button type="button" id="prec" title="Bouton Précédent du navigateur">‹ Précédent</button>
+    <code id="url"></code>
+  </div>
+  <div class="onglet-web" id="titreWeb"></div>
+  <div class="cadre" id="cadre"></div>
+</div>
+<div class="notes" id="notes"></div>
+
+<script>
+const AXES = ['Types de charge', 'Sites', 'Services', 'Marques', 'Activité', 'Effectifs']
+const SLUG = { 'Types de charge': 'type', Sites: 'site', Services: 'service', Marques: 'marque', 'Activité': 'act', Effectifs: 'eff' }
+const KPI = [['effectif', 'Effectif moyen', 'Effectifs'], ['entrees', 'Entrées', 'Effectifs'], ['sorties', 'Sorties', 'Effectifs'],
+  ['masse', 'Masse salariale', 'Coûts'], ['hsup', 'Heures supplémentaires', 'Coûts'], ['absent', 'Absentéisme', 'Temps de travail']]
+const PAGES = [['Paie et données du mois', ['Renseigner des données', 'Données']], ['Personnes et accès', ['Employés', 'Utilisateurs']],
+  ['Paramétrage', ['Sites', 'Services', 'Postes', 'Rubriques', 'Correspondance de la paie']]]
+const ETAPES_P = ['Employés concernés', 'Saisie des montants', 'Vérification et enregistrement']
+const ETAPES_A = ['Choix du mois', ...ETAPES_P]
+
+let ui = { ecran: 'saisie', mode: 'propose', mobile: false, menu: false }
+const INIT = { admin: { page: 'Sites' }, saisie: { e: 1 }, controle: { ok: false }, charges: { axe: 'Sites' }, kpi: { i: 0 }, sortie: {} }
+let s = structuredClone(INIT[ui.ecran]), hist = [], ecranCourant = ui.ecran
+const $ = (q) => document.querySelector(q)
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+/* Navigation : « aller » empile l'adresse (Précédent du navigateur la retrouve), « changer » non (état interne, comme dans l'appli actuelle). */
+function aller(n) { hist.push({ ecran: ecranCourant, s: structuredClone(s) }); s = { ...s, ...n }; ui.menu = false; $('#cadre').scrollTop = 0; rendre() }
+function changer(n) { s = { ...s, ...n }; ui.menu = false; rendre() }
+function bouger(n) { (ui.mode === 'propose' ? aller : changer)(n) }
+function precedent() {
+  ui.menu = false
+  if (hist.length) { const h = hist.pop(); ecranCourant = h.ecran; s = h.s } else { ecranCourant = 'sortie'; s = {} }
+  $('#cadre').scrollTop = 0; rendre()
+}
+window.aller = aller; window.bouger = bouger
+
+function url() {
+  const p = ui.mode === 'propose'
+  switch (ecranCourant) {
+    case 'admin': return '/admin/' + s.page.toLowerCase().replace(/ .*/, '')
+    case 'saisie': return p ? '/admin/saisie/2026-10/' + ['employes', 'montants', 'verification'][s.e] : '/admin/saisie'
+    case 'controle': return p ? '/admin/saisie/2026-09/paie' : '/admin/saisie'
+    case 'charges': return '/charges?du=2026-10#' + SLUG[s.axe]
+    case 'kpi': return '/budget-realise/' + KPI[s.i][0] + '?du=2026-10'
+    default: return '/admin'
+  }
+}
+function titreWeb() {
+  const p = ui.mode === 'propose'
+  const t = { admin: s.page + ' · Administration', saisie: 'Saisie d’octobre 2026 · Administration', controle: 'Paie de septembre 2026 · Administration',
+    charges: s.axe + ' · Répartition des charges', kpi: (KPI[s.i] || [])[1] + ' · Budget réalisé', sortie: 'Administration' }[ecranCourant]
+  if (!p && !['admin', 'saisie', 'controle', 'sortie'].includes(ecranCourant)) return 'Reporting RH'
+  return t + ' · Reporting RH'
+}
+
+/* ---------- Coque de l’application ---------- */
+const MENU = ['Budget réalisé', 'Graphes', 'Répartition des charges', 'Individuel', 'Administration']
+const RUBRIQUE = { admin: 'Administration', saisie: 'Administration', controle: 'Administration', charges: 'Répartition des charges', kpi: 'Budget réalisé', sortie: 'Administration' }
+function barreAppli() {
+  const actif = RUBRIQUE[ecranCourant]
+  return `<div class="app-barre"><span class="marque-sim"><img src="../../../frontend/public/images/cfao_logo.png" alt="CFAO">Reporting RH</span>
+    ${ui.mobile ? '<span class="app-menu">☰ Menu</span>' : `<nav aria-label="Rapports">${MENU.map((m) => `<a class="${m === actif ? 'active' : ''}">${m}</a>`).join('')}</nav>`}
+    <span class="profil" title="Profil">AD</span></div>`
+}
+
+/* ---------- Composants proposés ---------- */
+function fil(crumbs, soeurs) {
+  if (ui.mobile) {
+    const par = crumbs[crumbs.length - 2]
+    return `<nav class="ph-fil" aria-label="Fil d’Ariane"><a class="parent" onclick="${par.go}">‹ ${esc(par.lib)}</a></nav>`
+  }
+  const items = crumbs.map((c, i) => {
+    if (i < crumbs.length - 1) return `<li><a onclick="${c.go}">${esc(c.lib)}</a></li>`
+    if (!soeurs) return `<li><span aria-current="page">${esc(c.lib)}</span></li>`
+    const liste = soeurs.map(([g, ps]) => (g ? `<h4>${esc(g)}</h4>` : '') + ps.map(([lib, go]) =>
+      `<a onclick="${go}" ${lib === c.lib ? 'aria-current="page"' : ''}>${esc(lib)}</a>`).join('')).join('')
+    return `<li><span class="soeurs"><button type="button" class="soeurs-btn" aria-current="page" aria-haspopup="true" aria-expanded="${ui.menu}" title="Aller à une autre page de la même rubrique" onclick="event.stopPropagation();ui.menu=!ui.menu;rendre()">${esc(c.lib)}<span class="chev" aria-hidden="true">▼</span></button>
+      ${ui.menu ? `<span class="liste" onclick="event.stopPropagation()">${liste}</span>` : ''}</span></li>`
+  }).join('')
+  return `<nav class="ph-fil" aria-label="Fil d’Ariane"><ol>${items}</ol></nav>`
+}
+function etapes(libs, actif, goFn) {
+  if (ui.mobile) return `<div class="pas-mob">Étape ${actif + 1} sur ${libs.length} · <b>${esc(libs[actif])}</b><div class="segs" aria-hidden="true">${libs.map((_, i) => `<i class="${i < actif ? 'fait' : i === actif ? 'actif' : ''}"></i>`).join('')}</div></div>`
+  return `<ol class="pas" aria-label="Étapes du parcours">${libs.map((l, i) => {
+    const st = i < actif ? 'faite' : i === actif ? 'active' : ''
+    const dedans = `<span class="num" aria-hidden="true">${i < actif ? '✓' : i + 1}</span><span class="lib"><b>${esc(l)}</b><small>${i < actif ? 'Terminée' : i === actif ? 'En cours' : 'À venir'}</small></span>`
+    const et = i < actif && goFn ? `<button type="button" class="et" onclick="${goFn(i)}" title="Revenir à cette étape">${dedans}</button>` : `<span class="et">${dedans}</span>`
+    return `<li class="${st}" ${i === actif ? 'aria-current="step"' : ''}>${et}</li>`
+  }).join('')}</ol>`
+}
+function entete({ crumbs, soeurs, titre, statut, court, meta, actions, ctx, onglets, pas }) {
+  return `<header class="ph" id="ent"><div class="ph-in">
+    ${fil(crumbs, soeurs)}
+    <div class="ph-titre"><div><h1 tabindex="-1">${esc(titre)}${statut || ''}${court ? `<span class="court">${court}</span>` : ''}</h1>${meta ? `<p class="meta">${meta}</p>` : ''}</div>
+    ${actions ? `<div class="actions">${actions}</div>` : ''}</div>
+    ${ctx ? `<div class="ctx">${ctx}</div>` : ''}${pas || ''}${onglets || ''}${pas || onglets ? '' : '<div class="ph-fin"></div>'}
+  </div></header>`
+}
+const statut = (cls, t) => ` <span class="statut ${cls}">${t}</span>`
+const filtre = (lab, val) => `<button type="button" class="filtre-btn"><span>${lab}</span><b>${val}</b><span aria-hidden="true">▼</span></button>`
+const onglets = (items, actifI, label, extra) => `<div class="ph-onglets"><nav aria-label="${label}">${items.map(([lib, go], i) =>
+  `<a onclick="${go}" ${i === actifI ? 'aria-current="page"' : ''}>${esc(lib)}</a>`).join('')}</nav>${extra || ''}</div>`
+const barreActions = (g, c, d) => `<div class="barre-actions"><div>${g}</div><div class="ba-c">${c}</div><div>${d}</div></div>`
+const ADMIN = { lib: 'Administration', go: 'aller({})' }
+const pg = (t) => `<div class="pg">${t}</div>`
+const corps = (t) => `<section class="panneau-sim"><h2>${t}</h2>${'<div class="squelette"><i></i><i></i><i></i><i></i></div>'.repeat(10)}</section>`
+const sortie = () => `<div class="sortie"><p><b>Accueil de l’Administration</b></p><p>Le bouton Précédent du navigateur a fait sortir du parcours : l’étape en cours n’est plus affichée.</p>
+  <button class="bouton bouton-secondaire" onclick="choisir(ui.ecran)">Recommencer</button></div>`
+const AXE_TITRE = { 'Types de charge': 'type de charge', Sites: 'site', Services: 'service', Marques: 'marque', 'Activité': 'activité', Effectifs: 'effectif' }
+
+/* ---------- Écrans ---------- */
+const ECRANS = {
+  admin: {
+    actuel: () => `<nav class="fil" aria-label="Fil d’Ariane"><a>Administration</a><span class="sep">›</span><button class="selecteur">${esc(s.page)} <span>▾</span></button></nav>
+      <header class="admin-entete"><div><h1 class="bandeau-titre">${esc(s.page.toUpperCase())}</h1><p>Lieux de travail des employés.</p></div><div class="droite"><button class="bouton bouton-primaire">Ajouter</button></div></header>${corps('Tableau des sites')}`,
+    propose: () => entete({ crumbs: [ADMIN, { lib: s.page }], soeurs: PAGES.map(([g, ps]) => [g, ps.map((p) => [p, `aller({page:'${p}'})`])]),
+      titre: s.page, meta: 'Lieux de travail des employés.', actions: '<button class="bouton bouton-primaire">＋ Ajouter</button>' }) + pg(corps('Liste')),
+    notes: ['Fil gardé ; le dernier élément est un sélecteur (▼) pour passer d’une page de paramétrage à l’autre sans revenir à l’accueil.',
+      'Titre en casse normale, plus grand ; une seule action principale (rouge) à droite.', 'Mobile : le fil devient « ‹ Administration ».'],
+  },
+  saisie: {
+    actuel: () => `<div class="barre-parcours"><button class="barre-retour" onclick="${s.e ? 'bouger({e:' + (s.e - 1) + '})' : 'precedentInterne()'}">← ${esc(ETAPES_A[s.e])}</button>
+      <ol class="saisie-etapes">${ETAPES_A.map((l, i) => `<li class="${i < s.e + 1 ? 'faite' : i === s.e + 1 ? 'active' : ''}"><span class="saisie-etape-num">${i < s.e + 1 ? '✓' : i + 1}</span>${l}</li>`).join('')}</ol></div>
+      <h2 class="bandeau-titre">${['EMPLOYÉS CONCERNÉS', 'SAISIE DES MONTANTS', 'VÉRIFICATION'][s.e]} — OCTOBRE 2026</h2>
+      ${corps('Contenu de l’étape « ' + ETAPES_P[s.e] + ' »')}
+      <div class="pied"><span></span>${s.e < 2 ? `<button class="bouton bouton-primaire" onclick="bouger({e:${s.e + 1}})">Continuer</button>` : '<button class="bouton bouton-primaire">Enregistrer</button>'}</div>`,
+    propose: () => entete({ crumbs: [ADMIN, { lib: 'Renseigner des données', go: 'aller({})' }, { lib: 'Saisie d’octobre 2026' }],
+      titre: 'Saisie d’octobre 2026', statut: s.e === 2 ? statut('ok', 'Prête à enregistrer') : statut('neutre', 'Brouillon'), court: `Étape ${s.e + 1} sur 3`,
+      meta: 'Montants hors paie (primes, avantages, frais) · 12 employés concernés',
+      pas: etapes(ETAPES_P, s.e, (i) => `aller({e:${i}})`) })
+      + pg(corps(ETAPES_P[s.e]))
+      + barreActions(s.e ? `<button class="bouton bouton-secondaire" onclick="aller({e:${s.e - 1}})">‹ Précédent</button>` : '',
+        s.e < 2 ? `Suivante : ${ETAPES_P[s.e + 1]}` : 'Dernière étape',
+        s.e < 2 ? `<button class="bouton bouton-primaire" onclick="aller({e:${s.e + 1}})">Continuer ›</button>` : '<button class="bouton bouton-primaire">Enregistrer la saisie</button>'),
+    notes: ['Étapes en bande pleine largeur sous le titre (terminée / en cours / à venir) ; étapes terminées cliquables.',
+      'Boutons du parcours dans une barre collée en bas : toujours visibles, même au milieu d’un long tableau.',
+      'Chaque étape a son adresse : Précédent du navigateur = étape précédente ; une actualisation garde l’étape.',
+      'Faites défiler : l’en-tête se réduit à une ligne (titre, statut, « Étape n sur 3 »).'],
+  },
+  controle: {
+    actuel: () => `<div class="bande-controle"><div><div class="barre-parcours"><button class="barre-retour" onclick="precedentInterne()">← Renseigner des données</button></div>
+      <h2 class="bandeau-titre">CONTRÔLE DE LA PAIE — SEPTEMBRE 2026</h2>
+      <p class="note bandeau-sous">BrutFinal0926.csv · reçu le 07/12/2026 à 17:13 · 168 lignes · <a class="bouton bouton-lien">⭳ Rapport d’anomalies</a></p></div>
+      <ol class="saisie-etapes"><li class="faite"><span class="saisie-etape-num">✓</span>Réception</li><li class="faite"><span class="saisie-etape-num">✓</span>Lecture du fichier</li>
+      <li class="active"><span class="saisie-etape-num">3</span>Traitement des anomalies</li><li><span class="saisie-etape-num">4</span>Intégration</li></ol></div>${corps('Groupes d’anomalies')}`,
+    propose: () => entete({ crumbs: [ADMIN, { lib: 'Renseigner des données', go: 'aller({})' }, { lib: 'Paie de septembre 2026' }],
+      titre: 'Paie de septembre 2026', statut: s.ok ? statut('ok', 'Prête à intégrer') : statut('att', '12 anomalies à traiter'), court: 'Étape 2 sur 3',
+      meta: 'BrutFinal0926.csv · reçu le 07/12/2026 à 17:13 · 168 lignes',
+      actions: '<button class="bouton bouton-secondaire">⭳ Rapport d’anomalies</button><button class="bouton bouton-secondaire">Remplacer le fichier</button>',
+      pas: etapes(['Lecture du fichier', 'Traitement des anomalies', 'Intégration'], 1, () => 'aller({})') })
+      + pg(corps(`Groupes d’anomalies <button class="bouton bouton-secondaire" style="padding:4px 10px;font-size:var(--fs-xs)" onclick="changer({ok:${!s.ok}})">${s.ok ? 'Simuler : 12 à traiter' : 'Simuler : tout est traité'}</button>`))
+      + barreActions('', s.ok ? 'Toutes les anomalies sont traitées' : '12 anomalies restent à traiter avant l’intégration',
+        `<button class="bouton bouton-primaire" ${s.ok ? '' : 'disabled'}>Intégrer la paie ›</button>`),
+    notes: ['Même en-tête que la saisie : fil, titre, statut coloré (à traiter / prête), fichier en ligne de contexte, actions secondaires à droite.',
+      '« Réception » retiré des étapes : le fichier est déjà là quand on arrive ici.', 'L’action finale « Intégrer la paie » reste visible en bas et s’active quand tout est traité.',
+      'Le lien reçu par e-mail ou par la cloche ouvre directement cette page.'],
+  },
+  charges: {
+    actuel: () => `<div class="fil-nav"><button class="bouton bouton-secondaire petit" onclick="precedentInterne()">← Retour</button><span class="fil-sep"></span>
+      <nav aria-label="Fil d'Ariane"><ol><li><a>Répartition des charges</a></li><li aria-current="page">${esc(s.axe)}</li></ol></nav>
+      <p class="fil-ctx">octobre 2026<span class="sep-ctx">comparé à</span>septembre 2026</p></div>${corps('Tableau de l’axe « ' + esc(s.axe) + ' »')}`,
+    propose: () => entete({ crumbs: [{ lib: 'Répartition des charges', go: 'aller({})' }, { lib: s.axe }],
+      titre: 'Charges par ' + AXE_TITRE[s.axe], actions: '<button class="bouton bouton-secondaire">⭳ Exporter (Excel)</button>',
+      ctx: filtre('Période', 'octobre 2026') + filtre('Comparé à', 'septembre 2026') + filtre('Périmètre', 'tout'),
+      onglets: onglets(AXES.map((a) => [a, `aller({axe:'${a}'})`]), AXES.indexOf(s.axe), 'Axes d’analyse') })
+      + pg(corps('Tableau de l’axe « ' + esc(s.axe) + ' »')),
+    notes: ['Les 6 axes deviennent des onglets visibles (au lieu d’un ▾ caché) : on voit d’un coup d’œil ce qu’on peut analyser.',
+      'Période, comparaison et périmètre sont des boutons de filtre, pas du texte : on comprend qu’on peut les changer.',
+      'Bouton « ← Retour » retiré : il doublait le fil. Les onglets restent visibles quand l’en-tête se réduit.'],
+  },
+  kpi: {
+    actuel: () => `<section class="detail-kpi"><p class="fil"><a>← Budget réalisé</a> / ${KPI[s.i][2]} / ${KPI[s.i][1]}</p>
+      <nav class="onglets-kpi">${KPI.map((k, i) => `<a onclick="bouger({i:${i}})" ${i === s.i ? 'aria-current="page"' : ''}>${k[1]}</a>`).join('')}</nav></section>
+      <h2 class="bandeau-titre" style="margin-top:12px">${KPI[s.i][1].toUpperCase()}</h2>${corps('Graphique et tableau')}${pied()}`,
+    propose: () => {
+      const n = KPI.length, p = (s.i - 1 + n) % n, sv = (s.i + 1) % n
+      return entete({ crumbs: [{ lib: 'Budget réalisé', go: 'aller({})' }, { lib: KPI[s.i][1] }],
+        titre: KPI[s.i][1], meta: 'Famille : ' + KPI[s.i][2],
+        actions: '<button class="bouton bouton-secondaire">Copier le lien</button><button class="bouton bouton-secondaire">⭳ Exporter (Excel)</button>',
+        ctx: filtre('Période', 'octobre 2026') + filtre('Comparé à', 'octobre 2025'),
+        onglets: onglets(KPI.map((k, i) => [k[1], `aller({i:${i}})`]), s.i, 'Indicateurs',
+          ui.mobile ? '' : `<div class="pn"><button type="button" onclick="aller({i:${p}})" title="Précédent : ${KPI[p][1]}" aria-label="Indicateur précédent : ${KPI[p][1]}">‹</button><button type="button" onclick="aller({i:${sv}})" title="Suivant : ${KPI[sv][1]}" aria-label="Indicateur suivant : ${KPI[sv][1]}">›</button></div>`) })
+        + pg(corps('Graphique et tableau'))
+    },
+    notes: ['Onglets soulignés attachés à l’en-tête, au lieu de pastilles flottantes ; ‹ › en bout de ligne pour passer d’un indicateur à l’autre.',
+      'Le fil devient un vrai fil ; la famille (ex. « Effectifs ») passe en ligne de contexte car ce n’est pas une page.',
+      'Période et comparaison en boutons de filtre, au même endroit que dans la Répartition des charges.'],
+  },
+}
+function pied() {
+  const n = KPI.length, p = (s.i - 1 + n) % n, sv = (s.i + 1) % n
+  return `<div class="pied"><button class="bouton bouton-secondaire" onclick="bouger({i:${p}})">‹ ${KPI[p][1]}</button><button class="bouton bouton-secondaire" onclick="bouger({i:${sv}})">${KPI[sv][1]} ›</button></div>`
+}
+window.changer = changer
+window.precedentInterne = () => { ecranCourant = 'sortie'; s = {}; rendre() }
+window.choisir = (e) => { ui.ecran = e; ecranCourant = e; s = structuredClone(INIT[e]); hist = []; ui.menu = false; $('#cadre').scrollTop = 0; rendre() }
+
+function rendre() {
+  const def = ECRANS[ecranCourant], c = $('#cadre'), y = c.scrollTop
+  $('#web').classList.toggle('mobile', ui.mobile)
+  c.innerHTML = barreAppli() + (ecranCourant === 'sortie' ? pg(sortie()) : ui.mode === 'propose' ? def.propose() : pg(def.actuel()))
+  c.scrollTop = y
+  $('#url').textContent = 'reporting-rh' + url()
+  $('#titreWeb').textContent = '▢ ' + titreWeb()
+  const d = ECRANS[ui.ecran]
+  $('#notes').innerHTML = `<h3>Ce qui change sur cet écran</h3><ul>${d.notes.map((n) => `<li>${n}</li>`).join('')}</ul>`
+  const ent = $('#ent')
+  const compacter = () => { if (!ent) return; const t = c.scrollTop; if (t > 160) ent.classList.add('compact'); else if (t < 60) ent.classList.remove('compact') }
+  c.onscroll = compacter; compacter()
+}
+document.querySelectorAll('[name=ecran]').forEach((r) => r.onchange = () => choisir(r.value))
+document.querySelectorAll('[name=mode]').forEach((r) => r.onchange = () => { ui.mode = r.value; choisir(ui.ecran) })
+document.querySelectorAll('[name=larg]').forEach((r) => r.onchange = () => { ui.mobile = r.value === 'mobile'; rendre() })
+$('#prec').onclick = precedent
+document.addEventListener('click', () => { if (ui.menu) { ui.menu = false; rendre() } })
+rendre()
+</script>
+</body>
+</html>

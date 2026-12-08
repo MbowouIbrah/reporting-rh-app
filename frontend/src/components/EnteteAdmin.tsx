@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ToucheReact, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import EntetePage, { useTitrePage, type TonStatut } from './EntetePage'
 
 /** Droits qui ouvrent l'Administration : un seul suffit pour l'accueil `/admin`. */
 export const DROITS_ADMIN = ['saisie:write', 'users:write', 'referentiel:write']
@@ -29,16 +30,10 @@ export const PAGES_ADMIN: DefPage[] = [
 export const accesAdmin = (can: (perm: string) => boolean) => (DROITS_ADMIN.some(can) ? '/admin' : undefined)
 
 /** `<title>` des pages d'administration : « Page · Administration · Reporting RH ». */
-export function useTitreAdmin(lib?: string) {
-  useEffect(() => {
-    const avant = document.title
-    document.title = `${lib ? `${lib} · ` : ''}Administration · Reporting RH`
-    return () => { document.title = avant }
-  }, [lib])
-}
+export const useTitreAdmin = (lib?: string) => useTitrePage(lib, 'Administration')
 
-/** Fil d'Ariane « Administration › Page ▾ » : le nom de la page ouvre la liste groupée des autres pages permises. */
-export function FilAdmin({ page }: { page: PageAdmin }) {
+/** Dernier élément du fil « Administration › Page ▼ » : le nom de la page ouvre la liste groupée des autres pages permises. */
+function SoeursAdmin({ page }: { page: PageAdmin }) {
   const { can } = useAuth()
   const [ouvert, setOuvert] = useState(false)
   const zone = useRef<HTMLElement>(null)
@@ -66,60 +61,57 @@ export function FilAdmin({ page }: { page: PageAdmin }) {
   }
 
   return (
-    <nav
-      className="fil"
-      aria-label="Fil d’Ariane"
+    <span
+      className="soeurs"
       ref={zone}
       onBlur={(e) => { if (!zone.current?.contains(e.relatedTarget as Node)) setOuvert(false) }}
     >
-      <Link to="/admin">Administration</Link>
-      <span className="sep" aria-hidden="true">›</span>
       <button
         ref={bouton}
         type="button"
-        className="selecteur"
+        className="soeurs-btn"
+        aria-current="page"
         aria-expanded={ouvert}
         aria-controls="menu-pages-admin"
+        title="Aller à une autre page de l’Administration"
         onClick={() => setOuvert((o) => !o)}
       >
-        {courante.lib} <span aria-hidden="true">▾</span>
+        {courante.lib}<span className="chev" aria-hidden="true">▼</span>
       </button>
-      <div className="menu-pages" id="menu-pages-admin" hidden={!ouvert} ref={menu} onKeyDown={fleches}>
-        <div className="groupes">
-          {GROUPES_ADMIN.map((g, gi) => {
-            const ps = PAGES_ADMIN.filter((p) => p.groupe === gi && can(p.perm))
-            if (!ps.length) return null
-            return (
-              <div className="groupe-pages" key={g}>
-                <h3>{g}</h3>
-                {ps.map((p) => (
-                  <Link key={p.id} to={p.to} aria-current={p.id === page ? 'page' : undefined} onClick={() => setOuvert(false)}>
-                    <b>{p.lib}</b><span className="chev" aria-hidden="true">›</span>
-                  </Link>
-                ))}
-              </div>
-            )
-          })}
-        </div>
+      <div className="liste" id="menu-pages-admin" hidden={!ouvert} ref={menu} onKeyDown={fleches}>
+        {GROUPES_ADMIN.map((g, gi) => {
+          const ps = PAGES_ADMIN.filter((p) => p.groupe === gi && can(p.perm))
+          if (!ps.length) return null
+          return (
+            <div key={g}>
+              <h3>{g}</h3>
+              {ps.map((p) => (
+                <Link key={p.id} to={p.to} aria-current={p.id === page ? 'page' : undefined} onClick={() => setOuvert(false)}>
+                  {p.lib}
+                </Link>
+              ))}
+            </div>
+          )
+        })}
       </div>
-    </nav>
+    </span>
   )
 }
 
-/** En-tête d'une page d'administration : fil d'Ariane, titre (même libellé que le sélecteur), phrase, actions à droite. */
-export default function EnteteAdmin({ page, phrase, droite }: { page: PageAdmin; phrase?: ReactNode; droite?: ReactNode }) {
+/** En-tête d'une page d'administration : fil « Administration › Page ▼ », titre (même libellé), phrase, actions à droite. */
+export default function EnteteAdmin({ page, phrase, droite, statut }: {
+  page: PageAdmin; phrase?: ReactNode; droite?: ReactNode; statut?: { ton: TonStatut; lib: string }
+}) {
   const lib = PAGES_ADMIN.find((p) => p.id === page)!.lib
-  useTitreAdmin(lib)
   return (
-    <>
-      <FilAdmin page={page} />
-      <header className="admin-entete">
-        <div>
-          <h1 className="bandeau-titre">{lib.toUpperCase()}</h1>
-          {phrase && <p>{phrase}</p>}
-        </div>
-        {droite && <div className="droite">{droite}</div>}
-      </header>
-    </>
+    <EntetePage
+      fil={[{ lib: 'Administration', to: '/admin' }]}
+      courante={<SoeursAdmin page={page} />}
+      titre={lib}
+      statut={statut}
+      meta={phrase}
+      actions={droite}
+      section="Administration"
+    />
   )
 }

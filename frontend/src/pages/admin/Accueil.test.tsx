@@ -16,7 +16,7 @@ const SYNTHESE: Synthese = {
       { mois: 2, paie: 'ok', financier: 'att', activite: 'ok', objectifs: 'ok', budgets: 'ok', etat: 'incomplet', valide_le: null },
       { mois: 3, paie: 'ko', financier: 'vide', activite: 'vide', objectifs: 'vide', budgets: 'vide', etat: 'a_corriger', valide_le: null },
     ],
-    mois_urgent: 3,
+    mois_ecoules: 11, mois_urgent: 3,
     aucune_paie: false,
   },
   employes: { annee: 2026, mois: 3, actifs: 154, arrivees: 3, departs: 1, sans_service: 2 },
@@ -29,7 +29,7 @@ const carte = (titre: string) => screen.getByRole('link', { name: titre }).close
 test('quatre cartes qui naviguent, problèmes en pastilles, tableau des mois', async () => {
   monter(<Accueil />, TOUS, () => SYNTHESE)
   await screen.findByRole('link', { name: 'Renseigner des données' })
-  expect(screen.getByRole('heading', { level: 1, name: 'ADMINISTRATION' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'Administration' })).toBeInTheDocument()
   expect(document.title).toBe('Administration · Reporting RH')
 
   const d = carte('Renseigner des données')

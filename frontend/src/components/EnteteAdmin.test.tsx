@@ -8,12 +8,14 @@ afterEach(() => vi.restoreAllMocks())
 
 const TOUS = ['saisie:write', 'users:write', 'referentiel:write']
 
-test('fil « Administration › Page ▾ », h1 et titre de l’onglet', async () => {
+test('fil « Administration › Page ▼ », h1 focalisé et titre de l’onglet', async () => {
   monter(<RequireAuth><EnteteAdmin page="correspondance" phrase="Aide." /></RequireAuth>, TOUS, () => ({}), '/admin/correspondance')
   const fil = await screen.findByRole('navigation', { name: 'Fil d’Ariane' })
   expect(within(fil).getByRole('link', { name: 'Administration' })).toHaveAttribute('href', '/admin')
   expect(within(fil).getByRole('button', { name: /Correspondance de la paie/ })).toHaveAttribute('aria-expanded', 'false')
-  expect(screen.getByRole('heading', { level: 1, name: 'CORRESPONDANCE DE LA PAIE' })).toBeInTheDocument()
+  const h1 = screen.getByRole('heading', { level: 1, name: 'Correspondance de la paie' })
+  expect(h1).toHaveFocus()
+  expect(screen.getByText('Aide.')).toBeInTheDocument()
   expect(document.title).toBe('Correspondance de la paie · Administration · Reporting RH')
 })
 
@@ -24,7 +26,7 @@ test('le sélecteur liste les pages permises par groupe ; flèches, Échap', asy
   expect(bouton).toHaveAttribute('aria-expanded', 'true')
   const groupes = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
   expect(groupes).toEqual(['Paie et données du mois', 'Personnes et accès', 'Paramétrage'])
-  const liens = screen.getAllByRole('link').filter((a) => a.closest('.menu-pages'))
+  const liens = screen.getAllByRole('link').filter((a) => a.closest('.liste'))
   expect(liens.map((a) => a.getAttribute('href'))).toEqual([
     '/admin/saisie', '/admin/donnees', '/admin/employes', '/admin/utilisateurs',
     '/admin/sites', '/admin/services', '/admin/postes', '/admin/rubriques', '/admin/correspondance',

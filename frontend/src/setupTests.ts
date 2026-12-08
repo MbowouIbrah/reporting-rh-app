@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { configure } from '@testing-library/react'
+import { vi, afterEach } from 'vitest'
 import { connexionRetablie } from './lib/etatConnexion'
 import { viderPartage } from './lib/filtresPartages'
 
@@ -12,4 +13,8 @@ beforeEach(() => {
   connexionRetablie()
   sessionStorage.clear()
   localStorage.clear()
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })

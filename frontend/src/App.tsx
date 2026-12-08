@@ -16,7 +16,10 @@ import Accueil from './pages/admin/Accueil'
 import Correspondance from './pages/admin/Correspondance'
 import Donnees from './pages/admin/Donnees'
 import Employes from './pages/admin/Employes'
-import Referentiels from './pages/admin/Referentiels'
+import Postes from './pages/admin/Postes'
+import Rubriques from './pages/admin/Rubriques'
+import Services from './pages/admin/Services'
+import Sites from './pages/admin/Sites'
 import Saisie from './pages/admin/Saisie'
 import Utilisateurs from './pages/admin/Utilisateurs'
 import Resume from './pages/Resume'
@@ -111,18 +114,21 @@ export default function App() {
             </RequireAuth>
           }
         />
-        {(['sites', 'services', 'postes', 'rubriques'] as const).map((page) => (
+        {([['sites', Sites], ['services', Services], ['postes', Postes], ['rubriques', Rubriques]] as const).map(([page, Page]) => (
           <Route
             key={page}
             path={`/admin/${page}`}
             element={
               <RequireAuth perm="referentiel:write">
-                <Referentiels page={page} />
+                <Page />
               </RequireAuth>
             }
           />
         ))}
         <Route path="/admin/referentiels" element={<Navigate to="/admin/sites" replace />} />
+        {/* Ancienne page « Imports de la paie » : fondue dans « Renseigner des données », ouverte sur le mois le plus urgent. */}
+        <Route path="/admin/imports" element={<Navigate to="/admin/saisie" replace />} />
+        <Route path="/admin/colonnes" element={<Navigate to="/admin/rubriques" replace />} />
         <Route
           path="/admin/correspondance"
           element={
