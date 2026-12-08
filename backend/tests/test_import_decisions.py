@@ -99,6 +99,14 @@ def test_mutation_propose_la_valeur_enregistree_puis_acceptee(make_client):
     assert mut[0]["proposition"] == {"valeur": "SAV PL", "periode": "janvier 2026", "mois": "février 2026"}
     sim = c.post(f"{API}/imports/{lot['id']}/decisions", json={"ignores": ["2|Service"], "simuler": True})
     assert not any(a["code"] == "MUTATION" for a in sim.json()["anomalies"])
+    # Autre valeur choisie dans la liste, point accepté dans le même envoi : on croit l'utilisateur, pas de
+    # nouvelle mutation (SAV PL → valeur choisie) sur la cellule.
+    sim = c.post(f"{API}/imports/{lot['id']}/decisions",
+                 json={"lignes": {"2": {"Service": "Commerce Pièces"}}, "ignores": ["2|Service"], "simuler": True})
+    assert not any(a["code"] == "MUTATION" for a in sim.json()["anomalies"])
+    sim = c.post(f"{API}/imports/{lot['id']}/decisions",
+                 json={"lignes": {"2": {"Service": "Commerce Pièces"}}, "simuler": True})
+    assert any(a["code"] == "MUTATION" for a in sim.json()["anomalies"])
 
 
 def test_mutation_dans_le_fichier_propose_le_mois_precedent_du_fichier(make_client):

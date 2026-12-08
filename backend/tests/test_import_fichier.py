@@ -194,6 +194,7 @@ def test_a_traiter_dossier_seulement_avec_l_action_attendue(paie, db, make_clien
     assert [(x["id"], x["action"]) for x in r.json()] == [
         (non_lu.id, "Corriger"), (pret.id, "Terminer l’intégration")]
     assert [x["mois"] for x in r.json()] == [None, "septembre 2026"]
+    assert r.json()[0]["phrase"] and r.json()[1]["phrase"] is None  # phrase du problème du fichier entier
     assert dossier.lister(db)[0]["etat"] == "fichier_a_regler"  # à traiter en tête de la liste
     assert make_client(DRH).get("/api/v1/imports/a-traiter").status_code == 403
 

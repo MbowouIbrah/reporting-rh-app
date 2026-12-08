@@ -45,3 +45,17 @@ def test_groupe_partiel_affiche_manquant(make_client, monkeypatch):
     monkeypatch.setattr(module, "_etat_groupes", lambda *a: "partiel")
     m = synthese(c, annee=2026).json()["donnees"]["mois"][0]
     assert (m["financier"], m["activite"], m["etat"]) == ("att", "att", "incomplet")
+
+
+def test_tous_mois_annee_en_cours(make_client):
+    """Écran « Renseigner des données » : les 12 mois de la frise ; l'urgent reste un mois terminé."""
+    from datetime import date
+
+    c = make_client(ADMIN)
+    an = date.today().year
+    court = synthese(c, annee=an).json()["donnees"]
+    d = synthese(c, annee=an, tous_mois=True).json()["donnees"]
+    assert len(court["mois"]) == d["mois_ecoules"] == date.today().month - 1
+    assert [m["mois"] for m in d["mois"]] == list(range(1, 13))
+    assert d["mois_urgent"] <= max(d["mois_ecoules"], 1)
+    assert all(m["etat"] == "aucune" for m in d["mois"][d["mois_ecoules"]:])

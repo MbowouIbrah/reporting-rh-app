@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import notifications
-from app.imports import fichier, paie
+from app.imports import colonnes_paie, fichier, paie
 from app.imports.lecture import Feuille, FichierIllisible, lire
 from app.imports.regles import (
     ATTRIBUTS,
@@ -168,6 +168,7 @@ def a_traiter(db: Session) -> list[dict]:
             action, raison = "Terminer l’intégration", "Prêt à intégrer"
         sortie.append({"id": lot_id, "fichier_nom": nom, "statut": statut, "nb_bloquants": nb_bloquants,
                        "mois": mois_du_lot(stats), "code": pb["code"] if pb else None, "raison": raison,
+                       "phrase": pb.get("phrase") if pb else None,
                        "action": action, "recu_le": cree_le.isoformat() if cree_le else None,
                        "dernier_mois": dernier_mois})
     return sortie
@@ -229,6 +230,7 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
     du_dossier = origine == "dossier"
     probleme: fichier.Probleme | None = None
     periode = None
+    colonnes = None  # export de paie : colonnes de montant et leur total, pour la Correspondance de la paie
     try:
         if paie.est_csv(nom):
             du_nom = paie.mois_du_nom(nom)
@@ -240,6 +242,7 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
                 raise HTTPException(422, "Mois ou année invalide")
             rubriques = [lib for lib, _u in refs.rubriques]
             feuille = paie.lire_csv(contenu, rubriques, paie.correspondance(db), *periode)
+            colonnes = {"annee": periode[0], "mois": periode[1], "colonnes": colonnes_paie.totaux(contenu)}
             if controle_mois and not confirme:
                 probleme = fichier.controler_mois(db, feuille, rubriques, periode, du_nom,
                                                   bool(annee and mois), du_dossier, chemin=chemin)
@@ -259,6 +262,9 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
         lot = _lot_probleme(db, user_id, nom, sha, len(contenu), chemin, probleme, confirme)
     else:
         lot = analyser_feuille(db, user_id, nom, feuille, sha, len(contenu), refs, origine, chemin, mouvements=True)
+        if colonnes is not None:
+            lot.feuille = {**lot.feuille, "colonnes_paie": colonnes}
+            db.commit()
         if confirme:
             lot.feuille = {**lot.feuille, "mois_confirme": True}
             audit.record(db, user_id, "import_mois_confirme", "lot_import", lot.id, None,
@@ -489,7 +495,8 @@ def _relancer(db: Session, lot: LotImport, feuille: Feuille, refs: Refs, **decis
             LotImport.sha256 == lot.sha256, LotImport.id != lot.id,
             LotImport.statut.in_(("pret", "valide")))) is not None:
         raise HTTPException(409, "Ce fichier est déjà en vérification ou importé : reprendre ce lot-là.")
-    gardees = {k: lot.feuille[k] for k in ("ajouts", "retirees", "ignores", "mois_confirme", "mouvements") if k in lot.feuille}
+    gardees = {k: lot.feuille[k] for k in ("ajouts", "retirees", "ignores", "mois_confirme", "mouvements",
+                                         "colonnes_paie") if k in lot.feuille}
     lot.feuille = {**_feuille_json(feuille), **gardees, **decisions}
     _ecrire(db, lot, lignes, anos, stats)
 

@@ -132,7 +132,12 @@ def _periodes_payees(db: Session) -> list[tuple[int, int, int]]:
 
 
 def _donnees(
-    db: Session, p: Principal, scope: Scope, annee: int, payees: list[tuple[int, int, int]]
+    db: Session,
+    p: Principal,
+    scope: Scope,
+    annee: int,
+    payees: list[tuple[int, int, int]],
+    tous_mois: bool = False,
 ) -> dict:
     marge = is_allowed(p, "marge:read")
     colonnes = {
@@ -143,7 +148,8 @@ def _donnees(
     aucune = not payees
     a_traiter = _paie_a_traiter(db)
     mois = []
-    for m in range(1, _mois_ecoules(annee, date.today()) + 1):
+    ecoules = _mois_ecoules(annee, date.today())
+    for m in range(1, (12 if tous_mois else ecoules) + 1):
         pid = saisies.periode_id(db, annee, m)
         paie = (
             "ok"
@@ -178,12 +184,20 @@ def _donnees(
         mois.append(ligne)
     # Mois le plus urgent : la paie à traiter la plus récente, sinon le premier mois incomplet,
     # sinon le dernier.
+    # Mois à venir (tous_mois) : jamais « urgents » sauf paie à traiter.
+    passes = [x for x in mois if x["mois"] <= ecoules]
     urgent = (
         next((x["mois"] for x in reversed(mois) if x["paie"] in ("ko", "conf", "enc")), None)
-        or next((x["mois"] for x in mois if x["etat"] != "valide"), None)
-        or (mois[-1]["mois"] if mois else 1)
+        or next((x["mois"] for x in passes if x["etat"] != "valide"), None)
+        or (passes[-1]["mois"] if passes else 1)
     )
-    return {"colonnes": list(colonnes), "mois": mois, "mois_urgent": urgent, "aucune_paie": aucune}
+    return {
+        "colonnes": list(colonnes),
+        "mois": mois,
+        "mois_urgent": urgent,
+        "mois_ecoules": ecoules,
+        "aucune_paie": aucune,
+    }
 
 
 def _employes(db: Session, scope: Scope, payees: list[tuple[int, int, int]]) -> dict:
@@ -258,6 +272,7 @@ def _structure(db: Session) -> dict:
 @router.get("/admin/synthese")
 def synthese(
     annee: int | None = Query(None, ge=2000, le=2100),
+    tous_mois: bool = False,
     p: Principal = Depends(current_principal),
     db: Session = Depends(get_db),
 ):
@@ -271,7 +286,7 @@ def synthese(
     if saisie:
         scope = scope_for(db, p)
         payees = _periodes_payees(db)
-        out["donnees"] = _donnees(db, p, scope, annee, payees)
+        out["donnees"] = _donnees(db, p, scope, annee, payees, tous_mois)
         out["employes"] = _employes(db, scope, payees)
     if users:
         out["utilisateurs"] = _utilisateurs(db)
