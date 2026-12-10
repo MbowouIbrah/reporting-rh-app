@@ -61,3 +61,67 @@ def rejouer(version0: dict, modifs) -> dict:
     if mois:
         f["mois_confirme"] = True
     return f
+
+
+# Libellés affichés (volet « Modifications du fichier », feuille « Modifications » du rapport).
+ACTIONS = {"lecture": "Fichier lu", "correction": "Valeur corrigée", "ligne_retiree": "Ligne retirée",
+           "ignore": "Points ignorés", "ajout": "Valeur ajoutée à une liste", "rattachement": "Valeur rattachée",
+           "mois_confirme": "Mois confirmé", "decision_fichier": "Décision sur le fichier",
+           "annulation": "Annulation"}
+_DIMENSIONS = {"site": "Site", "poste": "Poste", "service": "Service", "contrat": "Contrat",
+               "salaire": "Salaire", "departement": "Département", "fonction": "Fonction",
+               "direction": "Direction", "rubrique": "Rubrique"}
+_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+         "novembre", "décembre"]
+_CHOIX = {"ecarter": "Fichier écarté", "garder": "Fichier en place gardé, celui-ci écarté",
+          "remplacer": "Remplace le fichier en cours"}
+MAX_POINTS = 5  # points ignorés cités dans le détail
+
+
+def _v(x) -> str:
+    return "vide" if x is None or x == "" else f"« {x} »"
+
+
+def _mois(annee, mois) -> str:
+    return f"{_MOIS[int(mois) - 1]} {annee}" if annee and mois else ""
+
+
+def detail(type_: str, d: dict, annule: int | None = None, type_annule: str | None = None) -> str:
+    """Détail lisible d'une modification : valeur d'origine → valeur retenue. `d` : données du journal
+    (pour la lecture, la feuille lue)."""
+    d = d or {}
+    if type_ == "lecture":
+        return f"{len(d.get('lignes', []))} lignes, {len(d.get('entetes', []))} colonnes"
+    if type_ == "correction":
+        saisi, avant = d.get("saisi") or {}, d.get("avant") or {}
+        # Retenu : la saisie telle que tapée ; une cellule recalculée (Brut Réel) n'a que sa valeur rangée.
+        retenus = {c: saisi[c] if c in saisi else v for c, (_j, v) in (d.get("cellules") or {}).items()}
+        parts = [f"{c} : {_v(avant.get(c))} → {'vide' if r is None or r == '' else r}"
+                 for c, r in retenus.items()]
+        return f"Ligne {d.get('ligne')} · " + " ; ".join(parts)
+    if type_ == "ligne_retiree":
+        vals = [str(v) for k, v in (d.get("avant") or {}).items() if k != "ligne" and v not in (None, "")][:3]
+        return f"Ligne {d.get('ligne')}" + (" · " + " · ".join(vals) if vals else "")
+    if type_ == "ignore":
+        points = []
+        for k in d.get("cellules") or []:
+            n, _, col = str(k).lstrip("!").partition("|")
+            points.append(f"ligne {n} · {col}" if col else str(k))
+        reste = len(points) - MAX_POINTS
+        return (f"{len(points)} point{'s' if len(points) > 1 else ''} : " + " ; ".join(points[:MAX_POINTS])
+                + (f" ; et {reste} autre{'s' if reste > 1 else ''}" if reste > 0 else ""))
+    if type_ in ("ajout", "rattachement"):
+        dim = _DIMENSIONS.get(d.get("dimension"), str(d.get("dimension", "")).capitalize())
+        if type_ == "rattachement":
+            return f"{dim} « {d.get('valeur')} » → {d.get('cible')}"
+        return f"{dim} « {d.get('valeur')} »" + (f" ({d['extra']})" if d.get("extra") else "")
+    if type_ == "mois_confirme":
+        return _mois(d.get("annee"), d.get("mois")).capitalize()
+    if type_ == "decision_fichier":
+        if d.get("choix") == "lire":
+            return f"Lu pour {_mois(d.get('annee'), d.get('mois'))}".strip()
+        return _CHOIX.get(d.get("choix"), str(d.get("choix", "")))
+    if type_ == "annulation":
+        quoi = ACTIONS.get(type_annule or d.get("type"), "")
+        return f"du n° {annule}" + (f" ({quoi.lower()})" if quoi else "")
+    return ""

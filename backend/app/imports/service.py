@@ -42,7 +42,7 @@ from app.imports.regles import (
     valider,
 )
 from app.imports.similarite import SEUIL_NOUVEAU_PROCHE, plus_proche, similarite
-from app.models.auth import ReglageGlobal
+from app.models.auth import ReglageGlobal, Utilisateur
 from app.models.donnees import Montant, Periode, Salarie, SituationMensuelle
 from app.models.imports import (
     ImportAnomalie,
@@ -835,14 +835,29 @@ def annuler_modification(db: Session, user_id: int, lot_id: int, ordre: int) -> 
 
 
 def modifications(db: Session, lot_id: int) -> list[dict]:
-    """Journal du lot, du plus ancien au plus récent. La lecture (n° 0) est résumée (nombre de lignes)."""
+    """Journal du lot, du plus ancien au plus récent, avec libellé, détail et nom de l'auteur (sans auteur :
+    réception automatique). La lecture (n° 0) est résumée (nombre de lignes et de colonnes)."""
     lot = _get_lot(db, lot_id)
     modifs = _journal(db, lot)
-    hors = journal.annulees([(m.ordre, m.type, m.donnees, m.annule) for m in modifs])
+    par = {m.annule: m.ordre for m in modifs if m.type == "annulation" and m.annule is not None}
+    types = {m.ordre: m.type for m in modifs}
+    ids = {m.auteur for m in modifs if m.auteur is not None}
+    noms = {i: n for i, n in db.execute(select(Utilisateur.id, Utilisateur.nom).where(Utilisateur.id.in_(ids)))}
     return [{"ordre": m.ordre, "type": m.type,
-             "donnees": {"lignes": len(m.donnees.get("lignes", []))} if m.type == "lecture" else m.donnees,
-             "annule": m.annule, "annulee": m.ordre in hors, "auteur": m.auteur,
+             "donnees": ({"lignes": len(m.donnees.get("lignes", [])), "colonnes": len(m.donnees.get("entetes", []))}
+                         if m.type == "lecture" else m.donnees),
+             "action": journal.ACTIONS.get(m.type, m.type),
+             "detail": journal.detail(m.type, m.donnees, m.annule, types.get(m.annule)),
+             "annule": m.annule, "annulee": m.ordre in par, "annulee_par": par.get(m.ordre),
+             "annulable": m.type in journal.ANNULABLES and m.ordre not in par,
+             "auteur": m.auteur,
+             "auteur_nom": "Réception auto" if m.auteur is None else noms.get(m.auteur, f"Utilisateur n° {m.auteur}"),
              "cree_le": m.cree_le.isoformat() if m.cree_le else None} for m in modifs]
+
+
+def version(db: Session, lot: LotImport) -> int | None:
+    """N° de version du lot : n° de la dernière ligne de son journal (0 = fichier lu tel quel)."""
+    return db.scalar(select(func.max(ImportModification.ordre)).where(ImportModification.lot_id == lot.id))
 
 
 def _montant(row, cols, col) -> Decimal | None:
@@ -1603,7 +1618,8 @@ def valider_lot(db: Session, user_id: int | None, lot_id: int, garder: set[Cle] 
     if not rows:
         lot.statut, lot.valide_par, lot.valide_le = "valide", user_id, _now()
         audit.record(db, user_id, "import_valide", "lot_import", lot.id, None,
-                     {"situations": 0, "montants": 0, "remplacees": 0, "ignorees": ignorees})
+                     {"situations": 0, "montants": 0, "remplacees": 0, "ignorees": ignorees,
+                      "version": version(db, lot)})
         if commit:
             notifications.lot_publie(db, lot)
         db.commit() if commit else db.flush()
@@ -1775,7 +1791,8 @@ def valider_lot(db: Session, user_id: int | None, lot_id: int, garder: set[Cle] 
     lot.statut, lot.valide_par, lot.valide_le = "valide", user_id, _now()
     audit.record(db, user_id, "import_valide", "lot_import", lot.id, None,
                  {"situations": len(sits), "montants": len(montants),
-                  "remplacees": len(a_remplacer), "ignorees": ignorees})
+                  "remplacees": len(a_remplacer), "ignorees": ignorees,
+                  "version": version(db, lot)})
     if commit:
         notifications.lot_publie(db, lot)
     db.commit() if commit else db.flush()

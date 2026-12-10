@@ -1,8 +1,11 @@
 import io
+import mimetypes
 from collections import Counter
+from datetime import UTC, datetime, timedelta, timezone
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from openpyxl import Workbook
 from pydantic import BaseModel, Field
 from sqlalchemy import case, select
@@ -17,6 +20,8 @@ from app.models.donnees import Salarie
 from app.models.imports import ImportAnomalie, LotImport, StagingLigne
 from app.security.deps import current_principal
 from app.security.policy import Principal, authorize
+
+HEURE_LOCALE = timezone(timedelta(hours=1))  # Cameroun (UTC+1, sans heure d'été)
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -280,6 +285,19 @@ def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session 
     ws2.append(["avertissements", lot.nb_avert])
     for code, c in Counter(a.code for a in anos).most_common():
         ws2.append([f"  {code}", c])
+    ws3 = wb.create_sheet("Modifications")  # mêmes colonnes que le volet de l'écran d'intégration
+    ws3.append(["N°", "Date", "Par", "Action", "Détail", "État"])
+    for m in service.modifications(db, lot_id):
+        quand = None
+        if m["cree_le"]:
+            d = datetime.fromisoformat(m["cree_le"])
+            d = d if d.tzinfo else d.replace(tzinfo=UTC)  # SQLite : date sans fuseau, en UTC
+            quand = d.astimezone(HEURE_LOCALE).replace(tzinfo=None)
+        ws3.append([m["ordre"], quand, m["auteur_nom"], m["action"], m["detail"],
+                    f"Annulée par le n° {m['annulee_par']}" if m["annulee"] else ""])
+        if quand:
+            ws3.cell(ws3.max_row, 2).number_format = "dd/mm/yyyy hh:mm"
+    ws3.freeze_panes = "A2"
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
@@ -288,6 +306,22 @@ def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session 
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="rapport_lot_{lot_id}.xlsx"'},
     )
+
+
+@router.get("/{lot_id}/original")
+def original(lot_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Copie conforme du fichier reçu, lue au coffre ; refusée si l'empreinte ne correspond plus."""
+    authorize(p, "import:read")
+    lot = _lot(db, lot_id)
+    f = coffre.trouver(db, lot.sha256)
+    if f is None:
+        raise HTTPException(404, "Original introuvable")
+    octets = coffre.contenu(db, lot.sha256)
+    if octets is None:
+        raise HTTPException(409, "L'original ne correspond plus à son empreinte : "
+                                 "téléchargement refusé")
+    return Response(octets, media_type=mimetypes.guess_type(f.nom)[0] or "application/octet-stream",
+                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(f.nom)}"})
 
 
 @router.get("/{lot_id}/apercu")

@@ -47,7 +47,7 @@ def test_annuler_un_ajout_rend_le_point_et_garde_la_trace(make_client, db):
                   ).json()["statut"] == "pret"
     j = journal(c, lot["id"])
     assert [(m["ordre"], m["type"]) for m in j] == [(0, "lecture"), (1, "ajout")]
-    assert j[0]["donnees"] == {"lignes": 1}
+    assert j[0]["donnees"]["lignes"] == 1
     r = c.post(f"{u}/modifications/1/annuler")
     assert r.status_code == 200 and r.json()["statut"] == "rejete", r.text
     j = journal(c, lot["id"])
