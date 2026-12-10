@@ -56,23 +56,6 @@ def test_modele_mensuel_aller_retour(make_client):
     assert d["lignes"][0]["montants"][BR] == "1234.000"
 
 
-def test_saisie_manuelle(make_client):
-    c = make_client(ADMIN)
-    corps = {"annee": 2026, "mois": 3, "matricule": "N1", "nom": "Neo", "poste": "P",
-             "type_contrat": "CDI", "activite": "Front office", "site": "Douala",
-             "service": "SAV PL", "montants": {BR: "500"}}
-    r = c.post(f"{API}/donnees/lignes", json=corps)
-    assert r.status_code == 201, r.text
-    d = c.get(f"{API}/donnees", params={"annee": 2026, "mois": 3}).json()
-    assert d["lignes"][0]["matricule"] == "N1" and d["lignes"][0]["montants"][BR] == "500.000"
-    r = c.post(f"{API}/donnees/lignes", json={**corps, "matricule": "N2", "service": "Inconnu"})
-    assert r.status_code == 422 and r.json()["detail"]["anomalies"]
-    r = c.post(f"{API}/donnees/lignes", json={**corps, "montants": {BR: "700"}})
-    assert r.status_code == 201
-    d = c.get(f"{API}/donnees", params={"annee": 2026, "mois": 3}).json()
-    assert len(d["lignes"]) == 1 and d["lignes"][0]["montants"][BR] == "700.000"
-
-
 def test_modele_mensuel_identique_a_la_feuille_donnees_excel():
     """Titre ligne 1, consigne ligne 2, en-tête ligne 3, rubriques dans l'ordre de l'Excel même si
     l'ordre d'affichage a été changé ; les montants suivent leur colonne."""

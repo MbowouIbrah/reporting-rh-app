@@ -62,7 +62,6 @@ interface Props {
   onOuvrirLot: (nom: string, lotId: number) => void
   /** Fichier déposé depuis la ligne d'un mois : ce mois fait foi. */
   onImporter: (f: File, periode: { annee: number; mois: number }) => void
-  onSaisirApplication: (mois: number) => void
   onDonnees: (mois: number, groupe: Groupe) => void
   onBudgets: (mois: number) => void
 }
@@ -149,7 +148,7 @@ function MoisSquelette({ mois }: { mois: number | null }) {
   )
 }
 
-function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onImporter, onSaisirApplication, onDonnees, onBudgets }: Props & { mois: number; infos: MoisSynthese | undefined; aVenir: boolean }) {
+function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onImporter, onDonnees, onBudgets }: Props & { mois: number; infos: MoisSynthese | undefined; aVenir: boolean }) {
   const avecLecture = usePeut('import:read')
   const avecMarge = usePeut('marge:read')
   const periode = `${MOIS[mois - 1]} ${annee}`
@@ -220,10 +219,9 @@ function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onI
   const faits = (paie === 'ok' ? 1 : 0) + lignes.filter((l) => l.etat.e === 'ok').length + (budgets === 'ok' ? 1 : 0)
   const total = 2 + lignes.length
 
-  const autres = (
+  const autres = depotManuel && (
     <span className="sec">
-      Autres moyens : <Bouton variante="lien" onClick={() => onSaisirApplication(mois)}>saisir dans l’application</Bouton>
-      {depotManuel && <> · <a className="bouton bouton-lien" href={urlModele(annee, mois)} download>modèle Excel vide</a> · <a className="bouton bouton-lien" href={urlModele()} download>modèle sur plusieurs mois</a></>}
+      Modèles : <a className="bouton bouton-lien" href={urlModele(annee, mois)} download>modèle Excel vide</a> · <a className="bouton bouton-lien" href={urlModele()} download>modèle sur plusieurs mois</a>
     </span>
   )
   const detailPaie: ReactNode = premier ? (
@@ -235,7 +233,7 @@ function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onI
       {paie !== 'ok' && !actionPaie && autres}
     </>
   ) : paie === 'ok' ? (
-    'Paie enregistrée (envoi manuel ou saisie dans l’application).'
+    'Paie enregistrée (envoi manuel).'
   ) : (
     <>
       {dossier.data?.actif ? 'Aucun fichier pour l’instant ; il apparaîtra dès son dépôt dans le dossier de paie.' : 'Aucune paie pour ce mois.'}

@@ -294,32 +294,4 @@ test.describe.serial('saisies de pilotage', () => {
     await expect(page.getByText('Objectifs 2026 répartis sur les 12 mois ; 12 mois déjà saisis remplacés.')).toBeVisible()
     await expect(ventes).toHaveValue('200')
   })
-
-  test('brouillon de saisie : gardé après rechargement, repris, abandonné', async ({ page }) => {
-    await ouvrirMois(page, 'Septembre')
-    await page.getByRole('button', { name: 'saisir dans l’application', exact: true }).click()
-    await page.getByRole('button', { name: 'Tout cocher' }).click()
-    await page.getByRole('button', { name: /^Continuer : saisir les montants \(\d+\) →$/ }).click()
-    const grille = page.getByRole('region', { name: 'Grille de saisie' })
-    const champ = () => grille.getByRole('textbox', { name: /^Crédit téléphonique, / }).first()
-    await champ().fill('4321')
-    await expect(champ()).toHaveValue('4321')
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('saisie:2026-09'))).not.toBeNull()
-
-    await page.reload()
-    await ouvrirMois(page, 'Septembre')
-    await page.getByRole('button', { name: 'saisir dans l’application', exact: true }).click()
-    await expect(page.getByText(/Une saisie non enregistrée existe pour ce mois/)).toBeVisible()
-    await page.getByRole('button', { name: 'Reprendre cette saisie' }).click()
-    await expect(champ()).toHaveValue('4321')
-
-    // Rien n'a été enregistré côté serveur : septembre reste vide
-    const periodes = await lireJson<{ annee: number; mois: number }[]>(page.request, 'rapports/periodes')
-    expect(periodes.some((p) => p.annee === ANNEE && p.mois === 9)).toBe(false)
-
-    await page.getByRole('button', { name: 'Retour : Employés concernés' }).click()
-    await page.getByRole('button', { name: 'L’abandonner' }).click()
-    await expect(page.getByText(/Une saisie non enregistrée existe pour ce mois/)).toHaveCount(0)
-    expect(await page.evaluate(() => localStorage.getItem('saisie:2026-09'))).toBeNull()
-  })
 })

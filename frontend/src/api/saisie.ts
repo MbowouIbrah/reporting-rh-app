@@ -3,53 +3,6 @@ import { api, BASE, queryRetry, telecharger } from './client'
 import { qs } from './rapports'
 import type { Mensuel } from './types'
 
-export const ATTRIBUTS = ['poste', 'type_contrat', 'activite', 'site', 'service'] as const
-export type Attribut = (typeof ATTRIBUTS)[number]
-
-export interface SalariePrepa {
-  matricule: string
-  nom: string
-  /** Une ligne existe déjà pour ce mois : ses montants sont repris dans la grille. */
-  saisi: boolean
-  present_precedent: boolean
-  attributs: Record<Attribut, string | null>
-  montants: Record<string, string>
-}
-
-export interface Preparation {
-  annee: number
-  mois: number
-  rubriques: { libelle: string; unite: string }[]
-  exclues: string[]
-  referentiels: Record<Attribut, string[]>
-  salaries: SalariePrepa[]
-}
-
-export interface LigneSaisie {
-  matricule: string
-  nom: string | null
-  poste: string | null
-  type_contrat: string | null
-  activite: string | null
-  site: string | null
-  service: string | null
-  montants: Record<string, string | null>
-}
-
-export interface AnomalieSaisie {
-  /** Index de la ligne envoyée (0 = première). */
-  ligne: number
-  colonne: string | null
-  code: string
-  gravite: 'bloquant' | 'avertissement'
-  message: string
-}
-
-export interface Verification {
-  anomalies: AnomalieSaisie[]
-  totaux: ({ total: string; exclusions: string } | null)[]
-}
-
 export interface Lot {
   id: number
   fichier_nom: string
@@ -205,20 +158,6 @@ export const useDernierePeriode = () =>
     retry: queryRetry,
   })
 
-export const usePreparation = (annee: number, mois: number, actif: boolean) =>
-  useQuery({
-    queryKey: ['saisie', 'preparation', annee, mois],
-    queryFn: () => api<Preparation>(`/donnees/preparation${qs({ annee, mois })}`),
-    enabled: actif,
-    retry: queryRetry,
-  })
-
-export const verifier = (annee: number, mois: number, lignes: LigneSaisie[], signal?: AbortSignal) =>
-  api<Verification>('/donnees/verifier', { ...json({ annee, mois, lignes }), signal })
-
-export const creerLotSaisie = (brouillon_id: string, annee: number, mois: number, lignes: LigneSaisie[]) =>
-  api<Lot>('/donnees/lots', json({ brouillon_id, annee, mois, lignes }))
-
 /** `reprise` : réponse au refus 409 d'un fichier déjà en vérification avec des modifications enregistrées. */
 export function envoyerFichier(f: File, reprise?: 'reprendre' | 'recommencer', periode?: { annee: number; mois: number; confirme?: boolean }) {
   const fd = new FormData()
@@ -364,7 +303,3 @@ export const urlRapport = (id: number) => `${BASE}/imports/${id}/rapport.xlsx`
 
 /** Modèle xlsx vide d'un mois ; sans année ni mois : modèle de plusieurs mois (mois indiqué sur chaque ligne). */
 export const urlModele = (annee?: number, mois?: number) => `${BASE}/donnees/modele.xlsx${qs({ annee, mois })}`
-
-/** Modèle xlsx du mois avec exactement ces lignes, valeurs comprises ; aucune ligne : modèle vide. */
-export const telechargerModele = (annee: number, mois: number, lignes: LigneSaisie[]) =>
-  telecharger('/donnees/modele.xlsx', json({ annee, mois, lignes }), `donnees_${annee}_${String(mois).padStart(2, '0')}.xlsx`)

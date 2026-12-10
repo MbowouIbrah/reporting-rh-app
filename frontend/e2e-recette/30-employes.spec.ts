@@ -2,7 +2,6 @@ import { expect, type Page, test } from '@playwright/test'
 import { ADMIN, connecter, lireJson } from './outils'
 
 type Fiche = { id: number; matricule: string; nom: string; poste: string | null; type_contrat: string | null; activite: string | null; site: string | null; service: string | null; actif: boolean }
-type Prepa = { salaries: { matricule: string; nom: string; saisi: boolean; attributs: Record<string, string | null> }[] }
 
 const MATRICULE = 'FICHE01'
 const NOM = 'Fiche Recette'
@@ -10,8 +9,8 @@ const NOM_2 = 'Fiche Recette Modifiée'
 
 const salaries = (page: Page) => lireJson<Fiche[]>(page.request, 'salaries')
 const trouver = async (page: Page, matricule: string) => (await salaries(page)).find((s) => s.matricule === matricule)
-// Employés proposés pour septembre (mois sans saisie) : la liste dépend de la fiche seulement
-const proposes = async (page: Page) => (await lireJson<Prepa>(page.request, 'donnees/preparation?annee=2026&mois=9')).salaries
+// Employés pris en compte pour un mois : fiches actives
+const proposes = async (page: Page) => (await salaries(page)).filter((s) => s.actif)
 const formulaire = (page: Page) => page.locator('section.fiche')
 const ligne = (page: Page, matricule: string) => page.getByRole('row', { name: new RegExp(`^${matricule}\\b`) })
 
@@ -86,7 +85,7 @@ test.describe.serial('gestion des employés', () => {
     expect(await trouver(page, MATRICULE)).toBeUndefined()
   })
 
-  test('création : la fiche apparaît dans la liste et dans le choix des employés d’un mois', async ({ page }) => {
+  test('création : la fiche apparaît dans la liste, active', async ({ page }) => {
     // Jamais payé : il n'est pas « actif » (payé fin de période), il figure dans la vue « Tous »
     await ouvrirEmployes(page, 'tous')
     await page.getByRole('button', { name: 'Nouvel employé' }).click()
@@ -114,14 +113,8 @@ test.describe.serial('gestion des employés', () => {
 
     // Effet : l'employé est proposé pour le mois à saisir, avec ses attributs
     const prop = (await proposes(page)).find((s) => s.matricule === MATRICULE)
-    expect(prop).toMatchObject({ nom: NOM, saisi: false })
-    expect(prop!.attributs).toMatchObject({ service: 'Commerce VN', site: 'Douala' })
+    expect(prop).toMatchObject({ nom: NOM, service: 'Commerce VN', site: 'Douala' })
 
-    await page.goto('admin/saisie')
-    await page.getByRole('button', { name: /^Septembre : / }).click()
-    await page.getByRole('button', { name: 'saisir dans l’application', exact: true }).click()
-    await page.getByRole('searchbox').fill(MATRICULE)
-    await expect(page.getByRole('region', { name: 'Employés' })).toContainText(NOM)
   })
 
   test('modification : le matricule est figé, nom et service changent partout', async ({ page }) => {
@@ -157,8 +150,7 @@ test.describe.serial('gestion des employés', () => {
     expect(modif?.apres).toMatchObject({ nom: NOM_2, service: 'Pneumatique' })
 
     const prop = (await proposes(page)).find((s) => s.matricule === MATRICULE)
-    expect(prop).toMatchObject({ nom: NOM_2 })
-    expect(prop!.attributs.service).toBe('Pneumatique')
+    expect(prop).toMatchObject({ nom: NOM_2, service: 'Pneumatique' })
 
     // Modification d'une fiche qui n'existe pas : refus
     const rep = await page.request.put('api/v1/salaries/999999', { data: { matricule: 'X', nom: 'X' } })

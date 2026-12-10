@@ -37,7 +37,7 @@ function rendre(l: Lot) {
   })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>
-      <ApercuLot lot={l} parcours="fichier" onRetour={vi.fn()} onFini={vi.fn()} />
+      <ApercuLot lot={l} onRetour={vi.fn()} onFini={vi.fn()} />
     </MemoryRouter></QueryClientProvider>,
   )
   return fetch
@@ -84,7 +84,7 @@ test('volet « Ajouts aux listes » : valeurs créées à l’intégration, avec
   ] }))
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>
-      <ApercuLot lot={l} parcours="fichier" onRetour={vi.fn()} onFini={vi.fn()} />
+      <ApercuLot lot={l} onRetour={vi.fn()} onFini={vi.fn()} />
     </MemoryRouter></QueryClientProvider>,
   )
   const bouton = await screen.findByRole('button', { name: /Ajouts aux listes/ })
@@ -130,7 +130,7 @@ function rendreJournal(l: Lot, apres: { lot: Lot; journal: unknown[] }, journalK
   })
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>
-      <ApercuLot lot={l} parcours="fichier" onRetour={vi.fn()} onFini={vi.fn()} onAnomalies={onAnomalies} />
+      <ApercuLot lot={l} onRetour={vi.fn()} onFini={vi.fn()} onAnomalies={onAnomalies} />
     </MemoryRouter></QueryClientProvider>,
   )
   return { fetch, onAnomalies, init: () => fetch.mock.calls.find(([u]) => String(u).includes('/annuler'))?.[1] }

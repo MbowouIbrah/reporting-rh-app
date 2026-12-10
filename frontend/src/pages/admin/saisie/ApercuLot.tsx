@@ -21,7 +21,6 @@ const val = (v: string | null) => (v === null ? '(vide)' : /^-?\d/.test(v) ? val
 
 interface Props {
   lot: Lot
-  parcours: 'grille' | 'fichier'
   onRetour: () => void
   onFini: (lot: Lot, enregistrees: number) => void
   /** Retour au traitement des anomalies (erreur bloquante revenue après une annulation). */
@@ -29,7 +28,7 @@ interface Props {
 }
 
 /** Ce que l'enregistrement va changer ; pour chaque ligne déjà présente, l'utilisateur choisit de remplacer ou garder. */
-export default function ApercuLot({ lot: recu, parcours, onRetour, onFini, onAnomalies }: Props) {
+export default function ApercuLot({ lot: recu, onRetour, onFini, onAnomalies }: Props) {
   // Une correction sur place relance les contrôles : compteurs et statut suivent le lot renvoyé.
   const [lot, setLot] = useState(recu)
   const q = useQuery({ queryKey: ['saisie', 'apercu', lot.id], queryFn: () => lireApercu(lot.id), retry: queryRetry })
@@ -39,8 +38,8 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini, onAno
     enabled: lot.nb_avert + lot.nb_bloquants > 0,
     retry: queryRetry,
   })
-  // Parcours fichier : journal des modifications (volet, n° de version).
-  const journal = useModifications(lot.id, parcours === 'fichier')
+  // Journal des modifications (volet, n° de version).
+  const journal = useModifications(lot.id, true)
   const qc = useQueryClient()
   const [telechargement, setTelechargement] = useState<{ cours: boolean; erreur?: string }>({ cours: false })
   // Bloquants revenus après une annulation : le bandeau le dit.
@@ -115,35 +114,33 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini, onAno
     setEnvoi({ cours: true })
     const garder = garderCles()
     try {
-      const fini = await validerLot(lot.id, garder, parcours === 'fichier' ? version : undefined)
+      const fini = await validerLot(lot.id, garder, version)
       onFini(fini, aEcrire)
     } catch (e) {
       setEnvoi({ cours: false, erreur: e instanceof Error ? e.message : 'Enregistrement impossible.' })
     }
   }
 
-  // Ce qui est vérifié : le fichier importé, ou le mois saisi dans la grille.
-  const objet = parcours === 'fichier' ? lot.mois?.toUpperCase() ?? lot.fichier_nom : [...new Set(d.lignes.map(periode))].join(', ').toUpperCase()
+  // Ce qui est vérifié : le mois du fichier importé, à défaut son nom.
+  const objet = lot.mois?.toUpperCase() ?? lot.fichier_nom
 
   return (
     <section className="page-ecran rapport-excel saisie-apercu saisie-verif">
-      <BarreParcours courant="Vérification avant enregistrement" libelle={parcours === 'grille' ? 'Saisie des montants' : 'Choix du fichier'} onRetour={onRetour} desactive={envoi.cours}>
-        <Etapes parcours={parcours} actuelle={3} />
+      <BarreParcours courant="Vérification avant enregistrement" libelle="Choix du fichier" onRetour={onRetour} desactive={envoi.cours}>
+        <Etapes parcours="fichier" actuelle={3} />
       </BarreParcours>
-      <h2 className="bandeau-titre">{parcours === 'fichier' ? 'INTÉGRATION' : 'VÉRIFICATION AVANT ENREGISTREMENT'}{objet && ` — ${objet}`}</h2>
-      {parcours === 'fichier' && (
-        <p className="note bandeau-sous lot-original">
-          {lot.mois && <span>{lot.fichier_nom}</span>}
-          {journal.data && version !== undefined && (
-            <span>{lot.mois && '· '}Version <b>{version}</b> (fichier lu + {nbActives(journal.data)} modification{s(nbActives(journal.data))})</span>
-          )}
-          <Bouton variante="lien" onClick={original} disabled={telechargement.cours}>
-            {telechargement.cours ? 'Téléchargement…' : 'Télécharger l’original'}
-          </Bouton>
-          {telechargement.erreur && <span className="champ-erreur" role="alert">{telechargement.erreur}</span>}
-        </p>
-      )}
-      {parcours === 'fichier' && lot.nb_bloquants > 0 && (
+      <h2 className="bandeau-titre">INTÉGRATION{objet && ` — ${objet}`}</h2>
+      <p className="note bandeau-sous lot-original">
+        {lot.mois && <span>{lot.fichier_nom}</span>}
+        {journal.data && version !== undefined && (
+          <span>{lot.mois && '· '}Version <b>{version}</b> (fichier lu + {nbActives(journal.data)} modification{s(nbActives(journal.data))})</span>
+        )}
+        <Bouton variante="lien" onClick={original} disabled={telechargement.cours}>
+          {telechargement.cours ? 'Téléchargement…' : 'Télécharger l’original'}
+        </Bouton>
+        {telechargement.erreur && <span className="champ-erreur" role="alert">{telechargement.erreur}</span>}
+      </p>
+      {lot.nb_bloquants > 0 && (
         <p className="bandeau ko" role="alert">
           {lot.nb_bloquants} erreur{s(lot.nb_bloquants)} bloquante{s(lot.nb_bloquants)}
           {apresAnnulation ? ` réapparue${s(lot.nb_bloquants)} après l’annulation : à traiter` : ' à traiter'} avant d’intégrer.
@@ -300,17 +297,15 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini, onAno
               </table>
             </Volet>
           )}
-          {parcours === 'fichier' && (
-            <ModificationsLot lotId={lot.id} journal={journal.data} erreur={journal.error ?? undefined} onRelire={() => journal.refetch()}
-              ouvert={ouvert === 'modifications'} onOuvrir={() => setChoixVolet('modifications')} onAnnule={surAnnulation} />
-          )}
-          {anomalies.data && <PointsAttention anomalies={anomalies.data} lotId={lot.id} onLot={setLot} onAttente={setEnAttente} afficherLigne={parcours === 'fichier'} lectureSeule ouvert={ouvert} onOuvrir={setChoixVolet} pied={pied} />}
+          <ModificationsLot lotId={lot.id} journal={journal.data} erreur={journal.error ?? undefined} onRelire={() => journal.refetch()}
+            ouvert={ouvert === 'modifications'} onOuvrir={() => setChoixVolet('modifications')} onAnnule={surAnnulation} />
+          {anomalies.data && <PointsAttention anomalies={anomalies.data} lotId={lot.id} onLot={setLot} onAttente={setEnAttente} afficherLigne lectureSeule ouvert={ouvert} onOuvrir={setChoixVolet} pied={pied} />}
         </div>
       </div>
       <div className="saisie-pied">
         {envoi.erreur && <span className="champ-erreur" role="alert">{envoi.erreur}</span>}
         {enAttente > 0 && <span className="muted">Enregistrez ou annulez d’abord les corrections.</span>}
-        {parcours === 'fichier' && journal.isError && <span className="muted">Journal des modifications illisible : le relire dans le volet avant d’intégrer.</span>}
+        {journal.isError && <span className="muted">Journal des modifications illisible : le relire dans le volet avant d’intégrer.</span>}
         <span ref={setPied} className="pied-actions" />
         <Bouton variante="secondaire" onClick={onRetour} disabled={envoi.cours}>Revenir à l’étape précédente</Bouton>
         {lot.statut === 'pret' && aEcrire > 0 && (
@@ -318,9 +313,9 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini, onAno
             {voirMois ? 'Revenir aux contrôles' : 'Voir le mois'}
           </Bouton>
         )}
-        {/* Parcours fichier : on intègre une version précise ; journal pas encore lu : on attend. */}
-        <Bouton onClick={enregistrer} disabled={envoi.cours || enAttente > 0 || (parcours === 'fichier' && (lot.nb_bloquants > 0 || !journal.isSuccess))}>
-          {parcours === 'fichier' && aEcrire > 0 ? (version !== undefined ? `Intégrer la version ${version}` : journal.isSuccess ? 'Confirmer l’intégration' : 'Intégrer la version …') : aEcrire > 0 ? `Enregistrer ${aEcrire} ligne${aEcrire > 1 ? 's' : ''}` : 'Terminer sans rien changer'}
+        {/* On intègre une version précise ; journal pas encore lu : on attend. */}
+        <Bouton onClick={enregistrer} disabled={envoi.cours || enAttente > 0 || lot.nb_bloquants > 0 || !journal.isSuccess}>
+          {aEcrire > 0 ? (version !== undefined ? `Intégrer la version ${version}` : journal.isSuccess ? 'Confirmer l’intégration' : 'Intégrer la version …') : 'Terminer sans rien changer'}
         </Bouton>
       </div>
     </section>
