@@ -9,11 +9,34 @@ async function connecter(page: Page, email: string) {
   await expect(page.getByRole('navigation', { name: 'Rapports' })).toBeVisible()
 }
 
-test('admin : feuille DONNEES filtrable puis réinitialisée', async ({ page }) => {
+test('admin : accueil à cartes, fil d’Ariane avec sélecteur de page', async ({ page }) => {
   await connecter(page, courriel('admin'))
   await page.getByRole('link', { name: 'Administration' }).click()
   await expect(page).toHaveURL(/admin$/)
-  await expect(page.getByRole('heading', { name: /ADMINISTRATION DES DONNÉES/, level: 2 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'ADMINISTRATION', level: 1 })).toBeVisible()
+  await expect(page).toHaveTitle('Administration · Reporting RH')
+  for (const t of ['Renseigner des données', 'Employés', 'Utilisateurs', 'Structure']) {
+    await expect(page.getByRole('article').getByRole('link', { name: t, exact: true })).toBeVisible()
+  }
+  await expect(page.getByRole('table', { name: /Données de \d{4}/ })).toBeVisible()
+  // Page → liste des pages → autre page, puis retour à l'accueil par le fil
+  await page.getByRole('article').getByRole('link', { name: 'Utilisateurs', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'UTILISATEURS', level: 1 })).toBeVisible()
+  const fil = page.getByRole('navigation', { name: 'Fil d’Ariane' })
+  await fil.getByRole('button', { name: /Utilisateurs/ }).click()
+  await fil.getByRole('link', { name: 'Employés' }).click()
+  await expect(page).toHaveURL(/admin\/employes$/)
+  await expect(page).toHaveTitle('Employés · Administration · Reporting RH')
+  await fil.getByRole('link', { name: 'Administration' }).click()
+  await expect(page).toHaveURL(/admin$/)
+})
+
+test('admin : feuille DONNEES filtrable puis réinitialisée', async ({ page }) => {
+  await connecter(page, courriel('admin'))
+  await page.getByRole('link', { name: 'Administration' }).click()
+  await page.getByRole('link', { name: /feuille Données/ }).click()
+  await expect(page).toHaveURL(/admin\/donnees$/)
+  await expect(page.getByRole('heading', { name: 'DONNÉES', level: 1 })).toBeVisible()
   // Filtres de la feuille : aucun n'est posé à l'ouverture, Réinitialiser est donc grisé
   const filtres = page.getByRole('group', { name: 'Filtres' })
   await expect(filtres).toBeVisible()
@@ -49,11 +72,11 @@ test('session conservée après expiration du jeton d’accès', async ({ page }
   await expect(page).not.toHaveURL(/login/)
 })
 
-test('anciens liens d’administration : renvoi vers la feuille DONNEES', async ({ page }) => {
+test('anciens liens d’administration : renvoi vers l’accueil de l’Administration', async ({ page }) => {
   await connecter(page, courriel('admin'))
   await page.goto('admin/cloture')
   await expect(page).toHaveURL(/admin$/)
-  await expect(page.getByRole('heading', { name: /ADMINISTRATION DES DONNÉES/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'ADMINISTRATION', level: 1 })).toBeVisible()
 })
 
 test('lecteur de périmètre : pas d’administration', async ({ page }) => {

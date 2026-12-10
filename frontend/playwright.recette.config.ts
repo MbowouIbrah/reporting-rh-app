@@ -21,6 +21,9 @@ if (!existsSync(resolve('../tools/recette/comptes.local.csv'))) {
 export default defineConfig({
   testDir: './e2e-recette',
   workers: 1,
+  // Base de recette de deux ans et demi : le rapport annuel prend 2 à 3 s côté serveur, plus la
+  // compilation de Vite au premier affichage ; 5 s ne suffisent pas toujours.
+  expect: { timeout: 15_000 },
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${WEB_PORT}/`,

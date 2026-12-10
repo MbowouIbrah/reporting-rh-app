@@ -1,24 +1,21 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Fragment, memo, useLayoutEffect, useRef } from 'react'
+import { type CSSProperties, Fragment, type ReactNode, useState } from 'react'
 import { useEnregistrerColonnes } from '../api/admin'
 import { getIndividuelTous } from '../api/rapports'
-import type { IndividuelTous, Val } from '../api/types'
+import type { Cell, IndividuelTous, MoisIndividuel, Val } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
-import { Panneau } from '../components/BlocsRapport'
-import BoutonReinitialiser from '../components/BoutonReinitialiser'
 import ConfirmerColonne from '../components/ConfirmerColonne'
 import Etat, { etatErreur } from '../components/Etat'
-import { ChoixAnnee, ChoixCalendrier, ChoixEmploye, ChoixPoste, ChoixTypeSite, TitreFiltres } from '../components/FiltresPeriode'
+import { TitreRapport } from '../components/ExportPdf'
+import FiltresPeriode, { libelleComparaison, libelleCourant } from '../components/FiltresPeriode'
 import { useAttente } from '../hooks/useAttente'
 import { useFiltres } from '../hooks/useFiltres'
 import { useOrdreColonnes } from '../hooks/useOrdreColonnes'
 import { useSalaries } from '../hooks/useSalaries'
-import { cls, decimal2, fcfa, montantEntier, matriculeAffiche, MOIS, somme } from '../lib/format'
-import { type Calendrier, ordreMois } from '../lib/exercice'
-import { entetesDeuxLignes, plafonnerTout } from '../lib/plafond'
-import { TitreRapport } from '../components/ExportPdf'
+import { abr, fp, NB, num, pcServeur, SEUIL_VAR } from '../lib/charges'
+import { decimal2, fcfa, matriculeAffiche, montantEntier, MOIS_COURTS } from '../lib/format'
 
-/** Colonnes du reporting individuel, dans l'ordre demandé (servies aussi par l'API). */
+/** Rubriques du reporting individuel, dans l'ordre demandé (servies aussi par l'API). */
 const COLONNES = [
   'Salaire brut garanti',
   'Commission',
@@ -35,248 +32,336 @@ const COLONNES = [
   'Carburant véhicule service',
 ]
 const LOGEMENT = 'Logement site déporté'
+/** Composantes du brut réel (QUESTIONS_CLIENT F7) : lues en dépliant la ligne Brut réel. */
+const BRUT_REEL = 'Brut réel'
+const COMPO_BRUT = ['Salaire brut garanti', 'Commission', 'Bonus', 'Primes sur ventes']
 
 type ColActivite = 'ventes' | 'clients' | 'productivite' | 'ca_individuel' | 'marge_individuelle'
-/** Montants (CA, marge) : partie entière, sans arrondi ; nombres de ventes ou de clients et indice : deux décimales au plus. */
-const texteActivite = (cle: ColActivite, v: string | null | undefined) => (cle === 'ca_individuel' || cle === 'marge_individuelle' ? montantEntier(v) : decimal2(v))
+type Mode = 'montants' | 'personnes'
 
-const MODELE_VIDE: IndividuelTous = {
-  annee: 0, matricule: null, nom: null, rubriques: COLONNES,
-  exclues: ['Salaire brut garanti', 'Commission', 'Primes de productivité', 'Primes sur ventes', 'Primes sur résultats'],
-  mois: [],
+/** Deux décimales fixes (indice de productivité) : « 1,5 » devient « 1,50 », « 2 » devient « 2,00 ». */
+const deuxDecimales = (s: string) => (!/\d/.test(s) ? s : !s.includes(',') ? `${s},00` : s.length - s.indexOf(',') === 2 ? `${s}0` : s)
+/** Montants (CA, marge) : partie entière, sans arrondi ; ventes, clients : deux décimales au plus ; indice : deux décimales.
+ *  Valeur absente : « - », comme les mois sans données. */
+const texteActivite = (cle: ColActivite, v: string | null | undefined) => {
+  const t = cle === 'ca_individuel' || cle === 'marge_individuelle' ? montantEntier(v) : decimal2(v)
+  return t === '—' ? '-' : cle === 'productivite' ? deuxDecimales(t) : t
 }
-const modeleVide = (cal?: Calendrier): IndividuelTous => ({ ...MODELE_VIDE, mois: ordreMois(cal).map((m) => ({ mois: m, present: false })) })
 
-/**
- * Lignes du tableau : refaites seulement quand les données ou les colonnes changent, jamais au simple
- * rendu de la page (glisser d'un en-tête, attente, filtres). `cle` résume l'ordre et la zone des colonnes.
- */
-const CorpsIndividuel = memo(
-  function CorpsIndividuel({ d, rubriques, exclues, activite }: { d: IndividuelTous; rubriques: string[]; exclues: Set<string>; activite: ColActivite[]; cle: string }) {
-    const classe = (r: string) => (exclues.has(r) ? ' exclu' : '')
-    const val = (v: Val | undefined) => v ?? '0'
-    const totalMois = (m: IndividuelTous['mois'][number]) => m.total ?? '0'
-    // Logement site déporté : sans objet (« - ») quand aucun site déporté ne figure dans le mois.
-    const aDeporte = d.mois.some((x) => x.deporte)
-    const sansObjet = (r: string, m?: IndividuelTous['mois'][number]) => r === LOGEMENT && (m ? m.present && !m.deporte : !aDeporte)
-    // Mois sans données (pas encore importé ou hors périmètre) : « - », jamais 0 ; 0 reste un vrai zéro.
-    const aucun = !d.mois.some((m) => m.present)
-    const totalRub = (r: string) => somme(d.mois.map((m) => m.montants?.[r] ?? null)) ?? '0'
-    const totalStaff = (r: string) => d.mois.reduce((n, m) => n + (m.staff?.[r] ?? 0), 0)
-    return (
-      <>
-      <tbody>
-        {d.mois.map((m) => (
-          <Fragment key={m.mois}>
-            <tr className="groupe">
-              <th scope="row" className="fige-g">{MOIS[m.mois - 1]}</th>
-              {rubriques.map((r) => (
-                <td className={(!m.present || sansObjet(r, m) ? 'num' : cls(val(m.montants?.[r]))) + classe(r)} key={r}>
-                  {!m.present || sansObjet(r, m) ? '-' : fcfa(val(m.montants?.[r]))}
-                </td>
-              ))}
-              {activite.map((c, i) => (
-                <td key={c} className={i ? 'num activite' : 'num activite debut'}>{m.present ? texteActivite(c, m.activite?.[c]) : '-'}</td>
-              ))}
-              <td className="num fige-d1">{m.present ? fcfa(totalMois(m)) : '-'}</td>
-            </tr>
-            <tr className="sous">
-              <th scope="row" className="fige-g">Staff</th>
-              {rubriques.map((r) => (
-                <td className={'num' + classe(r)} key={r}>
-                  {!m.present || sansObjet(r, m) ? '-' : (m.staff?.[r] ?? 0)}
-                </td>
-              ))}
-              {activite.map((c, i) => <td key={c} className={i ? 'activite' : 'activite debut'} />)}
-              <td className="fige-d1" />
-            </tr>
-          </Fragment>
-        ))}
-      </tbody>
-      <tbody className="pied-fige">
-        <tr className="total">
-          <th scope="row" className="fige-g">Total MS</th>
-          {rubriques.map((r) => (
-            <td className={'num' + classe(r)} key={r}>
-              {aucun || sansObjet(r) ? '-' : fcfa(totalRub(r))}
-            </td>
-          ))}
-          {activite.map((c, i) => (
-            <td key={c} className={i ? 'num activite' : 'num activite debut'}>{aucun ? '-' : texteActivite(c, d.activite_total?.[c])}</td>
-          ))}
-          <td className="num fige-d1">{aucun ? '-' : fcfa(somme(d.mois.filter((m) => m.present).map(totalMois)) ?? '0')}</td>
-        </tr>
-        <tr className="total staff">
-          <th scope="row" className="fige-g">Total Staff</th>
-          {rubriques.map((r) => (
-            <td className={'num' + classe(r)} key={r}>
-              {aucun || sansObjet(r) ? '-' : totalStaff(r)}
-            </td>
-          ))}
-          {activite.map((c, i) => <td key={c} className={i ? 'activite' : 'activite debut'} />)}
-          <td className="fige-d1" />
-        </tr>
-      </tbody>
-      </>
-    )
-  },
-  (a, b) => a.d === b.d && a.cle === b.cle,
-)
+/** Variation servie (ratio) en % ; couleur pour les écarts forts. Activité : une hausse est favorable. */
+function variation(c: Cell | undefined, hausseFavorable = false) {
+  const v = c?.m1 == null ? null : pcServeur(c.var_pct)
+  if (v == null) return { txt: '-', classe: '' }
+  const fort = Math.abs(v) >= SEUIL_VAR
+  return { txt: fp(v), classe: !fort ? '' : (v > 0) !== hausseFavorable ? 'defavorable' : 'favorable' }
+}
 
-/** Reporting individuel, calqué sur l'onglet REPORTING_RH_INDIVIDUEL : tous les employés par défaut. */
+/** Effectif moyen servi : entier, ou une décimale s'il ne tombe pas juste. */
+const effectif = (v: Val | undefined) => {
+  const x = num(v)
+  return x == null ? '-' : Number.isInteger(x) ? String(x) : x.toFixed(1).replace('.', ',')
+}
+
+/** Ancienneté servie (mois révolus à la fin de la période) : « 6 ans », « 1 an », « 8 mois ». */
+function anciennete(n: number | null | undefined) {
+  if (n == null || n < 0) return '-'
+  if (n < 12) return `${n}${NB}mois`
+  const a = Math.floor(n / 12)
+  return `${a}${NB}an${a > 1 ? 's' : ''}`
+}
+/** Montant servi, « - » s'il est sans objet. */
+const montant = (v: Val | undefined) => (num(v) == null ? '-' : fcfa(v!))
+
+/** Titre court de la colonne comparée : son année, « 2024-2025 » sur deux années, « Comparé » dans la même année. */
+function titreComparee(d: IndividuelTous) {
+  if (!d.cmp_du || !d.cmp_au) return 'Comparé'
+  const a1 = d.cmp_du.slice(0, 4)
+  const a2 = d.cmp_au.slice(0, 4)
+  if (a1 !== a2) return `${a1}-${a2}`
+  return a1 !== d.du?.slice(0, 4) ? a1 : 'Comparé'
+}
+
+type Entete = Record<string, unknown>
+
+/** Tableau d'un bloc : mois de la période, puis Total, période comparée et variation figés à droite. */
+function Tableau({ d, titre, totalTitre, cmpTitre, cmpAide, children, pied }: {
+  d: IndividuelTous; titre: string; totalTitre: string; cmpTitre: string; cmpAide: string; children: ReactNode; pied?: ReactNode
+}) {
+  const annees = new Set(d.mois.map((m) => m.annee))
+  return (
+    <div className="indiv-defile">
+      <table className="indiv-table" style={{ '--nb-mois': d.mois.length } as CSSProperties}>
+        <colgroup>
+          <col className="rub" />
+          {d.mois.map((m) => <col className="mois" key={`${m.annee}-${m.mois}`} />)}
+          <col className="tot" /><col className="cmp" /><col className="var" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col">{titre}</th>
+            {d.mois.map((m) => (
+              <th scope="col" key={`${m.annee}-${m.mois}`}>
+                {MOIS_COURTS[m.mois - 1]}{annees.size > 1 && m.annee ? ` ${String(m.annee).slice(2)}` : ''}
+              </th>
+            ))}
+            <th scope="col" className="tot">{totalTitre}</th>
+            <th scope="col" className="cmp" title={cmpAide}>{cmpTitre}</th>
+            <th scope="col" className="var" title="Variation par rapport à la période comparée">Var.</th>
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+        {pied && <tfoot>{pied}</tfoot>}
+      </table>
+    </div>
+  )
+}
+
+/** Reporting individuel (R8) : tous les employés du périmètre par défaut, ou l'employé choisi. */
 export default function Individuel() {
-  const f = useFiltres({ avecMois: false, avecCalendrier: true })
-  const matricule = f.filtres?.matricule ?? ''
-  const setMatricule = (m: string) => f.set({ matricule: m })
-  const annee = f.filtres?.annee
-  const service = f.filtres?.service
-  const site = f.filtres?.site
-  const typeSite = f.filtres?.type_site
-  const poste = f.filtres?.poste
-  const calendrier = f.filtres?.calendrier
-  const salaries = useSalaries(annee, calendrier)
+  const f = useFiltres({ avecMois: false, comparaison: 'annee', avecCalendrier: true })
+  const ff = f.filtres
+  const salaries = useSalaries(ff?.annee, ff?.calendrier, ff?.du, ff?.au)
   const q = useQuery({
-    queryKey: ['individuel-tous', annee, matricule, service, site, typeSite, poste, calendrier],
-    queryFn: () => getIndividuelTous({ annee: annee!, matricule, service, site, type_site: typeSite, poste, calendrier }),
-    enabled: annee !== undefined,
+    queryKey: ['individuel-tous', ff],
+    queryFn: () => getIndividuelTous(ff!),
+    enabled: !!ff,
     placeholderData: keepPreviousData,
   })
-  // Premier chargement : le vrai tableau (colonnes et mois sont statiques) avec des valeurs vides,
-  // que le squelette commun masque ; seules les valeurs chargent.
-  const [maj, relais] = useAttente(q.isPlaceholderData || q.isLoading)
-  const d = q.data ?? (q.isLoading ? modeleVide(calendrier) : undefined)
-  // Comme DONNEES : colonnes exclues du total (hachurées) d'abord, juste après le mois, puis les
-  // colonnes comptées dans le TOTAL MENSUEL (servi par le serveur, sans les hachurées).
-  // Ordre global (serveur, commun avec DONNEES), modifiable en glissant les en-têtes par qui a le droit ;
-  // chaque colonne affichée est enregistrée par ses rubriques sources.
+  const [maj, relais] = useAttente(q.isPlaceholderData)
+  const d = q.data
+  const lib = ff ? { prec: libelleComparaison(ff, 'annee'), cour: libelleCourant(ff) } : null
+
+  const [mode, setMode] = useState<Mode>('montants')
+  const [ouvert, setOuvert] = useState(false)
+  const [horsOuvert, setHorsOuvert] = useState(false)
+
+  // Ordre global des rubriques (serveur, commun avec DONNEES), modifiable en glissant les lignes par qui a le droit ;
+  // chaque rubrique affichée est enregistrée par ses rubriques sources.
   const { can } = useAuth()
   const ecrire = useEnregistrerColonnes()
+  const modifiable = can('referentiel:write') && !maj
   const colonnes = useOrdreColonnes(d?.rubriques ?? COLONNES, new Set(d?.exclues), {
-    modifiable: can('referentiel:write') && !maj,
+    modifiable,
     enregistrer: (l) =>
       ecrire.mutateAsync(l.flatMap((x) => (d?.sources?.[x.colonne] ?? [x.colonne]).map((r) => ({ rubrique: r, exclu: x.exclu })))),
   })
-  const { ordre: rubriques, exclues } = colonnes
-  const classe = (r: string) => (exclues.has(r) ? ' exclu' : '')
-  const cleColonnes = [...rubriques, '|', ...exclues].join('\u0000')
+  const { ordre, exclues } = colonnes
+  const compo = ordre.includes(BRUT_REEL) ? COMPO_BRUT.filter((r) => ordre.includes(r)) : []
+  const libres = ordre.filter((r) => !compo.includes(r))
+  const comptees = libres.filter((r) => !exclues.has(r))
+  const horsTotal = libres.filter((r) => exclues.has(r))
 
-  // Activité du périmètre : n'apparaît que si au moins un mois porte une valeur ; CA et marge individuels
-  // seulement avec le droit marge (clés absentes sinon).
-  const activites = (d?.mois ?? []).filter((m) => m.present && m.activite)
+  const entete = (r: string): Entete => {
+    const e = colonnes.entete(r)
+    return modifiable ? { ...e, title: 'Glisser pour déplacer la ligne (Alt + ← / → au clavier)' } : e
+  }
+
+  const tete = (
+    <>
+      <TitreRapport titre="REPORTING INDIVIDUEL" />
+      {ff && (
+        <FiltresPeriode avecMois={false} avecProfil comparaison="annee" filtres={ff} departements={f.departements} services={f.services} sites={f.sites} typesSite={f.typesSite} postes={f.postes} activites={f.activites} typesContrat={f.typesContrat} salaries={f.garderSalaries(salaries)} partage={f.partage} periode={f.periode} onChange={f.set} puces />
+      )}
+      {f.erreur ? <Etat type={etatErreur(f.erreur)} onRetry={f.relancer} /> : f.vide && <Etat type="vide" />}
+      {q.error && !q.isLoading &&
+        (ff?.matricule && etatErreur(q.error) === '404' ? (
+          <Etat type="404" titre="Matricule introuvable" aide="Cet employé n’a aucune donnée sur cette période dans votre périmètre." />
+        ) : (
+          <Etat type={etatErreur(q.error)} onRetry={() => q.refetch()} />
+        ))}
+      {q.isLoading && !d && <Etat type="chargement" />}
+      <ConfirmerColonne {...colonnes} />
+    </>
+  )
+  const classe = `page-ecran rapport-excel indiv${maj ? ' maj' : ''}${relais ? ' relais' : ''}`
+  if (!d) return <section className={classe} aria-busy={q.isLoading || undefined}>{tete}</section>
+
+  const seul = !!d.matricule
+  const pers = mode === 'personnes' && !seul
+  const cmpTitre = titreComparee(d)
+  const cmpAide = lib?.prec ?? ''
+
+  // Logement site déporté : sans objet (« - ») dans un mois sans site déporté (au total : le serveur).
+  // Mois sans données (pas encore importé ou hors périmètre) : « - », jamais 0 ; 0 reste un vrai zéro.
+  const sansObjet = (r: string, m: MoisIndividuel) => r === LOGEMENT && m.present && !m.deporte
+  const s = d.synthese
+
+  const ligne = (r: string, classeLigne: string, contenu: ReactNode, glissable = true) => {
+    const c = pers ? s?.rubriques[r]?.personnes : s?.rubriques[r]?.montant
+    const fmt = pers ? effectif : montant
+    const [tot, prec, va] = [fmt(c?.m), fmt(c?.m1), variation(c)]
+    return (
+      <tr className={classeLigne} key={r}>
+        <th scope="row" {...(glissable ? entete(r) : {})}>
+          {glissable && modifiable && <span className="poignee" aria-hidden="true">⠿</span>}
+          {contenu}
+        </th>
+        {d.mois.map((m) => {
+          const k = `${m.annee}-${m.mois}`
+          if (!m.present || sansObjet(r, m)) return <td className="vide" key={k}>-</td>
+          const v = pers ? String(m.staff?.[r] ?? 0) : (m.montants?.[r] ?? '0')
+          if (Number(v) === 0) return <td className="zero" key={k}>0</td>
+          return <td key={k}>{pers ? v : fcfa(v)}</td>
+        })}
+        <td className="tot">{tot}</td>
+        <td className="cmp">{prec}</td>
+        <td className={`var ${va.classe}`}>{va.txt}</td>
+      </tr>
+    )
+  }
+
+  // Charges de personnel : totaux, part du brut et hors total servis par le serveur (rubriques comptées seulement).
+  const tc = s?.total.m ?? null
+  const brut = s?.rubriques[BRUT_REEL]?.montant
+  const brutPart = pcServeur(s?.brut_part ?? undefined)
+  const hors = s?.hors ?? null
+  const nb = d.nb_salaries ?? 0
+  const qui = seul ? '1 salarié' : `${nb} salarié${nb > 1 ? 's' : ''}`
+
+  // Activité : n'apparaît que si au moins un mois porte une valeur ; CA et marge individuels seulement avec le droit marge.
+  const activites = d.mois.filter((m) => m.present && m.activite)
   const aActivite = activites.some((m) => Object.values(m.activite ?? {}).some((v) => v != null))
   const avecCaInd = activites.some((m) => m.activite && 'ca_individuel' in m.activite)
-  // Total de l'année calculé par le serveur (productivité = moyenne des mois renseignés).
   const colsActivite: { cle: ColActivite; titre: string }[] = !aActivite ? [] : [
     { cle: 'ventes', titre: 'Nombre de ventes' },
     { cle: 'clients', titre: 'Nombre de clients' },
     { cle: 'productivite', titre: 'Indice de productivité' },
     ...(avecCaInd
-      ? [
-          { cle: 'ca_individuel' as const, titre: 'CA individuel' },
-          { cle: 'marge_individuelle' as const, titre: 'Marge individuelle' },
-        ]
+      ? [{ cle: 'ca_individuel' as const, titre: 'CA individuel' }, { cle: 'marge_individuelle' as const, titre: 'Marge individuelle' }]
       : []),
   ]
+  const at = d.activite_total
+  const atPrec = d.activite_total_cmp
+  const vaAct = (cle: ColActivite) => variation(s?.activite[cle], true)
 
-  // Le tableau s'étire sur la hauteur restante, sans dépasser la hauteur de ligne plafonnée.
-  // À refaire si les lignes ou les colonnes changent, ou à la fin de l'attente, pas à chaque rendu.
-  const zone = useRef<HTMLElement>(null)
-  useLayoutEffect(() => {
-    const poser = () => {
-      zone.current?.querySelectorAll<HTMLElement>('table.individuel').forEach(entetesDeuxLignes)
-      if (zone.current) plafonnerTout(zone.current.querySelectorAll<HTMLElement>(':scope > .panneau'))
-    }
-    poser()
-    window.addEventListener('resize', poser)
-    return () => window.removeEventListener('resize', poser)
-  }, [d, cleColonnes, maj])
+  const carte = (titre: string, val: ReactNode, unite: string, sous: ReactNode, va?: { txt: string; classe: string }, horsTot = false) => (
+    <div className={`indiv-carte${horsTot ? ' hors-total' : ''}`}>
+      <h3>{titre}{va && <span className={`var ${va.classe}`}>{va.txt}</span>}</h3>
+      <div className="val">{val}<small>{unite}</small></div>
+      <div className="sous">{sous}</div>
+    </div>
+  )
+  const ident = d.identite
 
   return (
-    <section ref={zone} className={`page-ecran page-etroite rapport-excel individuel-excel${maj ? ' maj' : ''}${relais ? ' relais' : ''}`} aria-busy={maj || undefined}>
-      <TitreRapport titre="REPORTING INDIVIDUEL" />
-      {f.filtres && (
-        <div className="filtres filtres-rapport" role="group" aria-label="Filtres">
-          <TitreFiltres />
-          <ChoixCalendrier filtres={f.filtres} onChange={f.set} />
-          <ChoixAnnee filtres={f.filtres} annees={f.annees} onChange={f.set} />
-          <label className="souple">
-            Service
-            <select value={service ?? ''} onChange={(e) => f.set({ service: e.target.value })}>
-              <option value="">Tous</option>
-              {f.services.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          {f.typesSite.length > 0 && (
-            <ChoixTypeSite valeur={typeSite ?? ''} types={f.typesSite} onChange={(v) => f.set({ type_site: v })} />
-          )}
-          <label className="souple">
-            Site
-            <select value={site ?? ''} onChange={(e) => f.set({ site: e.target.value })}>
-              <option value="">Tous</option>
-              {f.sites.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          {f.postes.length > 0 && (
-            <ChoixPoste valeur={poste ?? ''} postes={f.postes} onChange={(v) => f.set({ poste: v })} />
-          )}
-          <ChoixEmploye salaries={f.garderSalaries(salaries) ?? []} valeur={matricule} onChange={setMatricule} />
-          <div className="filtres-actions">
-            <BoutonReinitialiser
-              actif={(['matricule', 'site', 'service', 'type_site', 'poste', 'annee', 'calendrier', 'exercice'] as const).some((k) => f.partage[k])}
-              onClick={() =>
-                f.set({ matricule: undefined, site: undefined, service: undefined, type_site: undefined, poste: undefined, annee: undefined, exercice: undefined, calendrier: undefined })
-              }
-            />
+    <section className={classe} aria-busy={maj || undefined}>
+      {tete}
+      <div className="indiv-corps" role="region" aria-label="Reporting individuel">
+        {lib && <p className="periode-titre">Chiffres de <strong>{lib.cour}</strong>, évolution par rapport à <strong>{lib.prec}</strong></p>}
+        {seul && (
+          <div className="indiv-ident">
+            <span className="nom">{d.nom}</span>
+            <dl>
+              <div><dt>Matricule</dt><dd>{matriculeAffiche(d.matricule) || '-'}</dd></div>
+              <div><dt>Poste</dt><dd>{ident?.poste || '-'}</dd></div>
+              <div><dt>Site</dt><dd>{ident?.site || '-'}</dd></div>
+              <div><dt>Contrat</dt><dd>{ident?.contrat || '-'}</dd></div>
+              <div><dt>Ancienneté</dt><dd>{anciennete(ident?.anciennete_mois)}</dd></div>
+            </dl>
           </div>
+        )}
+        <div className="indiv-cartes">
+          {carte('Charges de personnel', tc == null ? '-' : abr(Number(tc)), 'FCFA', qui, variation(s?.total))}
+          {carte('Brut réel', brut?.m == null ? '-' : abr(Number(brut.m)), 'FCFA',
+            brutPart == null ? (exclues.has(BRUT_REEL) ? 'hors total' : '-') : `${Math.round(brutPart)}${NB}% des charges`, variation(brut))}
+          {carte('Hors total', hors == null ? '-' : abr(Number(hors)), 'FCFA',
+            hors == null ? 'aucune rubrique hors total' : 'pour information, non compté', undefined, true)}
+          {carte('Ventes', at?.ventes == null ? '-' : texteActivite('ventes', at.ventes), 'ventes',
+            at?.productivite == null ? (at?.ventes == null ? 'aucune vente sur la période' : 'sur la période')
+              : `indice de productivité moyen ${texteActivite('productivite', at.productivite)}`,
+            at?.ventes == null ? undefined : vaAct('ventes'))}
         </div>
-      )}
-      {d && (
-        <p className="note note-entete">
-          {d.matricule
-            ? <>Employé retenu : <span className="val">{d.nom}{matriculeAffiche(d.matricule) ? ` (${matriculeAffiche(d.matricule)})` : ''}</span></>
-            : q.isLoading ? <span className="val">—</span> : 'Aucun employé sélectionné : cumul de tous les employés du périmètre.'}
-        </p>
-      )}
-      {f.erreur ? <Etat type={etatErreur(f.erreur)} onRetry={f.relancer} /> : f.vide && <Etat type="vide" />}
-      {q.error &&
-        (matricule && etatErreur(q.error) === '404' ? (
-          <Etat type="404" titre="Matricule introuvable" aide="Cet employé n’a aucune donnée cette année dans votre périmètre." />
-        ) : (
-          <Etat type={etatErreur(q.error)} onRetry={() => q.refetch()} />
-        ))}
-      <ConfirmerColonne {...colonnes} />
-      {d && (
-        <Panneau titre="Reporting individuel" sansTitre>
-          <table className="dense individuel">
-            <thead>
+
+        <section className="indiv-bloc" aria-label="Charges de personnel">
+          <div className="bloc-tete">
+            <h2>Charges de personnel <span className="resume">· {tc == null ? '-' : abr(Number(tc))} FCFA · {qui}</span></h2>
+            {!seul && (
+              <div className="indiv-seg" role="group" aria-label="Valeurs affichées">
+                <button type="button" aria-pressed={mode === 'montants'} onClick={() => setMode('montants')}>Montants</button>
+                <button type="button" aria-pressed={mode === 'personnes'} onClick={() => setMode('personnes')}>Effectif</button>
+              </div>
+            )}
+          </div>
+          <Tableau d={d} titre="Rubrique" totalTitre={pers ? 'Moyenne' : 'Total'} cmpTitre={cmpTitre} cmpAide={cmpAide}
+            pied={pers ? (
               <tr>
-                <th scope="col" className="fige-g">Mois</th>
-                {rubriques.map((r) => (
-                  <th scope="col" key={r} {...colonnes.entete(r)} className={classe(r).trim() || undefined}>
-                    {r}
-                  </th>
-                ))}
-                {colsActivite.map((c, i) => (
-                  <th scope="col" key={c.cle} className={i ? 'num activite' : 'num activite debut'} title="Activité du périmètre">{c.titre}</th>
-                ))}
-                <th scope="col" className="num fige-d1">Total mensuel</th>
+                <th scope="row">EFFECTIF PAYÉ</th>
+                {d.mois.map((m) => <td key={`${m.annee}-${m.mois}`}>{m.present ? (m.effectif ?? 0) : '-'}</td>)}
+                <td className="tot">{effectif(s?.effectif.m)}</td>
+                <td className="cmp">{effectif(s?.effectif.m1)}</td>
+                {(() => { const va = variation(s?.effectif); return <td className={`var ${va.classe}`}>{va.txt}</td> })()}
               </tr>
-            </thead>
-            <CorpsIndividuel d={d} rubriques={rubriques} exclues={exclues} activite={colsActivite.map((c) => c.cle)} cle={cleColonnes} />
-          </table>
-        </Panneau>
-      )}
-      {d && (
+            ) : (
+              <tr>
+                <th scope="row">TOTAL</th>
+                {d.mois.map((m) => <td key={`${m.annee}-${m.mois}`}>{m.present ? fcfa(m.total ?? '0') : '-'}</td>)}
+                <td className="tot">{montant(tc)}</td>
+                <td className="cmp">{montant(s?.total.m1)}</td>
+                {(() => { const va = variation(s?.total); return <td className={`var ${va.classe}`}>{va.txt}</td> })()}
+              </tr>
+            )}>
+            {comptees.map((r) =>
+              r === BRUT_REEL && compo.length ? (
+                <Fragment key={r}>
+                  {ligne(r, ouvert ? 'brut ouverte' : 'brut', (
+                    <button type="button" className="depli" aria-expanded={ouvert} onClick={() => setOuvert((o) => !o)} title="Voir ce que contient le brut réel">
+                      <span className="chev" aria-hidden="true">▶</span>{r}
+                    </button>
+                  ))}
+                  {ouvert && compo.map((c, i) => ligne(c, i === compo.length - 1 ? 'compo dernier' : 'compo', c, false))}
+                </Fragment>
+              ) : (
+                ligne(r, '', r)
+              ),
+            )}
+          </Tableau>
+        </section>
+
+        {horsTotal.length > 0 && (
+          <section className="indiv-bloc hors" aria-label="Hors total">
+            <div className="bloc-tete">
+              <button type="button" className="plier" aria-expanded={horsOuvert} onClick={() => setHorsOuvert((o) => !o)}>
+                <span className="chev" aria-hidden="true">▶</span><h2>Hors total · pour information</h2>
+              </button>
+              <span className="resume">{hors == null ? '-' : fcfa(hors)} FCFA, non compté dans le total</span>
+            </div>
+            {horsOuvert && (
+              <Tableau d={d} titre="Rubrique" totalTitre={pers ? 'Moyenne' : 'Total'} cmpTitre={cmpTitre} cmpAide={cmpAide}>
+                {horsTotal.map((r) => ligne(r, '', r))}
+              </Tableau>
+            )}
+          </section>
+        )}
+
+        {colsActivite.length > 0 && (
+          <section className="indiv-bloc" aria-label="Activité">
+            <div className="bloc-tete">
+              <h2>Activité {seul ? 'du salarié' : 'du périmètre'}</h2>
+              <span className="resume">ventes, clients, productivité</span>
+            </div>
+            <Tableau d={d} titre="Activité" totalTitre="Total" cmpTitre={cmpTitre} cmpAide={cmpAide}>
+              {colsActivite.map(({ cle, titre }) => {
+                const va = vaAct(cle)
+                return (
+                  <tr key={cle}>
+                    <th scope="row">{titre}</th>
+                    {d.mois.map((m) => <td key={`${m.annee}-${m.mois}`} className={m.present ? undefined : 'vide'}>{m.present ? texteActivite(cle, m.activite?.[cle]) : '-'}</td>)}
+                    <td className="tot">{texteActivite(cle, at?.[cle])}</td>
+                    <td className="cmp">{texteActivite(cle, atPrec?.[cle])}</td>
+                    <td className={`var ${va.classe}`}>{va.txt}</td>
+                  </tr>
+                )
+              })}
+            </Tableau>
+          </section>
+        )}
+
         <p className="note">
-          Note : le TOTAL MENSUEL additionne les colonnes ci-dessus, hors{' '}
-          <span className="legende-exclu">colonnes hachurées</span> (exclues du total) et{' '}
-          <span className="legende-activite">colonnes d’activité</span> (hors total, autre nature).
+          Montants en FCFA ; couleur seulement pour les écarts forts (≥ {SEUIL_VAR} %). Le TOTAL additionne les rubriques du tableau
+          Charges de personnel ; le détail du brut réel (▸) n’est pas recompté. Les rubriques hors total se règlent sur la page Données ;
+          l’ordre des lignes se change en les glissant (⠿), pour tous les tableaux.
         </p>
-      )}
+      </div>
     </section>
   )
 }

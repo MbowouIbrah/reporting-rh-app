@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette — Contrôle de la paie v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --red:#e3001b;--red-deep:#b40015;--red-soft:#ffe5e8;--navy:#1a1f3c;--navy-2:#2a3157;--ink:#0e1126;
+  --paper:#fff;--paper-2:#fafafa;--paper-3:#f5f5f5;--rule:#e7e7ea;--rule-strong:#cfd0d8;--muted:#6b6f82;
+  --success:#14663a;--success-soft:#e8f5ec;--info-soft:#e6eefc;--warning:#8a5a00;--warning-soft:#fff4d6;
+  --fs-xs:max(12px,.75rem);--fs-sm:max(12.5px,.8125rem);--fs-base:1rem;
+  --font:'DM Sans',-apple-system,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);color:var(--ink);background:#f1f1f4;font-size:15px;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+.app{height:100vh;display:flex;flex-direction:column}
+.topbar{flex:none;height:56px;background:var(--paper);border-bottom:1px solid var(--rule);display:flex;align-items:center;padding:0 24px;gap:12px;font-weight:600}
+.topbar .logo{color:var(--red);font-weight:700;font-size:20px}
+.page{flex:1;min-height:0;overflow-y:auto;padding:0 24px 24px}
+.bande{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--rule);padding:10px 20px;margin:0 -24px 16px;display:flex;align-items:center;gap:16px}
+.bande h1{margin:0;font-size:22px;letter-spacing:-.02em;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bande .fil{font-size:var(--fs-sm);color:var(--muted)}
+.etapes{display:flex;gap:10px;font-size:var(--fs-sm);color:var(--muted);white-space:nowrap}
+.etapes b{color:var(--ink)}
+.etapes .pt{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1px solid var(--rule-strong);font-size:11px;margin-right:4px}
+.etapes .ok .pt{border-color:var(--success);color:var(--success)}
+.etapes .on .pt{background:var(--red);border-color:var(--red);color:#fff}
+
+.controle{display:grid;grid-template-columns:290px minmax(0,1fr);gap:16px;align-items:start;max-width:1500px;margin:0 auto}
+/* Colonne de gauche : seul endroit qui dit où en est la paie */
+.nav{position:sticky;top:76px;background:var(--paper);border:1px solid var(--rule)}
+.etat{padding:12px 14px;border-bottom:1px solid var(--rule);font-size:var(--fs-sm);font-weight:600;line-height:1.35}
+.etat.ko{background:var(--red-soft);color:var(--red-deep)}
+.etat.ok{background:var(--success-soft);color:var(--success)}
+.groupe{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--rule);background:none;padding:11px 14px;cursor:pointer}
+.groupe:hover{background:var(--paper-2)}
+.groupe[aria-current]{background:var(--info-soft);box-shadow:inset 3px 0 0 var(--navy)}
+.groupe .nom{flex:1;font-weight:500;line-height:1.25}
+.compte{font-size:var(--fs-xs);font-weight:700;padding:2px 7px;white-space:nowrap}
+.compte.ko{background:var(--red-soft);color:var(--red-deep)}
+.compte.att{background:var(--warning-soft);color:var(--warning)}
+.compte.ok{background:var(--success-soft);color:var(--success)}
+.compte.info{background:var(--paper-3);color:var(--muted)}
+.pied{padding:12px 14px;display:grid;gap:8px;font-size:var(--fs-sm);color:var(--muted)}
+.barre{height:6px;background:var(--paper-3)}
+.barre span{display:block;height:100%;background:var(--success);transition:width .3s}
+.btn{border:1px solid var(--rule-strong);background:var(--paper);border-radius:8px;padding:8px 16px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--navy)}
+.btn.prim{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn.prim:hover:not(:disabled){background:var(--navy-2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.lien{border:0;background:none;padding:0;color:var(--navy-2);text-decoration:underline;cursor:pointer;font-weight:500}
+
+/* Détail du groupe */
+.tete{background:var(--paper);border:1px solid var(--rule);padding:14px 18px;display:flex;align-items:center;gap:16px;margin-bottom:12px}
+.tete > div{flex:1;min-width:0}
+.tete h2{margin:0;font-size:17px;color:var(--navy)}
+.tete p{margin:2px 0 0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tete .fin{color:var(--success);font-weight:600}
+
+.liste{background:var(--paper);border:1px solid var(--rule)}
+.pt-ligne{border-bottom:1px solid var(--rule)}
+.pt-ligne:last-child{border-bottom:0}
+.resume{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;text-align:left;padding:12px 18px;cursor:pointer;min-height:50px}
+.resume:hover{background:var(--paper-2)}
+.resume .txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.resume .nb{color:var(--muted);font-size:var(--fs-sm);white-space:nowrap}
+.chev{color:var(--muted);transition:transform .15s;width:14px;text-align:center}
+.ouvert .chev{transform:rotate(90deg)}
+.puce{width:10px;height:10px;flex:none;border-radius:50%}
+.puce.ko{background:var(--red)}
+.puce.att{background:#d19a00}
+.ouvert{background:#fcfcfd;box-shadow:inset 3px 0 0 var(--red)}
+.ouvert.att{box-shadow:inset 3px 0 0 #d19a00}
+.regle .resume{color:var(--success)}
+.regle .resume .txt::before{content:"✓ ";font-weight:700}
+.regle .resume .lien{margin-left:8px}
+.corps{padding:0 18px 16px 44px;display:grid;gap:12px}
+.extrait{border:1px solid var(--rule);overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:var(--fs-sm)}
+th{text-align:left;font-weight:500;color:var(--muted);padding:7px 10px;border-bottom:1px solid var(--rule);background:var(--paper-2);white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid var(--rule);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.num{color:var(--muted);width:56px}
+td.mt{text-align:right}
+td.cause{outline:2px solid var(--red);outline-offset:-2px;font-weight:600}
+td.vide{outline:2px dashed var(--red);outline-offset:-2px;color:var(--red-deep);font-style:italic}
+.sous{display:flex;justify-content:space-between;font-size:var(--fs-sm);color:var(--muted)}
+.choix{display:grid;gap:6px}
+.choix .q{font-weight:600}
+.opt{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--rule);background:var(--paper);cursor:pointer}
+.opt:hover{border-color:var(--rule-strong)}
+.opt:has(input:checked){border-color:var(--navy);background:var(--info-soft)}
+.opt .lib{flex:none}
+.opt select{border:1px solid var(--rule-strong);padding:4px 8px;background:var(--paper);min-width:180px}
+.opt .note{color:var(--muted);font-size:var(--fs-sm);margin-left:auto;white-space:nowrap}
+.actions{display:flex;justify-content:flex-end;gap:10px;align-items:center}
+.actions .err{color:var(--red-deep);font-size:var(--fs-sm);margin-right:auto}
+.suite{margin-top:12px;display:flex;align-items:center;justify-content:space-between;background:var(--success-soft);border:1px solid var(--rule);padding:10px 18px;color:var(--success);font-weight:600}
+.legende{max-width:1500px;margin:14px auto 0;font-size:var(--fs-sm);color:var(--muted)}
+.bascule{position:fixed;right:16px;bottom:16px;background:var(--navy);color:#fff;padding:10px 14px;font-size:var(--fs-sm);display:flex;gap:10px;align-items:center;z-index:20}
+.bascule select{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar"><span class="logo">cfao</span> Reporting RH</div>
+  <div class="page" id="page">
+    <div class="bande">
+      <div style="flex:1;min-width:0">
+        <div class="fil">Administration › Renseigner des données › Contrôle de la paie</div>
+        <h1>Contrôle de la paie — septembre 2026</h1>
+      </div>
+      <div class="etapes"><span class="ok"><span class="pt">✓</span>Réception</span><span class="ok"><span class="pt">✓</span>Lecture</span><span class="on"><span class="pt">3</span><b>Traitement des anomalies</b></span><span><span class="pt">4</span>Intégration</span></div>
+    </div>
+    <div class="controle">
+      <nav class="nav" aria-label="Groupes à vérifier">
+        <div class="etat" id="etat" role="status"></div>
+        <div id="groupes"></div>
+        <div class="pied">
+          <div class="barre"><span id="barre"></span></div>
+          <span id="progres"></span>
+          <button class="btn prim" id="integrer" disabled>Intégrer la paie de septembre 2026</button>
+        </div>
+      </nav>
+      <section id="detail" aria-live="polite"></section>
+    </div>
+    <p class="legende">Maquette : données fictives. Cliquez une ligne pour l’ouvrir, choisissez une solution, puis « Appliquer » : la ligne passe en vert et la suivante s’ouvre.</p>
+  </div>
+</div>
+<div class="bascule">Nombre de points du groupe 2 :
+  <select id="taille"><option value="12">12</option><option value="40">40 (cas chargé)</option></select>
+</div>
+<script>
+const ACT = ['Front office', 'Back office']
+const POSTES = ['Assistant RH', 'Comptable', 'Vendeur', 'Magasinier', 'Mécanicien', 'Chef d’atelier']
+const SITES = ['Douala', 'Yaoundé', 'Bertoua', 'Ngaoundéré', 'Garoua']
+const SERVICES = ['Commerce VN', 'Commerce Pièces', 'SAV PL', 'Administration']
+const NOMS = ['Ivaha Fabrice', 'Wamba Amina', 'Zang Jules', 'Abena Inès', 'Fouda Paul', 'Ngo Bassa Ruth', 'Tchami Eric', 'Mballa Claire']
+const EMPLOIS = ['Commercial', 'Magasinier cariste', 'Mécanicien PL', 'Conseiller client', 'Chauffeur', 'Gestionnaire stock', 'Technicien froid', 'Agent de quai']
+
+function ligne(n, k, champs) {
+  return { n, mat: 'EMP0' + String(10 + k).padStart(2, '0'), nom: NOMS[k % NOMS.length], poste: 'Vendeur', act: 'Front office',
+    site: SITES[k % SITES.length], service: SERVICES[k % SERVICES.length], brut: (420000 + k * 13750).toLocaleString('fr-FR'), ...champs }
+}
+
+function genGroupe2(n) {
+  const pts = []
+  for (let i = 0; i < n; i++) {
+    const t = i % 4
+    const lignes = Array.from({ length: 1 + (i * 7) % 3 }, (_, j) => 2 + i * 3 + j)
+    if (t < 2) {
+      const e = EMPLOIS[i % EMPLOIS.length] + (i >= EMPLOIS.length ? ' ' + (Math.floor(i / EMPLOIS.length) + 1) : '')
+      pts.push({ id: 'p' + i, sorte: 'poste', valeur: e, bloquant: true, lignes: lignes.map((l, j) => ligne(l, i + j, { poste: e, act: '' })),
+        resume: `L’emploi « ${e} » n’a pas d’activité.`, col: 'act' })
+    } else if (t === 2) {
+      const s = 'Kribi ' + (i + 1)
+      pts.push({ id: 'p' + i, sorte: 'site', valeur: s, bloquant: true, lignes: lignes.map((l, j) => ligne(l, i + j, { site: s })),
+        resume: `Le site « ${s} » n’existe pas encore dans l’application.`, col: 'site' })
+    } else {
+      const s = 'Commerce VN ' + (i + 1)
+      pts.push({ id: 'p' + i, sorte: 'service', valeur: s, bloquant: true, lignes: lignes.map((l, j) => ligne(l, i + j, { service: s })),
+        resume: `Le service « ${s} » n’existe pas encore dans l’application.`, col: 'service' })
+    }
+  }
+  return pts
+}
+
+// Solutions : une phrase d'action + ce qu'elle retient, sur une ligne.
+const SOLUTIONS = {
+  poste: (p) => [
+    { id: 'act', lib: 'Lui donner l’activité', liste: ACT, note: 'Retenu pour les prochains mois', fait: (v) => `L’emploi « ${p.valeur} » sera classé en ${v}.` },
+    { id: 'rem', lib: 'Le remplacer par l’emploi', liste: POSTES, note: 'Pour ce fichier seulement', fait: (v) => `« ${p.valeur} » sera remplacé par « ${v} » dans ce fichier.` },
+    { id: 'ret', lib: 'Retirer ces lignes de l’import', note: 'Elles ne seront pas intégrées', fait: () => `Les lignes de « ${p.valeur} » seront retirées de l’import.` },
+  ],
+  site: (p) => [
+    { id: 'cre', lib: 'Créer ce site, de type', liste: ['Agence', 'Atelier', 'Siège'], note: 'Retenu pour les prochains mois', fait: (v) => `Le site « ${p.valeur} » sera créé (${v.toLowerCase()}).` },
+    { id: 'rat', lib: 'C’est le même site que', liste: SITES, note: 'Retenu pour les prochains mois', fait: (v) => `« ${p.valeur} » sera lu comme le site « ${v} ».` },
+    { id: 'ret', lib: 'Retirer ces lignes de l’import', note: 'Elles ne seront pas intégrées', fait: () => `Les lignes du site « ${p.valeur} » seront retirées de l’import.` },
+  ],
+  service: (p) => [
+    { id: 'cre', lib: 'Créer ce service, dans le département', liste: ['Commerce', 'Après-vente', 'Support'], note: 'Retenu pour les prochains mois', fait: (v) => `Le service « ${p.valeur} » sera créé dans ${v}.` },
+    { id: 'rat', lib: 'C’est le même service que', liste: SERVICES, note: 'Retenu pour les prochains mois', fait: (v) => `« ${p.valeur} » sera lu comme le service « ${v} ».` },
+    { id: 'ret', lib: 'Retirer ces lignes de l’import', note: 'Elles ne seront pas intégrées', fait: () => `Les lignes du service « ${p.valeur} » seront retirées de l’import.` },
+  ],
+  mutation: (p) => [
+    { id: 'ok', lib: 'Confirmer ce changement à partir de septembre 2026', note: '', fait: () => `Le changement de service d’Abena Inès est confirmé.` },
+    { id: 'non', lib: 'C’est une erreur : garder le service', liste: ['Commerce VN'], note: 'Pour ce fichier seulement', fait: (v) => `Abena Inès reste au service ${v} dans ce fichier.` },
+  ],
+}
+
+let G
+function init(n) {
+  G = [
+    { id: 'g1', nom: 'Mouvements du personnel', aide: 'Vérifiez les arrivées, départs et changements depuis le mois dernier.',
+      points: [{ id: 'm1', sorte: 'mutation', bloquant: false, resume: 'Abena Inès passe du service Commerce VN au service Commerce Pièces.', col: 'service',
+        lignes: [ligne(11, 3, { nom: 'Abena Inès', service: 'Commerce Pièces' })] }] },
+    { id: 'g2', nom: 'Valeurs inconnues de l’application', aide: 'Dites quoi faire des emplois, sites et services que l’application ne connaît pas encore.',
+      points: genGroupe2(n) },
+  ]
+  etat = { actif: 'g1', ouvert: 'm1', faits: {}, sel: {} }
+  rendre()
+}
+let etat
+
+const resteDe = (g) => g.points.filter((p) => !etat.faits[p.id])
+const tousPoints = () => G.flatMap((g) => g.points)
+const s = (n) => (n > 1 ? 's' : '')
+
+function rendre() {
+  const tous = tousPoints()
+  const faits = tous.filter((p) => etat.faits[p.id]).length
+  const bloq = tous.filter((p) => p.bloquant && !etat.faits[p.id]).length
+  const reste = tous.length - faits
+  const e = document.getElementById('etat')
+  e.className = 'etat ' + (bloq ? 'ko' : 'ok')
+  e.textContent = bloq ? `Paie bloquée : encore ${bloq} point${s(bloq)} à régler.` : reste ? `Paie prête : ${reste} point${s(reste)} à vérifier.` : 'Paie prête à intégrer.'
+  document.getElementById('barre').style.width = Math.round(faits / tous.length * 100) + '%'
+  document.getElementById('progres').textContent = `${faits} point${s(faits)} réglé${s(faits)} sur ${tous.length}.`
+  document.getElementById('integrer').disabled = bloq > 0
+  document.getElementById('groupes').innerHTML = G.map((g) => {
+    const r = resteDe(g).length
+    const ko = resteDe(g).some((p) => p.bloquant)
+    const c = r ? `<span class="compte ${ko ? 'ko' : 'att'}">${r} à régler</span>` : '<span class="compte ok">✓ Réglé</span>'
+    return `<button class="groupe" ${g.id === etat.actif ? 'aria-current="true"' : ''} data-g="${g.id}"><span class="nom">${g.nom}</span>${c}</button>`
+  }).join('')
+  const g = G.find((x) => x.id === etat.actif)
+  const r = resteDe(g).length
+  const i = G.indexOf(g), suivant = G[i + 1]
+  const finSuivant = !r && suivant && resteDe(suivant).length
+  document.getElementById('detail').innerHTML = `
+    <div class="tete"><div><h2>${g.nom}</h2><p>${g.aide}</p></div>
+      ${r ? `<span class="compte ${resteDe(g).some((p) => p.bloquant) ? 'ko' : 'att'}">${r} à régler sur ${g.points.length}</span>` : '<span class="fin">✓ Tout est réglé</span>'}
+    </div>
+    <div class="liste">${g.points.map((p) => point(p)).join('')}</div>
+    ${finSuivant ? `<div class="suite"><span>✓ Ce groupe est réglé.</span><button class="btn" data-g="${suivant.id}">Passer à : ${suivant.nom} →</button></div>` : ''}`
+}
+
+function point(p) {
+  const fait = etat.faits[p.id]
+  if (fait) return `<div class="pt-ligne regle"><div class="resume"><span class="txt">${fait}</span><button class="lien" data-annuler="${p.id}">Annuler</button></div></div>`
+  const ouvert = etat.ouvert === p.id
+  const nb = p.lignes.length
+  const lig = `${nb} ligne${s(nb)} : ${p.lignes.map((l) => l.n).join(', ')}`
+  let h = `<div class="pt-ligne ${ouvert ? 'ouvert' : ''} ${p.bloquant ? '' : 'att'}">
+    <button class="resume" data-ouvrir="${p.id}" aria-expanded="${ouvert}"><span class="chev">›</span><span class="puce ${p.bloquant ? 'ko' : 'att'}" title="${p.bloquant ? 'Bloque l’intégration' : 'À vérifier'}"></span>
+      <span class="txt">${p.resume}</span><span class="nb">${lig}</span></button>`
+  if (ouvert) {
+    const sel = etat.sel[p.id] || {}
+    const sols = SOLUTIONS[p.sorte](p)
+    const cols = [['n', 'Ligne'], ['mat', 'Matricule'], ['nom', 'Nom'], ['poste', 'Emploi'], ['act', 'Activité'], ['site', 'Site'], ['service', 'Service'], ['brut', 'Brut']]
+    h += `<div class="corps">
+      <div class="extrait"><table><thead><tr>${cols.map(([, t]) => `<th>${t}</th>`).join('')}</tr></thead><tbody>
+        ${p.lignes.slice(0, 3).map((l) => `<tr>${cols.map(([k]) => {
+          const cl = k === 'n' ? 'num' : k === 'brut' ? 'mt' : k === p.col ? (l[k] ? 'cause' : 'vide') : (p.sorte === 'poste' && k === 'poste' ? 'cause' : '')
+          return `<td class="${cl}">${l[k] || (k === p.col ? 'vide' : '')}</td>`
+        }).join('')}</tr>`).join('')}
+      </tbody></table></div>
+      <div class="sous"><span>${nb > 3 ? `Et ${nb - 3} autre${s(nb - 3)} ligne${s(nb - 3)}. ` : ''}La solution choisie vaut pour ${nb > 1 ? `les ${nb} lignes` : 'cette ligne'}.</span><button class="lien">Voir toutes les colonnes</button></div>
+      <div class="choix" role="radiogroup" aria-label="Que faire ?"><span class="q">Que faire ?</span>
+        ${sols.map((o) => `<label class="opt"><input type="radio" name="o-${p.id}" value="${o.id}" ${sel.o === o.id ? 'checked' : ''} data-sol="${p.id}">
+          <span class="lib">${o.lib}</span>
+          ${o.liste ? `<select data-val="${p.id}|${o.id}"><option value="">Choisir…</option>${o.liste.map((v) => `<option ${sel.o === o.id && sel.v === v ? 'selected' : ''}>${v}</option>`).join('')}</select>` : ''}
+          <span class="note">${o.note}</span></label>`).join('')}
+      </div>
+      <div class="actions"><span class="err">${sel.o && sols.find((o) => o.id === sel.o).liste && !sel.v ? 'Choisissez une valeur dans la liste.' : ''}</span>
+        <button class="btn prim" data-appliquer="${p.id}" ${!sel.o || (sols.find((o) => o.id === sel.o).liste && !sel.v) ? 'disabled' : ''}>Appliquer</button></div>
+    </div>`
+  }
+  return h + '</div>'
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-g],[data-ouvrir],[data-appliquer],[data-annuler]')
+  if (!t) return
+  if (t.dataset.g) { etat.actif = t.dataset.g; etat.ouvert = resteDe(G.find((g) => g.id === t.dataset.g))[0]?.id; rendre(); document.getElementById('page').scrollTo({ top: 0 }) }
+  else if (t.dataset.ouvrir) { etat.ouvert = etat.ouvert === t.dataset.ouvrir ? null : t.dataset.ouvrir; rendre() }
+  else if (t.dataset.appliquer) {
+    const id = t.dataset.appliquer, p = tousPoints().find((x) => x.id === id), sel = etat.sel[id]
+    etat.faits[id] = SOLUTIONS[p.sorte](p).find((o) => o.id === sel.o).fait(sel.v)
+    const g = G.find((x) => x.id === etat.actif)
+    etat.ouvert = resteDe(g)[0]?.id ?? null
+    rendre()
+    document.querySelector('.ouvert')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  } else if (t.dataset.annuler) { delete etat.faits[t.dataset.annuler]; etat.ouvert = t.dataset.annuler; rendre() }
+})
+document.addEventListener('change', (e) => {
+  const t = e.target
+  if (t.dataset.sol) { const id = t.dataset.sol; etat.sel[id] = { o: t.value, v: (etat.sel[id]?.o === t.value ? etat.sel[id].v : undefined) }; rendre() }
+  else if (t.dataset.val) { const [id, o] = t.dataset.val.split('|'); etat.sel[id] = { o, v: t.value || undefined }; rendre() }
+  else if (t.id === 'taille') init(+t.value)
+})
+init(12)
+</script>
+</body>
+</html>

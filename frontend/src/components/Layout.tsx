@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { prechargerGraphes } from '../lib/pagesDifferees'
+import AlerteImport, { useAlerteImport } from './AlerteImport'
 import BandeauConnexion from './BandeauConnexion'
 import Fond from './Fond'
-import { premierePageAdmin } from './AdminNav'
+import { accesAdmin } from './EnteteAdmin'
 import LienPage from './LienPage'
 import MenuProfil from './MenuProfil'
 
@@ -20,13 +21,15 @@ const ONGLETS = [
 export default function Layout() {
   const { can } = useAuth()
   useEffect(() => prechargerGraphes(), [])
-  // Administration : visible dès qu'un de ses onglets est accordé, et ouvre le premier d'entre eux.
-  const admin = premierePageAdmin(can)
+  // Administration : visible dès qu'un de ses droits est accordé ; ouvre son accueil.
+  const admin = accesAdmin(can)
   const enAdmin = useLocation().pathname.startsWith('/admin')
   const onglets = [
     ...ONGLETS.filter((o) => !o.perm || can(o.perm)),
     ...(admin ? [{ to: admin, label: 'Administration', Icone: Database }] : []),
   ]
+  const lotsATraiter = useAlerteImport()
+  const aTraiter = lotsATraiter.length
   const [ouvert, setOuvert] = useState(false)
   const occupe = useIsFetching() > 0
   return (
@@ -52,6 +55,9 @@ export default function Layout() {
             <LienPage key={o.to} to={o.to} className={({ isActive }) => (isActive || (o.to === admin && enAdmin) ? 'active' : undefined)}>
               <o.Icone aria-hidden="true" size={16} strokeWidth={2} />
               {o.label}
+              {o.to === admin && aTraiter > 0 && (
+                <span className="compteur-menu"><span aria-hidden="true">{aTraiter}</span><span className="sr-only">, {aTraiter} import{aTraiter > 1 ? 's' : ''} à traiter</span></span>
+              )}
             </LienPage>
           ))}
         </nav>
@@ -60,6 +66,7 @@ export default function Layout() {
       </header>
       {/* Le squelette est visuel (aria-busy, peu restitué) : annonce polie pour les lecteurs d'écran. */}
       <span className="sr-only" role="status" aria-live="polite">{occupe ? 'Chargement…' : ''}</span>
+      <AlerteImport lots={lotsATraiter} />
       <main className="page">
         <Outlet />
       </main>

@@ -198,10 +198,26 @@ def test_annuel_periode_au_calendrier(charge):
     assert get(charge, "annuel", du="2020-01", au="2020-02").status_code == 404
 
 
+def test_annuel_periode_de_plus_de_12_mois(charge):
+    # 14 mois : le cadre est la période elle-même, comparée aux mêmes mois deux ans plus tôt
+    r = get(charge, "annuel", du="2025-01", au="2026-02").json()
+    assert D(r["cumul_ytd"]["m"]) == D("10700.5") and r["cumul_ytd"]["nb_mois"] == 2
+    assert (r["du"], r["au"], r["cmp_du"], r["cmp_au"]) == (
+        "2025-01", "2026-02", "2023-01", "2024-02")
+    assert [(x["annee"], x["mois"]) for x in r["serie_n"]] == (
+        [(2025, m) for m in range(1, 13)] + [(2026, 1), (2026, 2)])
+    assert [(x["annee"], x["mois"]) for x in r["serie_n1"]][0] == (2023, 1)
+    assert len(r["serie_n1"]) == 14 and (r["annee_fin"], r["mois_fin"]) == (2026, 2)
+    # 60 mois acceptés, comparaison choisie de même durée
+    r = get(charge, "annuel", du="2022-03", au="2027-02", cmp_du="2017-03", cmp_au="2022-02").json()
+    assert len(r["serie_n"]) == 60 and D(r["cumul_ytd"]["m"]) == D("10700.5")
+    assert get(charge, "annuel/export", du="2025-01", au="2026-02").status_code == 200
+
+
 def test_annuel_periode_au_calendrier_refus(charge):
     mess = get(charge, "annuel", du="2026-01", au="2026-02", cmp_du="2025-01", cmp_au="2025-01")
     assert mess.status_code == 422 and "même nombre de mois" in mess.json()["detail"]
-    assert get(charge, "annuel", du="2025-01", au="2026-01").status_code == 422  # 13 mois
+    assert get(charge, "annuel", du="2021-01", au="2026-01").status_code == 422  # 61 mois
     assert get(charge, "annuel", du="2026-03", au="2026-02").status_code == 422
     assert get(charge, "annuel", du="2026-01").status_code == 422
     assert get(charge, "annuel", du="2026-01", au="2026-02", cmp_du="2025-01").status_code == 422
@@ -493,3 +509,182 @@ def test_filtre_departement(charge, make_client):
     ex = charge.get(f"{API}/rapports/annuel/export",
                     params={"annee": 2026, "mois": 2, "departement": "Equipment"})
     assert ex.status_code == 200
+
+
+def test_annuel_comparaison_de_deux_selections(charge):
+    # R9 : sélection A (service SAV PL) contre sélection B (Commerce VN), même période
+    a = get(charge, "annuel", du="2026-01", au="2026-02", service="SAV PL").json()
+    b = get(charge, "annuel", du="2026-01", au="2026-02", service="Commerce VN").json()
+    r = get(charge, "annuel", du="2026-01", au="2026-02", service="SAV PL",
+            cmp_dim="service", cmp_val="Commerce VN").json()
+    assert D(r["cumul_ytd"]["m"]) == D(a["cumul_ytd"]["m"]) == D("2600.5")
+    assert D(r["cumul_ytd"]["m1"]) == D(b["cumul_ytd"]["m"]) == D("4100")
+    assert (r["du"], r["au"], r["cmp_du"], r["cmp_au"]) == ("2026-01", "2026-02", "2026-01", "2026-02")
+    assert r["cmp_sel"] == {"dim": "service", "val": "Commerce VN"}
+    assert [x["ms"] for x in r["serie_n1"]] == [x["ms"] for x in b["serie_n"]]
+    # les autres filtres s'appliquent aux deux sélections
+    r = get(charge, "annuel", du="2026-01", au="2026-02", service="SAV PL", site="Yaoundé",
+            cmp_dim="service", cmp_val="Commerce VN")
+    assert r.status_code == 404 or D(r.json()["cumul_ytd"]["m1"]) == D("4100")
+    # sans comparaison de sélections : pas de champ
+    assert get(charge, "annuel", du="2026-01", au="2026-02").json()["cmp_sel"] is None
+
+
+def test_export_graphes_comparaison_de_deux_selections(charge):
+    # R9 sur Graphes : le classeur compare A et B comme l'écran, séries nommées par les sélections
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+    for graphiques in ("true", "false"):
+        r = charge.get(f"{API}/rapports/annuel/export",
+                       params={"du": "2026-01", "au": "2026-02", "service": "SAV PL",
+                               "cmp_dim": "service", "cmp_val": "Commerce VN",
+                               "graphiques": graphiques})
+        assert r.status_code == 200, graphiques
+        textes = {str(c.value) for ws in load_workbook(BytesIO(r.content)).worksheets
+                  for row in ws.iter_rows() for c in row if c.value is not None}
+        assert any("Commerce VN" in t for t in textes), graphiques
+        assert any("SAV PL" in t for t in textes), graphiques
+
+
+def test_annuel_comparaison_par_profil(charge):
+    # R9 sur un filtre de profil : A (valeur du filtre) contre B (cmp_val), même période ;
+    # chaque côté vaut le rapport filtré sur sa seule valeur
+    from itertools import permutations
+    base = {"du": "2026-01", "au": "2026-02"}
+    vus = []
+    for dim, vals in (("sexe", ("H", "F", "nr")), ("age", ("<25", "35-44", "nr")),
+                      ("anciennete", ("<1", "5-10", "nr"))):
+        for a, b in permutations(vals, 2):
+            ra, rb = (get(charge, "annuel", **base, **{dim: v}) for v in (a, b))
+            r = get(charge, "annuel", **base, **{dim: a}, cmp_dim=dim, cmp_val=b)
+            assert r.status_code == ra.status_code, (dim, a, b)
+            if ra.status_code != 200:
+                continue
+            vus.append((dim, a, b))
+            r = r.json()
+            assert r["cmp_sel"] == {"dim": dim, "val": b}
+            assert r["cumul_ytd"]["m"] == ra.json()["cumul_ytd"]["m"], (dim, a)
+            mb = rb.json()["cumul_ytd"]["m"] if rb.status_code == 200 else None
+            assert (r["cumul_ytd"]["m1"] or None) == (mb or None), (dim, b)
+    assert len(vus) >= 2, vus  # au moins deux comparaisons avec des données
+    for p in ({"cmp_dim": "sexe", "cmp_val": "X"}, {"cmp_dim": "age", "cmp_val": "20-30"},
+              {"cmp_dim": "anciennete", "cmp_val": "H"}):
+        assert get(charge, "annuel", **base, **p).status_code == 422, p
+    dim, a, b = vus[0]
+    ex = charge.get(f"{API}/rapports/annuel/export",
+                    params={**base, dim: a, "cmp_dim": dim, "cmp_val": b})
+    assert ex.status_code == 200
+
+
+def test_annuel_comparaison_de_selections_perimetre(make_client, charge):
+    r = get(make_client(EQUIP), "annuel", du="2026-01", au="2026-02",
+            cmp_dim="service", cmp_val="Administration").json()
+    assert D(r["cumul_ytd"]["m"]) > 0 and r["cumul_ytd"]["m1"] is None
+
+
+def test_annuel_comparaison_de_selections_refus(charge):
+    for p in ({"cmp_dim": "service"}, {"cmp_val": "SAV PL"}, {"cmp_dim": "matricule", "cmp_val": "E1"},
+              {"cmp_dim": "service", "cmp_val": "SAV PL|Commerce VN"}):
+        assert get(charge, "annuel", du="2026-01", au="2026-02", **p).status_code == 422, p
+    assert get(charge, "annuel", annee=2026, mois=2, cmp_dim="service", cmp_val="SAV PL").status_code == 422
+
+
+def test_individuel_tous_memes_filtres_que_les_rapports(charge):
+    """Individuel : activité, contrat, département et profil filtrent comme sur les autres rapports."""
+    f = get(charge, "filtres", annee=2026).json()
+    total = get(charge, "individuel/tous", annee=2026).json()["mois"][0]["effectif"]
+    for cle, valeurs in (("activite", f["activites"]), ("type_contrat", f["types_contrat"])):
+        assert valeurs
+        effs = [get(charge, "individuel/tous", annee=2026, **{cle: v}).json()["mois"][0]
+                for v in valeurs]
+        assert sum(m.get("effectif", 0) for m in effs) == total  # une seule valeur par salarié
+    sexes = [get(charge, "individuel/tous", annee=2026, sexe=s).json()["mois"][0] for s in ("H", "F", "nr")]
+    assert sum(m.get("effectif", 0) for m in sexes) == total
+    assert get(charge, "individuel/tous", annee=2026, sexe="X").status_code == 422
+
+
+def test_individuel_tous_periode_et_comparaison(charge, make_client):
+    """Période libre : seuls ses mois, plus la période comparée et l'identité de l'employé."""
+    c = make_client(DRH)
+    j = get(c, "individuel/tous", du="2026-01", au="2026-03").json()
+    assert [(x["annee"], x["mois"]) for x in j["mois"]] == [(2026, 1), (2026, 2), (2026, 3)]
+    assert [(x["annee"], x["mois"]) for x in j["mois_cmp"]] == [(2025, 1), (2025, 2), (2025, 3)]
+    assert j["du"] == "2026-01" and j["cmp_au"] == "2025-03"
+    assert j["nb_salaries"] == 4 and "identite" not in j
+    choisi = get(c, "individuel/tous", du="2026-02", au="2026-02", cmp_du="2026-01",
+                 cmp_au="2026-01").json()
+    assert len(choisi["mois"]) == 1 and choisi["mois_cmp"][0]["present"]
+    un = get(c, "individuel/tous", du="2026-01", au="2026-03", matricule="e1").json()
+    assert un["identite"]["site"] and un["nb_salaries"] == 1
+    assert get(c, "individuel/tous").status_code == 422
+    assert get(c, "individuel/tous", du="2026-03", au="2026-01").status_code == 422
+    assert get(c, "individuel/tous", du="2020-01", au="2026-01").status_code == 422
+
+
+def test_individuel_tous_synthese_servie(charge, make_client):
+    """Totaux, moyennes et variations calculés au serveur, cohérents avec les mois servis."""
+    j = get(make_client(DRH), "individuel/tous", du="2026-01", au="2026-03").json()
+    s, pres = j["synthese"], [m for m in j["mois"] if m["present"]]
+    assert D(s["total"]["m"]) == sum(D(m["total"]) for m in pres)
+    assert D(s["effectif"]["m"]) == D(sum(m["effectif"] for m in pres)) / len(pres)
+    r = "Brut réel"
+    assert D(s["rubriques"][r]["montant"]["m"]) == sum(D(m["montants"][r]) for m in pres)
+    assert D(s["brut_part"]) == D(s["rubriques"][r]["montant"]["m"]) / D(s["total"]["m"])
+    if s["total"]["m1"] not in (None, "0"):
+        assert D(s["total"]["var_pct"]) == (D(s["total"]["m"]) - D(s["total"]["m1"])) / D(s["total"]["m1"])
+    sans_cmp = get(make_client(DRH), "individuel/tous", annee=2026).json()["synthese"]
+    assert sans_cmp["total"]["m1"] is None and sans_cmp["total"]["var_pct"] is None
+
+
+def test_individuel_tous_periode_compte_restreint(charge, make_client, db):
+    """Mode période, compte à périmètre : hors périmètre 404 sans fuite, comptes limités."""
+    from app.models.auth import Utilisateur, UtilisateurPermission
+
+    u = db.scalar(select(Utilisateur).where(Utilisateur.email == EQUIP))
+    u.permissions.append(UtilisateurPermission(permission="nominatif"))
+    db.commit()
+    c = make_client(EQUIP)
+    per = {"du": "2026-01", "au": "2026-02", "cmp_du": "2025-01", "cmp_au": "2025-02"}
+    r = get(c, "individuel/tous", matricule="E3", **per)
+    assert r.status_code == 404 and "nom" not in r.json()
+    tous = get(c, "individuel/tous", **per).json()
+    drh = get(make_client(DRH), "individuel/tous", **per).json()
+    assert tous["nb_salaries"] < drh["nb_salaries"]
+    assert tous["nb_salaries_cmp"] <= drh["nb_salaries_cmp"]
+    un = get(c, "individuel/tous", matricule="E1", **per).json()
+    assert un["nb_salaries"] == 1 and un["identite"]["site"]
+    assert get(c, "individuel/tous", du="2026-01", au="2026-02", cmp_du="2025-01").status_code == 422
+
+
+def test_synthese_individuel_regles():
+    """Logement sans objet sans site déporté, brut hors total sans part, mois absents ignorés."""
+    from app.kpi.moteur import synthese_individuel
+
+    mois = [{"present": True, "effectif": 2, "total": D(300), "deporte": False,
+             "montants": {"Brut réel": D(200), "Logement": D(0), "Bonus": D(50)},
+             "staff": {"Brut réel": 2, "Logement": 0, "Bonus": 1}},
+            {"present": False},
+            {"present": True, "effectif": 1, "total": D(100), "deporte": False,
+             "montants": {"Brut réel": D(100), "Logement": D(0), "Bonus": D(0)},
+             "staff": {"Brut réel": 1, "Logement": 0, "Bonus": 0}}]
+    cols = ["Brut réel", "Logement", "Bonus"]
+    s = synthese_individuel(mois, None, cols, ["Bonus"], "Logement", "Brut réel", {"ventes": D(4)}, None)
+    assert s["total"] == {"m": D(400), "m1": None, "var": None, "var_pct": None}
+    assert s["effectif"]["m"] == D("1.5")
+    assert s["rubriques"]["Logement"]["montant"]["m"] is None
+    assert s["rubriques"]["Bonus"]["personnes"]["m"] == D("0.5")
+    assert s["brut_part"] == D(300) / D(400) and s["hors"] == D(50)
+    assert s["activite"]["ventes"]["m"] == D(4)
+    s2 = synthese_individuel(mois, mois, cols, ["Brut réel"], "Logement", "Brut réel", {}, {})
+    assert s2["brut_part"] is None and s2["total"]["var_pct"] == 0
+
+
+def test_salaries_suit_la_periode(charge, make_client):
+    """La liste du filtre Employé suit la période choisie (du, au), pas seulement l'exercice."""
+    c = make_client(DRH)
+    annee = {s["matricule"] for s in get(c, "salaries", annee=2026).json()}
+    jan = {s["matricule"] for s in get(c, "salaries", du="2026-01", au="2026-01").json()}
+    assert jan and jan <= annee
+    assert get(c, "salaries", du="2026-01").status_code == 422
+    assert get(c, "salaries").status_code == 422

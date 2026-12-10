@@ -15,7 +15,9 @@ from app.kpi.moteur import ABSENCES, COMMISSION, PRIMES
 from app.models.auth import PerimetreRegle, UtilisateurPortee
 from app.models.donnees import Periode
 from app.models.referentiel import TYPES_SITE, Activite, Departement, RefAlias, Rubrique
+from app.repos import referentiels as refs
 from app.repos import saisies
+from app.repos.scope import scope_for
 from app.security import audit
 from app.security.deps import current_principal
 from app.security.policy import Principal, authorize, is_allowed
@@ -142,6 +144,42 @@ def referentiel(
     }
 
 
+@router.get("/referentiels/{dimension}/liste")
+def liste_admin(
+    dimension: str, p: Principal = Depends(current_principal), db: Session = Depends(get_db),
+):
+    """Pages Sites, Services, Postes : chaque élément avec ses employés actifs (périmètre du
+    compte), ses noms du fichier de paie, son groupe et les comptes limités à lui ;
+    avis de la page."""
+    authorize(p, "referentiel:write")
+    if dimension not in refs.DIMENSIONS:
+        raise HTTPException(404, "Dimension inconnue")
+    model = _modele(dimension)
+    dernier, actifs, sans_service = refs.effectifs(db, scope_for(db, p))
+    alias = refs.alias_par_cible(db, dimension)
+    comptes = (refs.comptes_limites(db, dimension)
+               if dimension != "poste" and is_allowed(p, "users:read") else None)
+    deps = dict(db.execute(select(Departement.id, Departement.libelle)).all())
+    acts = dict(db.execute(select(Activite.id, Activite.libelle)).all())
+    elements = []
+    for r in db.scalars(select(model).order_by(model.libelle)):
+        e = {**_valeur(dimension, r), "actifs": actifs[dimension][r.id],
+             "alias": alias.get(r.id, [])}
+        if dimension == "site":
+            e["groupe"] = r.type_site
+        elif dimension == "service":
+            e["departement"] = e["groupe"] = deps.get(r.departement_id)
+        else:
+            e["activite"] = e["groupe"] = acts.get(r.activite_id)
+        if comptes is not None:
+            e["comptes"] = comptes.get(r.libelle, [])
+        elements.append(e)
+    avis = ({"etablissements": refs.etablissements_sans_site(db)} if dimension == "site"
+            else {"sans_service": sans_service} if dimension == "service"
+            else {"a_classer": sum(1 for e in elements if e["actif"] and e["groupe"] is None)})
+    return {"dernier": dernier, "elements": elements, "avis": avis}
+
+
 class RefIn(BaseModel):
     libelle: str
     type_site: str | None = None
@@ -203,11 +241,21 @@ def ajouter_alias(
     dimension: str, body: AliasIn, p: Principal = Depends(current_principal),
     db: Session = Depends(get_db),
 ):
-    authorize(p, "import:write")
+    # depuis l'import (import:write) ou la fiche d'un site, service, poste (referentiel:write)
+    if not is_allowed(p, "referentiel:write"):
+        authorize(p, "import:write")
     model = _modele(dimension)
     if db.get(model, body.cible_id) is None:
         raise HTTPException(404, "Cible introuvable")
-    a = RefAlias(dimension=dimension, alias_norm=norm(body.alias), cible_id=body.cible_id)
+    cle = norm(body.alias)
+    if not cle:
+        raise HTTPException(422, "Nom vide")
+    autre = next((r for r in db.scalars(select(model)) if norm(r.libelle) == cle), None)
+    if autre is not None:
+        if autre.id == body.cible_id:
+            raise HTTPException(409, "C'est déjà le nom de cette valeur")
+        raise HTTPException(409, f"Nom déjà porté par « {autre.libelle} »")
+    a = RefAlias(dimension=dimension, alias_norm=cle, cible_id=body.cible_id)
     db.add(a)
     try:
         db.flush()
@@ -217,7 +265,25 @@ def ajouter_alias(
     audit.record(db, p.user_id, "create", "ref_alias", a.id, None,
                  {"dimension": dimension, "alias": a.alias_norm, "cible_id": a.cible_id})
     db.commit()
-    return {"alias": a.alias_norm, "cible_id": a.cible_id}
+    return {"id": a.id, "alias": a.alias_norm, "cible_id": a.cible_id}
+
+
+@router.delete("/referentiels/{dimension}/alias/{aid}", status_code=204)
+def retirer_alias(
+    dimension: str, aid: int, p: Principal = Depends(current_principal),
+    db: Session = Depends(get_db),
+):
+    """Retire un nom du fichier de paie rattaché à une valeur : à l'import suivant, ce nom ne sera
+    plus reconnu (signalé comme inconnu). Les mois déjà intégrés ne bougent pas."""
+    authorize(p, "referentiel:write")
+    _modele(dimension)
+    a = db.get(RefAlias, aid)
+    if a is None or a.dimension != dimension:
+        raise HTTPException(404, "Nom introuvable")
+    avant = {"dimension": a.dimension, "alias": a.alias_norm, "cible_id": a.cible_id}
+    db.delete(a)
+    audit.record(db, p.user_id, "delete", "ref_alias", aid, avant, None)
+    db.commit()
 
 
 class RefPatch(BaseModel):

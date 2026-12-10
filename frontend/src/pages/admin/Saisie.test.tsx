@@ -70,6 +70,17 @@ const SAISIES_ACTIVITE = {
   },
 }
 
+const SYNTHESE = {
+  annee: 2026,
+  donnees: {
+    colonnes: ['financier', 'activite', 'objectifs'], mois_urgent: 2, mois_ecoules: 11, aucune_paie: false,
+    mois: Array.from({ length: 12 }, (_, i) => ({
+      mois: i + 1, paie: i === 0 ? 'ok' : 'att', financier: 'att', activite: 'att', objectifs: 'att', budgets: 'att',
+      etat: i === 0 ? 'incomplet' : 'incomplet', valide_le: null,
+    })),
+  },
+}
+
 const appels: { url: string; corps?: unknown }[] = []
 let anomalies: unknown[] = []
 let reponsePut: (corps: Record<string, unknown>) => Response = () => new Response('{}')
@@ -105,16 +116,17 @@ function rendu(perms = ['import:read', 'marge:read']) {
       return new Response(JSON.stringify(niveau ? { ...base, niveau } : base))
     }
     if (url.includes('/pilotage')) return new Response(JSON.stringify(PILOTAGE))
+    if (url.includes('/admin/synthese')) return new Response(JSON.stringify(SYNTHESE))
     return new Response('{}')
   })
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={qc}>
       <AuthProvider>
-        <MemoryRouter initialEntries={['/admin/saisie']}>
+        <MemoryRouter initialEntries={['/admin/saisie?annee=2026']}>
           <Routes>
             <Route path="/admin/saisie" element={<Saisie />} />
-            <Route path="/admin" element={<BandeauEnregistre />} />
+            <Route path="/admin/donnees" element={<BandeauEnregistre />} />
           </Routes>
         </MemoryRouter>
       </AuthProvider>
@@ -122,8 +134,8 @@ function rendu(perms = ['import:read', 'marge:read']) {
   )
   return qc
 }
-const ouvrirDonnees = async () => fireEvent.click(await screen.findByRole('button', { name: 'Saisir les résultats financiers de Février 2026 →' }))
-const saisirLeMois = async () => fireEvent.click(await screen.findByRole('button', { name: 'Étape 1 : choisir les employés de Février 2026 →' }))
+const ouvrirDonnees = async () => fireEvent.click(await screen.findByRole('button', { name: 'Saisir les résultats financiers de février 2026 →' }))
+const saisirLeMois = async () => fireEvent.click(await screen.findByRole('button', { name: 'saisir dans l’application' }))
 afterEach(() => {
   vi.restoreAllMocks()
   reponsePut = () => new Response('{}')
@@ -133,9 +145,9 @@ afterEach(() => {
 
 test('mois proposé, cases, grille avec collage Excel, aperçu et choix « garder »', async () => {
   rendu()
-  // Mois suivant le dernier saisi proposé par défaut.
-  await waitFor(() => expect(screen.getByLabelText('Mois')).toHaveValue('2'))
-  expect(screen.getByRole('link', { name: /Télécharger le modèle vide/ })).toHaveAttribute('href', expect.stringContaining('annee=2026&mois=2'))
+  // Mois le plus urgent (serveur) choisi par défaut dans la frise.
+  expect(await screen.findByRole('button', { name: 'Février : Incomplet' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('link', { name: 'modèle Excel vide' })).toHaveAttribute('href', expect.stringContaining('annee=2026&mois=2'))
   await saisirLeMois()
   expect(await screen.findByRole('heading', { level: 2 })).toHaveTextContent('EMPLOYÉS CONCERNÉS — FÉVRIER 2026')
 
@@ -190,7 +202,7 @@ test('mois proposé, cases, grille avec collage Excel, aperçu et choix « garde
   expect(valider.corps).toEqual({ garder: [{ annee: 2026, mois: 2, matricule: 'E2' }] })
   // Brouillon local effacé une fois enregistré.
   expect(localStorage.getItem('saisie:2026-02')).toBeNull()
-})
+}, 15_000)  // long scénario (grille, collage, aperçu) : 2 s seul, plus de 5 s quand la suite tourne en parallèle
 
 test('conflit CA : la carte montre les deux chiffres, le choix part au serveur et le conflit disparaît', async () => {
   const conflit = { saisi: '1000000.000', employes: '800000.000', valeur: '800000.000', origine: 'calcule', ecart: '200000.000', conflit: true, propose: null }
@@ -307,7 +319,7 @@ test('données du mois : CA et marge saisis à plat, case vide calculée depuis 
   expect(ca).toHaveAttribute('title', 'Somme des employés')
   expect(ca.closest('td')).toHaveClass('calcule')
   expect(marge.closest('td')).not.toHaveClass('calcule')
-  expect(screen.getByRole('link', { name: 'Détail par employé' })).toHaveAttribute('href', '/admin')
+  expect(screen.getByRole('link', { name: 'Détail par employé' })).toHaveAttribute('href', '/admin/donnees')
   const enregistrer = screen.getByRole('button', { name: 'Enregistrer' })
   expect(enregistrer).toBeDisabled() // rien de modifié
   fireEvent.change(ca, { target: { value: '-1' } })
@@ -327,12 +339,11 @@ test('données du mois : CA et marge saisis à plat, case vide calculée depuis 
   expect(screen.getByText(/non réparti : 200\s000/)).toBeInTheDocument()
   expect(screen.getAllByText(/-5\s%/).length).toBeGreaterThan(0)
   expect(screen.queryByRole('tab', { name: 'Budgets' })).toBeNull()
-  // Budgets : carte sur la page de départ, nombre saisi et total par axe.
+  // Retour au choix du mois : la ligne Budgets dit l'état du mois.
   fireEvent.click(screen.getByRole('button', { name: 'Retour : Choix du mois' }))
-  const services = (await screen.findByText('Services')).closest('div')!
-  expect(services).toHaveTextContent(/1 sur 1/)
-  expect(services).toHaveTextContent(/300\sFCFA/)
-  expect(screen.getByRole('button', { name: 'Saisir les budgets de Février 2026 →' })).toBeInTheDocument()
+  const budgets = (await screen.findByRole('rowheader', { name: 'Budgets' })).closest('tr')!
+  expect(budgets).toHaveTextContent('Renseigné')
+  expect(within(budgets).getByRole('button', { name: 'Modifier les budgets de février 2026 →' })).toBeInTheDocument()
 })
 
 test('changement de niveau : confirmation avant d’effacer les chiffres saisis, puis une ligne par site', async () => {
@@ -388,9 +399,9 @@ test('OR, devis, factures : total partiel, part non répartie, erreur du serveur
 
 test('sans le droit marge : pas d’onglet CA et marge, on arrive sur l’activité', async () => {
   rendu(['import:read'])
-  expect(await screen.findByRole('heading', { name: 'Résultats d’activité' })).toBeInTheDocument()
-  expect(screen.queryByRole('heading', { name: 'Résultats financiers' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Saisir les résultats d’activité de Février 2026 →' }))
+  expect(await screen.findByRole('rowheader', { name: 'Résultats d’activité' })).toBeInTheDocument()
+  expect(screen.queryByRole('rowheader', { name: 'Résultats financiers' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Saisir les résultats d’activité de février 2026 →' }))
   await screen.findByRole('tab', { name: 'Résultats d’activité' })
   await waitFor(() => expect(screen.getByRole('textbox', { name: 'OR : Douala' })).toBeInTheDocument())
   expect(screen.queryByRole('tab', { name: 'Résultats financiers' })).toBeNull()
@@ -399,8 +410,8 @@ test('sans le droit marge : pas d’onglet CA et marge, on arrive sur l’activi
 
 test('sans le droit de lecture des imports : seule la carte Budgets, aucune grille demandée', async () => {
   rendu([])
-  await screen.findByRole('button', { name: 'Saisir les budgets de Février 2026 →' })
-  expect(screen.queryByRole('button', { name: 'Saisir les résultats financiers de Février 2026 →' })).toBeNull()
+  await screen.findByRole('button', { name: 'Modifier les budgets de février 2026 →' })
+  expect(screen.queryByRole('button', { name: 'Saisir les résultats financiers de février 2026 →' })).toBeNull()
   expect(appels.some((a) => a.url.includes('/pilotage/saisies'))).toBe(false)
 })
 
@@ -662,18 +673,33 @@ test('modèle Excel calqué sur la sélection et la saisie ; liste de valeurs de
   expect(modele().lignes[0]).toMatchObject({ site: 'Douala', montants: { 'Brut Réel': '1200' } })
 })
 
-test('plusieurs mois : modèle vide sans date, saisie dans l’application réservée à un mois précis', async () => {
+test('données du mois : modèle sur plusieurs mois sans date, une seule action principale, mois choisi dans la frise', async () => {
   rendu()
-  await waitFor(() => expect(screen.getByLabelText('Mois')).toHaveValue('2'))
-  fireEvent.change(screen.getByLabelText('Mois'), { target: { value: '0' } })
-  expect(screen.getByLabelText('Année')).toBeDisabled()
-  const lien = screen.getByRole('link', { name: /Télécharger le modèle vide/ })
+  const lien = await screen.findByRole('link', { name: 'modèle sur plusieurs mois' })
   expect(lien.getAttribute('href')).toMatch(/modele\.xlsx\?$/)
-  expect(screen.queryByRole('button', { name: /Étape 1/ })).toBeNull()
-  expect(screen.getByText('Choisissez un mois précis pour saisir dans l’application.')).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'DONNÉES DU MOIS' })).toBeInTheDocument()
-  expect(screen.getByText(/Choisissez un mois précis pour saisir le CA, la marge/)).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: /Enregistrer|Saisir les budgets|Saisir les résultats/ })).toBeNull()
+  // Paie manquante d'un mois passé : l'import est l'action principale, les autres restent secondaires.
+  const primaires = () => document.querySelectorAll('.donnees-mois .bouton-primaire')
+  await waitFor(() => expect(primaires()).toHaveLength(1))
+  expect(primaires()[0]).toHaveTextContent('Importer l’export de paie')
+  expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Données du mois — Février 2026')
+  fireEvent.click(screen.getByRole('button', { name: 'Mai : Incomplet' }))
+  expect(await screen.findByRole('heading', { level: 2 })).toHaveTextContent('Données du mois — Mai 2026')
+  expect(screen.getByRole('button', { name: 'Mai : Incomplet' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('données du mois : paie intégrée, « Remplacer le fichier » secondaire lance l’import du nouveau fichier', async () => {
+  rendu()
+  fireEvent.click(await screen.findByRole('button', { name: 'Janvier : Incomplet' }))
+  expect(await screen.findByRole('heading', { level: 2 })).toHaveTextContent('Données du mois — Janvier 2026')
+  const ligne = screen.getByRole('row', { name: /Paie du mois/ })
+  expect(within(ligne).getByText('Intégrée')).toBeInTheDocument()
+  const remplacer = within(ligne).getByRole('button', { name: 'Remplacer le fichier' })
+  expect(remplacer).toHaveClass('bouton-secondaire')
+  expect(within(ligne).queryByRole('button', { name: 'Importer l’export de paie' })).toBeNull()
+  const entree = ligne.querySelector('input[type="file"]') as HTMLInputElement
+  const clic = vi.spyOn(entree, 'click')
+  fireEvent.click(remplacer)
+  expect(clic).toHaveBeenCalled()
 })
 
 test('nouvel employé : ajouté depuis le choix des employés, matricule unique, repris dans la grille', async () => {

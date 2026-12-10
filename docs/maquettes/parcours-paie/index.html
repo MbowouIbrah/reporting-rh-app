@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette : Contrôle de la paie du mois (v7)</title>
+<link rel="stylesheet" href="../../../frontend/src/styles/tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: var(--fs-md)/1.45 var(--font-body); color: var(--ink); background: var(--paper-3); }
+  button, select, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .appli { display: flex; align-items: center; gap: var(--sp-6); height: 62px; padding: 0 max(var(--sp-4), calc((100% - 1280px) / 2 + var(--sp-4))); background: var(--paper); border-bottom: 1px solid var(--rule); }
+  .logo { font-weight: 700; font-size: 22px; color: var(--red); } .logo + b { font-size: 15px; margin-left: -20px; }
+  .appli nav { display: flex; gap: var(--sp-5); margin-left: 60px; color: var(--muted); }
+  .appli nav button { border: 0; background: none; color: inherit; padding: 6px 12px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+  .appli nav button:hover { color: var(--ink); }
+  .appli nav button.actif { background: var(--red); color: #fff; border-radius: var(--radius); font-weight: var(--fw-bold); }
+  .pastille { min-width: 18px; height: 18px; padding: 0 5px; display: inline-grid; place-items: center; background: var(--red); color: #fff; font-size: var(--fs-xs); font-weight: 700; }
+  .appli nav button.actif .pastille { background: #fff; color: var(--red); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* Bandeau d'alerte : toutes les pages sauf l'écran de correction ; ne se ferme pas, disparaît quand le problème est réglé */
+  .alerte { display: flex; align-items: center; gap: var(--sp-4); padding: 10px max(var(--sp-4), calc((100% - 1280px) / 2 + var(--sp-4))); background: var(--red-soft); border-bottom: 1px solid var(--red); }
+  .alerte.prete { background: var(--warning-soft); border-bottom-color: var(--warning); }
+  .alerte p { margin: 0; flex: 1; } .alerte b { color: var(--red-deep); } .alerte.prete b { color: var(--warning); }
+  .alerte[hidden] { display: none; }
+  .vide-page { background: var(--paper); border: 1px dashed var(--rule-strong); padding: 28px; color: var(--muted); text-align: center; }
+  .tab-imports { width: 100%; border-collapse: collapse; background: var(--paper); border: 1px solid var(--rule); }
+  .tab-imports th { background: var(--rapport-entete); color: var(--muted); font-weight: var(--fw-medium); text-align: left; padding: 8px 12px; font-size: var(--fs-sm); }
+  .tab-imports td { padding: 9px 12px; border-top: 1px solid var(--rule); }
+  .tab-imports tr.a-corriger td { background: var(--red-soft); }
+  .tab-imports td:last-child { text-align: right; }
+  .statut { display: inline-block; font-size: var(--fs-xs); font-weight: 700; padding: 2px 8px; }
+  .statut.ko { background: var(--red); color: #fff; } .statut.ok { background: var(--success-soft); color: var(--success); } .statut.pret { background: var(--warning-soft); color: var(--warning); }
+  .note-page { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 8px; }
+  .indices { margin: 10px 0 14px; padding-left: 20px; } .indices li { margin: 4px 0; }
+  .pb .indices { margin: 8px 16px 0; padding-left: 36px; max-width: 100ch; }
+  .groupes h2.sous-titre { border-top: 1px solid var(--rule); background: var(--paper-2); }
+  .groupes button.g:disabled { cursor: default; color: var(--muted); } .groupes button.g:disabled:hover { background: none; }
+  /* Informations de rattachement demandées quand on crée une valeur */
+  .complement { display: none; margin: -2px 0 4px 34px; padding: 10px 12px; border: 1px solid var(--rule); border-top: 0; background: var(--paper-2); gap: 8px; }
+  .opt:has(input:checked) + .complement { display: grid; }
+  .complement label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .complement label[hidden] { display: none; }
+  .complement select, .complement input { border: 1px solid var(--rule-strong); padding: 4px 8px; background: var(--paper); }
+  .complement .oblig { color: var(--red-deep); font-size: var(--fs-xs); }
+  .complement .note { color: var(--muted); font-size: var(--fs-sm); margin: 0; max-width: 75ch; }
+  main { max-width: 1280px; margin: 0 auto; padding: var(--sp-3) var(--sp-4) var(--sp-7); }
+  /* Choix du cas : panneau propre à la maquette, hors de la page */
+  .scenario { position: fixed; left: 16px; bottom: 16px; z-index: 20; background: var(--paper); border: 1px dashed var(--rule-strong); box-shadow: 0 4px 16px rgba(0,0,0,.12); font-size: var(--fs-sm); color: var(--muted); max-width: 340px; }
+  .scenario summary { cursor: pointer; padding: 6px 12px; color: var(--ink); font-weight: var(--fw-bold); }
+  .scenario label { display: flex; gap: 8px; padding: 4px 12px; cursor: pointer; } .scenario div { padding-bottom: 8px; }
+  .fil { color: var(--muted); font-size: var(--fs-sm); margin: var(--sp-2) 0; } .fil a { color: var(--navy-2); }
+  .titre { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--sp-4); flex-wrap: wrap; margin: var(--sp-2) 0 var(--sp-3); }
+  h1 { font: 800 28px/1.1 var(--font-display); color: var(--navy); margin: 0; }
+  .titre .sous { color: var(--muted); margin-top: 4px; }
+  .bouton { border: 1px solid var(--rule-strong); background: var(--paper); border-radius: var(--radius); padding: 7px 14px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+  .bouton:hover { background: var(--surface-hover); }
+  .bouton.primaire { background: var(--red); border-color: var(--red); color: #fff; font-weight: var(--fw-bold); }
+  .bouton.primaire:hover { background: var(--red-deep); }
+  .bouton.valider { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: var(--fw-bold); }
+  .bouton.valider:hover { background: var(--navy-2); }
+  .bouton:disabled { background: var(--paper-3); border-color: var(--rule-strong); color: var(--muted); cursor: not-allowed; font-weight: 400; }
+  .bouton.petit { padding: 4px 10px; font-size: var(--fs-sm); }
+  .bouton.lien { border: 0; background: none; color: var(--navy-2); padding: 0; text-decoration: underline; font-size: inherit; }
+
+  /* Bande collante : on sait toujours quel mois, quelle étape */
+  .bande { position: sticky; top: 0; z-index: 6; display: flex; justify-content: space-between; align-items: flex-end; gap: var(--sp-4); padding: 10px 0 12px; margin-bottom: var(--sp-3); background: var(--paper-3); border-bottom: 1px solid var(--rule-strong); }
+  .bande h1 { font-size: 22px; } .bande .fil { margin: 0 0 4px; } .bande .sous { margin-top: 2px; }
+  .etapes { display: flex; padding: 0; margin: 0; background: var(--paper); border: 1px solid var(--rule); flex-shrink: 0; }
+  .etapes li { list-style: none; padding: 7px 14px; color: var(--muted); border-bottom: 3px solid transparent; white-space: nowrap; font-size: var(--fs-sm); }
+  .etapes li + li { border-left: 1px solid var(--rule); }
+  .etapes li.fait { color: var(--success); } .etapes li.actif { color: var(--navy); font-weight: var(--fw-bold); border-bottom-color: var(--red); }
+
+  .verif { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
+  .groupes { background: var(--paper); border: 1px solid var(--rule); position: sticky; top: calc(var(--bande, 90px) + 12px); max-height: calc(100vh - var(--bande, 90px) - 24px); overflow-y: auto; }
+  .groupes h2 { margin: 0; padding: 10px 14px; font-size: var(--fs-sm); color: var(--muted); font-weight: var(--fw-medium); border-bottom: 1px solid var(--rule); }
+  .groupes button.g { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: center; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--rule); background: none; padding: 10px 14px; cursor: pointer; }
+  .groupes button.g:hover { background: var(--surface-hover); }
+  .groupes button.g[aria-current="true"] { background: var(--info-soft); box-shadow: inset 3px 0 0 var(--navy); }
+  .num { width: 22px; height: 22px; display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 700; background: var(--paper-3); color: var(--muted); }
+  .g .nom { font-weight: var(--fw-medium); line-height: 1.25; }
+  .compte { font-size: var(--fs-xs); font-weight: 700; padding: 2px 7px; white-space: nowrap; }
+  .c-traiter { background: var(--warning-soft); color: var(--warning); }
+  .c-fait { background: var(--success-soft); color: var(--success); }
+  .c-info { background: var(--paper-3); color: var(--muted); }
+  .pied-groupes { padding: 12px 14px; display: grid; gap: 8px; }
+  .progression { height: 6px; background: var(--paper-3); } .progression span { display: block; height: 100%; background: var(--success); transition: width .3s; }
+  .pied-groupes .reste { color: var(--muted); font-size: var(--fs-sm); }
+
+  .tete-groupe { background: var(--paper); border: 1px solid var(--rule); padding: 12px 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; position: sticky; top: calc(var(--bande, 90px) + 12px); z-index: 4; box-shadow: 0 -12px 0 var(--paper-3), 0 4px 10px -6px rgba(0,0,0,.18); }
+  .tete-groupe h2 { margin: 0; font-size: var(--fs-base); color: var(--navy); }
+  .tete-groupe p { margin: 2px 0 0; color: var(--muted); }
+
+  /* Un problème = une carte séparée */
+  .liste-pb { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+  .pb { background: var(--paper); border: 1px solid var(--rule-strong); border-left: 4px solid var(--warning); transition: opacity .25s, transform .25s; }
+  .pb.bloquant { border-left-color: var(--red); }
+  .pb.sortie { opacity: 0; transform: translateX(16px); }
+  .pb-tete { display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px 6px; }
+  .pb-tete h3 { margin: 0; font-size: var(--fs-base); color: var(--ink); }
+  .pb-tete .rang { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+  .niveau { display: inline-flex; gap: 4px; align-items: center; font-size: var(--fs-xs); font-weight: 700; padding: 1px 7px; margin-left: 8px; vertical-align: 2px; }
+  .niveau.bloquant { background: var(--red-soft); color: var(--red-deep); } .niveau.verifier { background: var(--warning-soft); color: var(--warning); }
+  .pb .desc { padding: 0 16px; margin: 0; color: var(--ink); }
+  .pb .phrase { padding: 0 16px; margin: 4px 0 0; font-size: var(--fs-base); color: var(--ink); max-width: 100ch; }
+
+  /* Extrait : colonnes utiles seulement, sans défilement */
+  .extrait { margin: 12px 16px 0; border: 1px solid var(--rule); }
+  .extrait table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); table-layout: fixed; }
+  .extrait th { background: var(--rapport-entete); color: var(--muted); font-weight: var(--fw-medium); text-align: left; padding: 5px 10px; }
+  .extrait td { padding: 6px 10px; border-top: 1px solid var(--rule); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .extrait td.mt { text-align: right; font-variant-numeric: tabular-nums; } .extrait th.mt { text-align: right; }
+  .extrait td.ligne, .extrait th.ligne { width: 64px; color: var(--muted); }
+  .extrait td.err { background: var(--red-soft); box-shadow: inset 0 0 0 2px var(--red); font-weight: 700; }
+  .extrait td.err .vide { color: var(--red-deep); font-style: italic; font-weight: 400; }
+  .extrait td.err .sugg { color: var(--success); margin-left: 6px; }
+  .extrait td.ref { background: var(--info-soft); }
+  .extrait .bas { display: flex; justify-content: space-between; gap: 8px; padding: 4px 10px; border-top: 1px solid var(--rule); color: var(--muted); font-size: var(--fs-xs); }
+  .extrait .bas button { border: 0; background: none; color: var(--navy-2); text-decoration: underline; cursor: pointer; font-size: var(--fs-xs); padding: 0; }
+  .complete { display: none; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0; border-top: 1px solid var(--rule); margin: 0; }
+  .complete.ouvert { display: grid; }
+  .complete div { padding: 5px 10px; border-bottom: 1px solid var(--rule); }
+  .complete dt { color: var(--muted); font-size: var(--fs-xs); } .complete dd { margin: 0; }
+
+  /* Proposition en une phrase + décision toujours visible */
+  .propo { margin: 12px 16px 0; padding: 10px 14px; background: var(--success-soft); border-left: 3px solid var(--success); }
+  .propo.aucune { background: var(--paper-2); border-left-color: var(--rule-strong); color: var(--muted); }
+  .decision { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; padding: 12px 16px 14px; }
+  .decision select, .decision input { border: 1px solid var(--rule-strong); padding: 7px 10px; background: var(--paper); min-width: 0; }
+  .decision select { max-width: 100%; }
+  .decision .ou { color: var(--muted); }
+  .extrait th.coche, .extrait td.coche { width: 40px; text-align: center; text-overflow: clip; overflow: visible; }
+  .extrait td.err .sans { color: var(--muted); font-style: italic; font-weight: 400; margin-left: 6px; }
+
+  /* Défilement horizontal discret : barre fine, flèches, colonnes d'identification figées */
+  .extrait table { table-layout: auto; width: max-content; min-width: 100%; }
+  .extrait td { overflow: visible; }
+  .defile { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; scroll-behavior: smooth; }
+  .defile::-webkit-scrollbar { height: 6px; } .defile::-webkit-scrollbar-thumb { background: var(--rule-strong); border-radius: 3px; } .defile::-webkit-scrollbar-track { background: transparent; }
+  .defile-outils { display: flex; justify-content: space-between; align-items: center; padding: 3px 6px 3px 10px; color: var(--muted); font-size: var(--fs-xs); border-bottom: 1px solid var(--rule); }
+  .fleche { border: 1px solid var(--rule); background: var(--paper); width: 26px; height: 22px; cursor: pointer; line-height: 1; margin-left: 4px; }
+  .fleche:hover { background: var(--surface-hover); } .fleche:disabled { opacity: .35; cursor: default; }
+  .extrait .fige { position: sticky; background: var(--paper); z-index: 1; }
+  .extrait th.fige { background: var(--rapport-entete); }
+  .extrait .fige.f2 { box-shadow: 6px 0 6px -6px rgba(0,0,0,.25); }
+  .detail-ligne td { background: var(--paper-2); white-space: normal; display: table-cell; }
+  .detail-ligne span { display: inline-block; margin: 2px 18px 2px 0; } .detail-ligne i { font-style: normal; color: var(--muted); margin-right: 4px; }
+  .solution { margin: 12px 16px 16px; border: 1px solid var(--rule); }
+  .solution .propo { margin: 0; padding: 10px 14px; background: var(--success-soft); border-left: 3px solid var(--success); }
+  .solution .propo.aucune { background: var(--paper-2); border-left-color: var(--rule-strong); color: var(--ink); }
+  .options { border: 0; margin: 0; padding: 10px 14px 4px; display: grid; gap: 6px; }
+  .options legend { padding: 0; margin-bottom: 4px; font-size: var(--fs-sm); color: var(--muted); float: left; width: 100%; }
+  .opt { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--rule); cursor: pointer; }
+  .opt:hover { background: var(--surface-hover); }
+  .opt:has(input:checked) { border-color: var(--navy); background: var(--info-soft); }
+  .opt select { border: 1px solid var(--rule-strong); padding: 4px 8px; margin-left: 6px; background: var(--paper); }
+  .opt input[type="text"] { border: 1px solid var(--rule-strong); padding: 4px 8px; margin-left: 6px; }
+  .badge-reco { margin-left: auto; font-size: var(--fs-xs); font-weight: 700; color: var(--success); background: var(--success-soft); padding: 1px 8px; white-space: nowrap; }
+  .solution-pied { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 14px 12px; }
+  .aide-coche { color: var(--muted); font-size: var(--fs-sm); }
+  .decision label { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  /* Problèmes traités */
+  .traites { margin-top: 14px; background: var(--paper); border: 1px solid var(--rule); }
+  .traites summary { cursor: pointer; padding: 10px 16px; color: var(--success); font-weight: var(--fw-bold); }
+  .traites ul { margin: 0; padding: 0; list-style: none; }
+  .traites li { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 7px 16px; border-top: 1px solid var(--rule); }
+  .traites li span::before { content: "✓ "; color: var(--success); }
+  .fin-groupe { margin-top: 14px; padding: 14px 16px; background: var(--success-soft); border: 1px solid #b9dcc5; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .fin-groupe b { color: var(--success); }
+
+  .auto-liste { margin: 14px 0 0; padding: 0; list-style: none; background: var(--paper); border: 1px solid var(--rule); }
+  .auto-liste li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 16px; align-items: center; }
+  .auto-liste li + li { border-top: 1px solid var(--rule); }
+  .auto-liste .n { color: var(--muted); }
+
+  .refus { background: var(--paper); border: 1px solid var(--rule); border-left: 4px solid var(--red); padding: 18px 20px; max-width: 780px; }
+  .refus h2 { margin: 0 0 6px; color: var(--red-deep); font-size: var(--fs-base); }
+  .refus p { margin: 6px 0; }
+  .refus .actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+  .toast { position: fixed; right: 24px; bottom: 24px; background: var(--navy); color: #fff; padding: 10px 14px; max-width: 440px; box-shadow: 0 6px 24px rgba(0,0,0,.18); opacity: 0; transform: translateY(8px); transition: .2s; display: flex; gap: 12px; align-items: center; }
+  .toast.vu { opacity: 1; transform: none; }
+  .toast button { background: none; border: 0; color: #fff; text-decoration: underline; cursor: pointer; }
+  @media (max-width: 980px) {
+    .appli nav { display: none; } .bande { flex-wrap: wrap; } .etapes li { padding: 4px 8px; }
+    .verif { grid-template-columns: 1fr; } .groupes { position: static; }
+
+  }
+  @media (prefers-reduced-motion: reduce) { .pb, .progression span { transition: none; } }
+</style>
+</head>
+<body>
+<header class="appli">
+  <span class="logo">CFAO</span><b>Reporting RH</b>
+  <nav id="menu" aria-label="Menu principal"></nav>
+</header>
+<div class="alerte" id="alerte" role="status" hidden></div>
+<details class="scenario"><summary>Maquette : choisir un cas</summary><div role="group" aria-label="Cas de la maquette">
+  <label><input type="radio" name="sc" value="normal" checked> Anomalies à traiter (cas courant)</label>
+  <label><input type="radio" name="sc" value="mois"> Mois différent du mois choisi</label>
+  <label><input type="radio" name="sc" value="separateur"> Format non reconnu</label>
+  <label><input type="radio" name="sc" value="double"> Second fichier pour la même période</label>
+  <label><input type="radio" name="sc" value="incertain"> Mois incertain (fichier déposé dans le dossier)</label>
+</div></details>
+<main id="app"></main>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastTxt"></span><button id="toastAnnuler" hidden>Annuler</button></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+// En-têtes du fichier de paie (colonnes clés en gras)
+const COLS = [['Ligne', 0], ['Matricule', 1], ['Nom et prénom', 1], ['Intitulé établissement', 1], ['Département', 1], ['Service', 1], ['Emploi', 0], ['Nature du contrat', 0], ['Salaire de base', 0], ['Indemnité de transport', 0], ['Prime d’ancienneté', 0], ['BRUT', 0]];
+const L = (...v) => v; // une ligne du fichier, dans l'ordre des colonnes
+const NUM = new Set([8, 9, 10, 11]);
+
+/*
+  Chaque anomalie : une phrase, l'extrait (colonnes utiles), une proposition en une phrase,
+  une liste de choix (le 1er = recommandé), et si besoin une saisie libre ou « Ignorer la ligne », toujours visibles.
+*/
+const GROUPES = [
+ { id: 'donnees', titre: 'Données obligatoires manquantes ou illisibles', aide: 'Ces lignes ne peuvent pas être intégrées telles quelles. Pour chacune, une correction vous est proposée.', pbs: [
+  { titre: 'Matricule manquant', niveau: 'bloquant', phrase: 'La ligne 87 n’a pas de matricule. Sans matricule, on ne sait pas à quel salarié rattacher cette paie.',
+    cols: [0, 1, 2, 3, 5, 6], lignes: [L('87', '', 'NGONO Paul', 'Douala', 'Commercial', 'Commerce VN', 'Vendeur VN', 'CDI', '385 000', '45 000', '19 250', '612 400')],
+    err: { 0: [1] }, suggCell: { 0: { 1: 'EMP087' } },
+    propo: 'Un salarié du même nom, du même établissement (Douala) et du même service (Commerce VN) existe déjà : <b>NGONO Paul, EMP087</b>. Il était payé en juillet et n’apparaît pas ailleurs dans ce fichier.',
+    choix: 'Salarié correspondant', options: [['Rattacher à EMP087 — NGONO Paul · Douala · Commerce VN (recommandé)', 'Ligne 87 rattachée à NGONO Paul (EMP087)'], ['Rattacher à EMP188 — NGONO Pauline · Yaoundé · Administration', 'Ligne 87 rattachée à NGONO Pauline (EMP188)'], ['Rattacher à EMP402 — NGONO Patrick · Garoua · SAV PL', 'Ligne 87 rattachée à NGONO Patrick (EMP402)']],
+    saisie: 'Saisir un autre matricule :', ignorer: true },
+  { titre: 'Ligne de total', niveau: 'bloquant', phrase: 'La ligne 144 est une ligne de total : elle n’a pas de matricule et ses montants sont la somme des autres lignes. La garder compterait la masse salariale deux fois.',
+    cols: [0, 1, 2, 11], lignes: [L('144', '', 'TOTAL', '', '', '', '', '', '58 214 000', '6 435 000', '2 870 500', '412 860 500')], err: { 0: [2] },
+    propo: 'Elle doit être <b>retirée de l’import</b>.', options: [['Retirer la ligne de l’import (recommandé)', 'Ligne 144 (total) retirée de l’import']] },
+  { titre: 'Montant ambigu', niveau: 'bloquant', phrase: 'Dans la colonne « Indemnité de transport », 5 lignes indiquent « 45.000 ». On ne sait pas s’il faut lire 45 000 ou 45.',
+    cols: [0, 1, 2, 9], lignes: [L('12', 'EMP012', 'ABENA Claire', 'Douala', 'Après-vente', 'SAV PL', 'Mécanicien', 'CDI', '298 000', '45.000', '8 940', '351 940'), L('19', 'EMP019', 'ONANA Serge', 'Yaoundé', 'Commercial', 'Commerce VN', 'Vendeur VN', 'CDI', '410 000', '45.000', '20 500', '475 500'), L('33', 'EMP033', 'MANGA Yves', 'Douala', 'Après-vente', 'SAV VL', 'Mécanicien', 'CDI', '280 000', '45.000', '11 200', '336 200'), L('58', 'EMP627', 'NANA Bertrand', 'Douala', 'Supply Chain', 'Approvisionnement', 'Acheteur', 'CDI', '350 000', '45.000', '0', '395 000'), L('71', 'EMP628', 'EKANI Sylvie', 'Yaoundé', 'Supply Chain', 'Logistique', 'Agent logistique', 'CDD', '210 000', '45.000', '0', '255 000')],
+    err: { 0: [9], 1: [9], 2: [9], 3: [9], 4: [9] }, suggCell: { 0: { 9: '45 000' }, 1: { 9: '45 000' }, 2: { 9: '45 000' } },
+    propo: 'Les 3 premiers salariés ont touché <b>45 000</b> en juillet : pour eux, le point sépare les milliers. Les 2 derniers sont nouveaux : vérifiez leur montant sur le bulletin.',
+    choix: 'Lire', options: [['Lire 45 000 (recommandé)', '« 45.000 » lu 45 000'], ['Lire 45', '« 45.000 » lu 45']] },
+  { titre: 'Service non renseigné', niveau: 'bloquant', phrase: 'Le service est vide sur 5 lignes. Il est indispensable pour répartir les charges.',
+    cols: [0, 1, 2, 3, 4, 5], lignes: [L('22', 'EMP022', 'MVONDO Jean', 'Douala', 'Après-vente', '', 'Mécanicien', 'CDI', '275 000', '45 000', '13 750', '333 750'), L('51', 'EMP051', 'ELOUNDOU Rita', 'Yaoundé', 'Commercial', '', 'Vendeur VN', 'CDD', '320 000', '45 000', '0', '365 000'), L('90', 'EMP090', 'NKOLO Simon', 'Douala', 'Administration', '', 'Comptable', 'CDI', '450 000', '45 000', '33 750', '528 750'), L('58', 'EMP627', 'NANA Bertrand', 'Douala', 'Supply Chain', '', 'Acheteur', 'CDI', '350 000', '45 000', '0', '395 000'), L('71', 'EMP628', 'EKANI Sylvie', 'Yaoundé', 'Supply Chain', '', 'Agent logistique', 'CDD', '210 000', '45 000', '0', '255 000')],
+    err: { 0: [5], 1: [5], 2: [5], 3: [5], 4: [5] }, suggCell: { 0: { 5: 'SAV PL' }, 1: { 5: 'Commerce VN' }, 2: { 5: 'Administration' } },
+    propo: 'Pour les 3 premiers, on connaît <b>leur service de juillet</b> (déjà cochés). Les 2 derniers sont nouveaux : cochez-les, puis choisissez leur service dans la liste.',
+    choix: 'Service', options: [['Reprendre le service de juillet (recommandé)', 'Service de juillet repris', 'sugg'], ['Remplacer par Approvisionnement', 'Service « Approvisionnement » attribué'], ['Remplacer par Logistique', 'Service « Logistique » attribué'], ['Remplacer par Commerce VN', 'Service « Commerce VN » attribué'], ['Remplacer par SAV PL', 'Service « SAV PL » attribué'], ['Remplacer par Administration', 'Service « Administration » attribué']] },
+ ] },
+ { id: 'identite', titre: 'Identification des salariés', aide: 'Le fichier écrit certains salariés autrement que le registre du personnel. Une erreur ici créerait une fausse entrée et une fausse sortie.', pbs: [
+  { titre: 'Matricule non reconnu', niveau: 'verifier', phrase: 'Le matricule « emp046 » n’existe pas dans le registre.',
+    cols: [0, 1, 2, 3, 5], lignes: [L('46', 'emp046', 'ESSOMBA Marie', 'Douala', 'Commercial', 'Commerce Pièces', 'Magasinier', 'CDI', '260 000', '45 000', '7 800', '312 800')], err: { 0: [1] }, suggCell: { 0: { 1: 'EMP046' } },
+    propo: 'Le matricule <b>EMP046</b> existe déjà pour ESSOMBA Marie, au même établissement et dans le même service. Seules les majuscules diffèrent.',
+    choix: 'Salarié correspondant', options: [['Rattacher à EMP046 — ESSOMBA Marie (recommandé)', 'Ligne 46 : « emp046 » corrigé en EMP046'], ['Créer un nouveau salarié avec ce matricule', 'Ligne 46 : nouveau salarié créé']] },
+  { titre: 'Nom différent du registre', niveau: 'verifier', phrase: 'Pour le matricule EMP020, le fichier écrit « Noel Tchana » et le registre « Noël Tchana ».',
+    cols: [0, 1, 2, 3, 5], lignes: [L('20', 'EMP020', 'Noel Tchana', 'Yaoundé', 'Après-vente', 'SAV VL', 'Réceptionnaire', 'CDI', '240 000', '45 000', '4 800', '289 800')], err: { 0: [2] },
+    propo: 'Seul un accent diffère : on garde le nom du registre.',
+    choix: 'Nom à garder', options: [['Conserver le nom du registre : Noël Tchana (recommandé)', 'EMP020 : nom du registre conservé'], ['Remplacer par le nom du fichier : Noel Tchana', 'EMP020 : nom mis à jour']] },
+ ] },
+ { id: 'mouvements', titre: 'Mouvements du personnel', aide: 'Ce qui a changé depuis la paie de juillet 2026 : entrées, sorties et changements de service.', pbs: [
+  { titre: 'Nouveaux salariés', niveau: 'verifier', phrase: '3 salariés apparaissent pour la première fois dans la paie.',
+    cols: [0, 1, 2, 3, 5, 7], lignes: [L('141', 'EMP624', 'MBALLA Joseph', 'Douala', 'Supply Chain', 'Logistique', 'Agent logistique', 'CDD', '210 000', '45 000', '0', '255 000'), L('142', 'EMP625', 'ATANGANA Rose', 'Yaoundé', 'Commercial', 'Commerce VN', 'Vendeur VN', 'CDI', '330 000', '45 000', '0', '375 000'), L('143', 'EMP626', 'FOTSO Alain', 'Douala', 'Après-vente', 'SAV PL', 'Mécanicien', 'CDI', '270 000', '45 000', '0', '315 000')],
+    ref: { 0: [1], 1: [1], 2: [1] },
+    propo: 'Aucun d’eux ne ressemble à un salarié sorti : ce sont bien <b>3 entrées en août 2026</b>.',
+    choix: 'Décision', options: [['Confirmer les 3 entrées (recommandé)', '3 entrées enregistrées en août 2026'], ['Examiner les entrées une par une', 'Entrées à examiner une par une']] },
+  { titre: 'Salarié absent du fichier', niveau: 'verifier', phrase: 'KAMGA Luc (EMP118) était payé en juillet et ne figure pas dans ce fichier.',
+    cols: [0, 1, 2, 3, 5, 7], lignes: [L('juil.', 'EMP118', 'KAMGA Luc', 'Douala', 'Commercial', 'Commerce Pièces', 'Vendeur pièces', 'CDD', '230 000', '45 000', '0', '275 000')], ref: { 0: [0] }, more: 'sa ligne de juillet, pour rappel',
+    propo: 'Son CDD s’est terminé le 31/07/2026 : il s’agit d’une <b>sortie</b>.',
+    choix: 'Décision', options: [['Confirmer la sortie en août 2026 (recommandé)', 'EMP118 KAMGA Luc : sortie enregistrée'], ['Signaler un oubli : le fichier est incomplet', 'EMP118 : oubli signalé, le fichier est incomplet']] },
+  { titre: 'Changement de service', niveau: 'verifier', phrase: 'TCHOUA Eric (EMP077) était au SAV PL en juillet ; il est au Commerce Pièces en août.',
+    cols: [0, 1, 2, 5, 6], lignes: [L('77', 'EMP077', 'TCHOUA Eric', 'Douala', 'Commercial', 'Commerce Pièces', 'Vendeur pièces', 'CDI', '300 000', '45 000', '15 000', '360 000')], ref: { 0: [5, 6] },
+    propo: 'Son emploi a changé en même temps (Vendeur pièces) : c’est probablement une <b>mutation</b>.',
+    choix: 'Décision', options: [['Confirmer la mutation à partir d’août 2026 (recommandé)', 'EMP077 : mutation vers Commerce Pièces'], ['Remplacer par SAV PL (erreur dans le fichier)', 'EMP077 : SAV PL conservé']] },
+ ] },
+ { id: 'referentiels', titre: 'Valeurs absentes des référentiels', aide: 'Une valeur inconnue créerait un nouveau service ou établissement dans les rapports. Votre choix vaut pour toutes les lignes et sera retenu pour les prochains imports.', pbs: [
+  { titre: 'Service inconnu', niveau: 'bloquant', phrase: 'Le service « Commerce pieces » n’existe pas. 14 lignes l’utilisent.',
+    cols: [0, 1, 2, 4, 5], lignes: [L('31', 'EMP031', 'BELLA Anne', 'Douala', 'Commercial', 'Commerce pieces', 'Magasinier', 'CDI', '255 000', '45 000', '5 100', '305 100')], more: 'et 13 autres lignes', err: { 0: [5] }, suggCell: { 0: { 5: 'Commerce Pièces' } },
+    propo: 'Le service <b>Commerce Pièces</b> existe déjà dans le même département ; seuls l’accent et la majuscule diffèrent.',
+    choix: 'Service correspondant', options: [['Remplacer par Commerce Pièces (recommandé)', '« Commerce pieces » remplacé par « Commerce Pièces » (14 lignes)'], ['Remplacer par Commerce VN', '« Commerce pieces » remplacé à « Commerce VN »'], ['Créer le service « Commerce pieces »', 'Service « Commerce pieces » créé']],
+    complements: { 2: { libelle: 'Département de rattachement', valeurs: ['— à choisir —', 'Commercial', 'Après-vente', 'Supply Chain', 'Administration'], vide: '— à choisir —', defaut: 'Commercial', nouveau: 'département',
+      note: 'Pré-rempli avec la colonne « Département » du fichier. Le service sera visible par les comptes qui voient tout ou ce département ; les comptes limités à certains services ne le verront que si vous le leur accordez.',
+      resume: (r, v) => `${r}, rattaché au département ${v}` } } },
+  { titre: 'Établissement inconnu', niveau: 'bloquant', phrase: 'L’établissement « Kribi » n’existe pas. 2 lignes l’utilisent.',
+    cols: [0, 1, 2, 3, 5], lignes: [L('128', 'EMP612', 'NJOYA Ali', 'Kribi', 'Commercial', 'Commerce VN', 'Vendeur VN', 'CDI', '300 000', '45 000', '0', '345 000')], more: 'et 1 autre ligne', err: { 0: [3] },
+    sans: 'Aucun établissement ne s’en approche. S’il s’agit d’une nouvelle implantation, créez-le ; sinon, choisissez l’établissement auquel le rattacher.',
+    choix: 'Décision', options: [['Créer l’établissement « Kribi »', 'Établissement « Kribi » créé'], ['Remplacer par Douala', '« Kribi » remplacé par Douala'], ['Remplacer par Yaoundé', '« Kribi » remplacé par Yaoundé']],
+    complements: { 0: { libelle: 'Type d’établissement', valeurs: ['— à choisir —', 'Agence', 'Succursale'], vide: '— à choisir —', defaut: '— à choisir —',
+      note: 'Le type ne figure pas dans le fichier : il faut le choisir.', resume: (r, v) => `${r} (${v.toLowerCase()})` } } },
+  { titre: 'Nouvel emploi', niveau: 'bloquant', phrase: 'L’emploi « Agent logistique » est nouveau. Il faut savoir s’il est en contact avec les clients (front office) ou non (back office).',
+    cols: [0, 1, 2, 4, 6], lignes: [L('141', 'EMP624', 'MBALLA Joseph', 'Douala', 'Supply Chain', 'Logistique', 'Agent logistique', 'CDD', '210 000', '45 000', '0', '255 000')], more: 'et 3 autres lignes', err: { 0: [6] },
+    propo: 'Tous les emplois du département Supply Chain sont en <b>back office</b>.',
+    choix: 'Activité', options: [['Créer l’emploi en back office (recommandé)', 'Emploi « Agent logistique » créé en back office'], ['Créer l’emploi en front office', 'Emploi « Agent logistique » créé en front office']] },
+ ] },
+ { id: 'montants', titre: 'Contrôles de cohérence des montants', aide: 'Ces montants sont lisibles mais inhabituels. Ils ne bloquent pas l’intégration ; vérifiez-les.', pbs: [
+  { titre: 'Montant dix fois plus élevé', niveau: 'verifier', phrase: 'MANGA Yves (EMP033) a une indemnité de transport de 450 000, contre 45 000 les mois précédents.',
+    cols: [0, 1, 2, 9], lignes: [L('33', 'EMP033', 'MANGA Yves', 'Douala', 'Après-vente', 'SAV VL', 'Mécanicien', 'CDI', '280 000', '450 000', '11 200', '741 200')], err: { 0: [9] }, suggCell: { 0: { 9: '45 000' } },
+    propo: 'Il touche 45 000 depuis janvier, comme 131 autres salariés : un zéro a sans doute été ajouté.',
+    choix: 'Montant', options: [['Remplacer par 45 000 (recommandé)', 'EMP033 : indemnité de transport corrigée en 45 000'], ['Confirmer 450 000', 'EMP033 : 450 000 confirmé']], saisie: 'Saisir un autre montant :' },
+  { titre: 'Montant négatif', niveau: 'verifier', phrase: 'OWONA Paul (EMP061) a une prime d’ancienneté de -25 000.',
+    cols: [0, 1, 2, 10], lignes: [L('61', 'EMP061', 'OWONA Paul', 'Yaoundé', 'Administration', 'Administration', 'Assistant RH', 'CDI', '310 000', '45 000', '-25 000', '330 000')], err: { 0: [10] },
+    propo: 'Sa prime de juillet a été versée deux fois : ce montant est une <b>régularisation</b>.',
+    choix: 'Décision', options: [['Confirmer : régularisation (recommandé)', 'EMP061 : régularisation de -25 000 confirmée']], saisie: 'Saisir un autre montant :' },
+ ] },
+];
+GROUPES.forEach((g) => g.pbs.forEach((p) => { p.sugg = p.propo ? { resume: p.options[0][1] } : null; if (p.lignes.length > 1) p.reste = p.lignes.map((_, r) => r); }));
+const AUTO = [['Espaces superflus supprimés', 32], ['Majuscules harmonisées (« commerce vn » → « Commerce VN »)', 11], ['Accents rétablis (« Yaounde » → « Yaoundé »)', 4], ['Montants saisis en texte convertis (« 25 000 FCFA »)', 9], ['Valeurs « néant », « - » traitées comme vides', 6], ['Colonnes du fichier non utilisées par l’application', 87], ['Encodage du fichier converti (Latin-1)', 1]];
+
+// Problèmes du fichier entier (étape 2) : même présentation qu'une anomalie, dans le groupe 0 « Le fichier ».
+const INDICES_AOUT = ['Juillet 2026 est déjà intégré (BrutFinal0726.CSV, le 05/08/2026).', '3 salariés embauchés en août figurent dans le fichier (EMP624 le 01/08, EMP625 le 04/08, EMP626 le 18/08) : ils ne peuvent pas être dans une paie de juillet.', '41 % des montants diffèrent de la paie de juillet : ce n’est pas un nouvel envoi du même fichier.', 'Le mois attendu est août 2026 : il suit le dernier mois intégré.'];
+const SUITE = ' (maquette : la suite montre août)';
+const FICHIER = {
+  mois: { mois: 'Août 2026', fichier: 'BrutFinal0926.CSV', court: 'Non lu : mois différent', pbs: [{ titre: 'Mois du fichier différent du mois choisi', niveau: 'bloquant',
+    phrase: 'Vous intégrez la paie d’août 2026, mais ce fichier est celui de septembre 2026.',
+    detail: ['Le nom du fichier indique 09/26 (BrutFinal<b>0926</b>).', '2 salariés du fichier ont été embauchés en septembre 2026 (EMP631 le 01/09, EMP632 le 07/09).'],
+    propo: 'Le nom et le contenu indiquent tous deux <b>septembre 2026</b>.',
+    options: [['Lire le fichier comme la paie de septembre 2026', 'Fichier lu comme la paie de septembre 2026' + SUITE, 'lire'], ['Écarter ce fichier et en choisir un autre', 'Fichier écarté : rien n’est enregistré']] }] },
+  separateur: { mois: 'Août 2026', fichier: 'BrutFinal0826.CSV', court: 'Non lu : format non reconnu', pbs: [{ titre: 'Format de fichier non reconnu', niveau: 'bloquant',
+    phrase: 'Les colonnes ne sont pas séparées par des points-virgules (« ; ») : aucune colonne attendue (Matricule, Intitulé établissement, BRUT…) n’a été trouvée.',
+    sans: 'Le fichier a probablement été ouvert puis réenregistré dans Excel. Il ne peut pas être corrigé ici : exportez-le de nouveau depuis le logiciel de paie et déposez-le sans le modifier.',
+    options: [['Déposer un nouveau fichier', 'Choix d’un nouveau fichier (maquette)'], ['Écarter ce fichier', 'Fichier écarté : rien n’est enregistré']] }] },
+  double: { mois: 'Août 2026', fichier: 'BrutFinal0826 (1).CSV', court: 'Non lu : second fichier du mois', pbs: [{ titre: 'Second fichier pour août 2026', niveau: 'bloquant',
+    phrase: 'BrutFinal0826 (1).CSV vient d’être déposé alors que BrutFinal0826.CSV (reçu le 04/09 à 07:55) est en cours de contrôle : 9 anomalies traitées sur 15.',
+    detail: ['32 lignes diffèrent entre les deux fichiers, dont 4 montants.'],
+    sans: 'Si le nouveau fichier est une version corrigée, remplacez ; sinon, gardez le fichier en cours.',
+    options: [['Garder le fichier en cours et écarter le nouveau', 'Nouveau fichier écarté ; le contrôle continue', 'lire'], ['Remplacer par le nouveau fichier (les 9 traitements faits sont perdus)', 'Fichier remplacé : contrôle repris depuis le début', 'lire']] }] },
+  incertain: { mois: 'Mois à confirmer', fichier: 'BrutFinal0726.CSV', court: 'Non lu : mois à confirmer', pbs: [{ titre: 'Mois du fichier à confirmer', niveau: 'bloquant',
+    phrase: 'Le nom du fichier indique juillet 2026, mais son contenu correspond à août 2026.', detail: INDICES_AOUT,
+    propo: 'Tous les indices désignent <b>août 2026</b>. Le mois choisi est enregistré avec le fichier ; le fichier n’est pas renommé.',
+    options: [['Août 2026', 'Mois confirmé : août 2026', 'lire'], ['Juillet 2026 : il remplace la paie de juillet déjà intégrée (chaque ligne changée sera à vérifier)', 'Mois confirmé : juillet 2026' + SUITE, 'lire'], ['Un autre mois', 'Mois confirmé', 'lire']],
+    complements: { 2: { libelle: 'Mois', valeurs: ['Mai 2026', 'Juin 2026', 'Septembre 2026', 'Octobre 2026'], defaut: 'Septembre 2026', resume: (r, v) => `${r} : ${v.toLowerCase()}${SUITE}` } } }] },
+};
+let page = 'resume';        // écran affiché : resume | imports | controle
+let integre = false;        // paie d'août intégrée
+let fichierRegle = false;   // problème du fichier (groupe 0) réglé
+const sc = () => document.querySelector('input[name="sc"]:checked').value;
+
+const fait = {};     // fait[groupe] = [{i, resume}]
+GROUPES.forEach((g) => (fait[g.id] = []));
+let actif = 'donnees';
+let annulerDernier = null;
+
+const total = () => GROUPES.reduce((s, g) => s + g.pbs.length, 0);
+const resolu = (g, i) => (multi(g.pbs[i]) ? g.pbs[i].reste.length === 0 : fait[g.id].some((f) => f.i === i));
+const restants = (g) => g.pbs.filter((_, i) => !resolu(g, i));
+const bloquantsRestants = () => GROUPES.reduce((s, g) => s + restants(g).filter((p) => p.niveau === 'bloquant').length, 0);
+const nbFaits = () => GROUPES.reduce((s, g) => s + fait[g.id].length, 0);
+
+function toast(msg, annuler) {
+  $('#toastTxt').textContent = msg; $('#toastAnnuler').hidden = !annuler; annulerDernier = annuler || null;
+  $('#toast').classList.add('vu'); clearTimeout(toast.h); toast.h = setTimeout(() => $('#toast').classList.remove('vu'), 5000);
+}
+
+// Anomalie sur plusieurs lignes : chaque ligne a sa case ; la solution choisie s'applique aux lignes cochées.
+const multi = (p) => Array.isArray(p.reste);
+const aSugg = (p, r) => !p.suggCell || Boolean(p.suggCell[r]);
+const cochees = (gi, i) => [...document.querySelectorAll(`#pb-${gi}-${i} input.coche:checked`)].map((x) => Number(x.value));
+
+function extrait(p, gi, i) {
+  const cols = COLS.map((_, c) => c), m = multi(p);
+  const rows = m ? p.reste : p.lignes.map((_, r) => r);
+  const cell = (r, c, v) => {
+    const e = p.err && p.err[r] && p.err[r].includes(c), ref = p.ref && p.ref[r] && p.ref[r].includes(c);
+    const s = p.suggCell && p.suggCell[r] && p.suggCell[r][c];
+    const sans = e && p.suggCell && !p.suggCell[r] ? '<span class="sans">aucune proposition</span>' : '';
+    const txt = v === '' ? (e ? '<span class="vide">vide</span>' : '') : v;
+    return `<td class="${c <= 2 ? 'fige f' + c : ''} ${c === 0 ? 'ligne' : ''} ${NUM.has(c) ? 'mt' : ''} ${e ? 'err' : ''} ${ref ? 'ref' : ''}">${txt}${s ? `<span class="sugg">→ ${s}</span>` : ''}${sans}</td>`;
+  };
+  const n = cols.length + (m ? 1 : 0);
+  const tete = m ? `<th class="coche"><input type="checkbox" data-tout-lignes="${gi}-${i}" aria-label="Cocher toutes les lignes" ${rows.every((r) => aSugg(p, r)) ? 'checked' : ''}></th>` : '';
+  const coche = (r) => (m ? `<td class="coche"><input type="checkbox" class="coche" value="${r}" aria-label="Ligne ${p.lignes[r][0]}" ${aSugg(p, r) ? 'checked' : ''}></td>` : '');
+  return `<div class="extrait"><div class="defile-outils"><span>${p.more || ''}</span><span><button class="fleche" data-defile="-1" aria-label="Colonnes précédentes">‹</button><button class="fleche" data-defile="1" aria-label="Colonnes suivantes">›</button></span></div><div class="defile"><table><thead><tr>${tete}${cols.map((c) => `<th class="${c <= 2 ? 'fige f' + c : ''} ${c === 0 ? 'ligne' : ''} ${NUM.has(c) ? 'mt' : ''}">${COLS[c][0]}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((r) => `<tr>${coche(r)}${cols.map((c) => cell(r, c, p.lignes[r][c])).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+}
+
+// Création d'une valeur : les informations de rattachement sont demandées tout de suite, pré-remplies quand le fichier les donne.
+function complement(p, gi, i, k) {
+  const c = p.complements && p.complements[k]; if (!c) return '';
+  const id = `${gi}-${i}-${k}`;
+  const nouv = c.nouveau ? `<option value="__nouveau">＋ Nouveau ${c.nouveau}…</option>` : '';
+  return `<div class="complement"><label>${c.libelle} <span class="oblig">obligatoire</span>
+      <select id="comp-${id}">${c.valeurs.map((v) => `<option value="${v === c.vide ? '' : v}" ${v === c.defaut ? 'selected' : ''}>${v}</option>`).join('')}${nouv}</select></label>
+    ${c.nouveau ? `<label hidden>Nom du nouveau ${c.nouveau} <input type="text" id="compn-${id}" size="22"></label>` : ''}
+    ${c.note ? `<p class="note">${c.note}</p>` : ''}</div>`;
+}
+
+function carte(g, gi, p, i, rang, nb) {
+  const m = multi(p), nom = `opt-${gi}-${i}`;
+  const n = m ? p.reste.filter((r) => aSugg(p, r)).length : 0;
+  const opt = (val, corps, coche, reco) => `<label class="opt${reco ? ' reco' : ''}"><input type="radio" name="${nom}" value="${val}" ${coche ? 'checked' : ''}><span>${corps}</span>${reco ? '<span class="badge-reco">Recommandé</span>' : ''}</label>`;
+  // Au-delà de 2 valeurs de remplacement, une seule ligne « Remplacer par : [liste] » au lieu d'une option par valeur.
+  const remp = p.options.map((o, k) => k).filter((k) => k > 0 && p.options[k][0].startsWith('Remplacer par '));
+  const grouper = remp.length > 2;
+  const liste = [
+    ...p.options.map(([lib], k) => (grouper && remp.includes(k) ? '' : opt(k, lib.replace(' (recommandé)', ''), k === 0, k === 0 && Boolean(p.propo)) + complement(p, gi, i, k))),
+    grouper ? opt('liste', `Remplacer par <select id="liste-${gi}-${i}" aria-label="Valeur de remplacement">${remp.map((k) => `<option value="${k}">${p.options[k][0].replace('Remplacer par ', '')}</option>`).join('')}</select>`, false, false) : '',
+    p.saisie ? opt('saisie', `${p.saisie} <input type="text" id="saisie-${gi}-${i}" size="14" aria-label="${p.saisie}">`, false, false) : '',
+    p.ignorer ? opt('retirer', m ? 'Retirer les lignes de l’import' : 'Retirer la ligne de l’import', false, false) : '',
+  ].join('');
+  const reste = m && p.reste.length < p.lignes.length ? `${p.lignes.length - p.reste.length} ligne(s) déjà traitée(s) · ` : '';
+  return `<article class="pb ${p.niveau}" id="pb-${gi}-${i}" aria-labelledby="t-${gi}-${i}">
+    <div class="pb-tete"><h3 id="t-${gi}-${i}">${p.titre}<span class="niveau ${p.niveau}">${p.niveau === 'bloquant' ? '⛔ Bloquant' : '⚠ À vérifier'}</span></h3><span class="rang">${reste}${rang} sur ${nb}</span></div>
+    <p class="phrase">${p.phrase}</p>
+    ${p.detail ? `<ul class="indices">${p.detail.map((d) => `<li>${d}</li>`).join('')}</ul>` : ''}
+    ${p.lignes ? extrait(p, gi, i) : ''}
+    <div class="solution">
+      <p class="propo ${p.propo ? '' : 'aucune'}">${p.propo || p.sans}</p>
+      <fieldset class="options"><legend>${m ? 'Solution pour les lignes cochées' : 'Solution'}</legend>${liste}</fieldset>
+      <div class="solution-pied">${m ? '<span class="aide-coche">Les lignes traitées disparaissent ; les autres restent ici.</span>' : '<span></span>'}
+        <button class="bouton valider" data-valider="${gi}|${i}">${m ? `Appliquer aux lignes cochées (<span class="nb">${n}</span>)` : 'Appliquer'}</button></div>
+    </div>
+  </article>`;
+}
+
+// Applique une décision : à toute l'anomalie (une ligne) ou aux lignes cochées (plusieurs lignes).
+function appliquer(gi, i, resume, rows, exigeSugg) {
+  const g = GROUPES[gi], p = g.pbs[i];
+  if (!multi(p)) return resoudre(gi, i, resume);
+  if (!rows.length) return toast('Cochez au moins une ligne.');
+  if (exigeSugg) {
+    const sans = rows.filter((r) => !aSugg(p, r));
+    if (sans.length) { toast(`Pas de valeur de juillet pour la ligne ${sans.map((r) => p.lignes[r][0]).join(', ')} : choisissez une autre solution.`); rows = rows.filter((r) => aSugg(p, r)); if (!rows.length) return; }
+  }
+  const lib = `${resume} — ligne${rows.length > 1 ? 's' : ''} ${rows.map((r) => p.lignes[r][0]).join(', ')}`;
+  const entree = { i, rows, resume: lib };
+  p.reste = p.reste.filter((r) => !rows.includes(r));
+  fait[g.id].push(entree);
+  rendreVerif();
+  toast(lib, () => defaire(g.id, fait[g.id].indexOf(entree)));
+}
+
+function defaire(gid, k) {
+  if (k < 0) return;
+  const f = fait[gid][k], p = GROUPES.find((x) => x.id === gid).pbs[f.i];
+  if (f.rows) p.reste = [...p.reste, ...f.rows].sort((a, b) => a - b);
+  fait[gid].splice(k, 1);
+  rendreVerif();
+}
+
+function bande(mois, sous, etape) {
+  const E = ['Réception', 'Lecture du fichier', 'Traitement des anomalies', 'Intégration'];
+  return `<div class="bande"><div><div class="fil"><button class="bouton lien" data-page="imports">← Imports</button></div><h1>CONTRÔLE DE LA PAIE — ${mois}</h1><div class="sous">${sous}</div></div>
+    <ol class="etapes" aria-label="Étapes">${E.map((e, k) => `<li class="${k + 1 < etape ? 'fait' : k + 1 === etape ? 'actif' : ''}" ${k + 1 === etape ? 'aria-current="step"' : ''}>${k + 1}. ${e}${k + 1 < etape ? ' ✓' : ''}</li>`).join('')}</ol></div>`;
+}
+const mesurerBande = () => { const b = $('.bande'); if (b) document.documentElement.style.setProperty('--bande', b.offsetHeight + 'px'); };
+addEventListener('resize', mesurerBande);
+
+function rendreVerif() {
+  const g = GROUPES.find((x) => x.id === actif);
+  const gi = GROUPES.indexOf(g);
+  const bl = bloquantsRestants(), reste = total() - nbFaits();
+  const pct = Math.round((nbFaits() / total()) * 100);
+  const nav = [...GROUPES, { id: 'auto', titre: 'Corrections automatiques appliquées' }].map((x, k) => {
+    const r = x.pbs ? restants(x).length : 0;
+    const b = x.pbs ? (r ? `<span class="compte c-traiter">${r} à traiter</span>` : '<span class="compte c-fait">✓ Traité</span>') : `<span class="compte c-info">${AUTO.length} types</span>`;
+    return `<button class="g" data-g="${x.id}" aria-current="${x.id === actif}"><span class="num">${k + 1}</span><span class="nom">${x.titre}</span>${b}</button>`;
+  }).join('');
+  let corps;
+  if (actif === 'auto') {
+    corps = `<div class="tete-groupe"><div><h2>6. Corrections automatiques appliquées</h2><p>Aucune action requise. Chaque type de correction peut être refusé : les cas concernés reviennent alors dans le groupe 1.</p></div></div>
+      <ul class="auto-liste">${AUTO.map(([t, n]) => `<li><span>${t} <span class="n">(${n})</span></span><button class="bouton petit" data-msg="Corrections refusées : les cas concernés sont ajoutés au groupe 1.">Refuser</button></li>`).join('')}</ul>`;
+  } else {
+    const rs = restants(g), avecSugg = rs.filter((p) => p.sugg).length;
+    const suivant = GROUPES[gi + 1] ? GROUPES[gi + 1] : { id: 'auto', titre: 'Corrections automatiques appliquées' };
+    corps = `<div class="tete-groupe"><div><h2>${gi + 1}. ${g.titre}</h2><p>${g.aide}</p></div>
+        ${avecSugg > 1 ? `<button class="bouton valider" data-tout="${gi}">Appliquer les ${avecSugg} corrections proposées</button>` : ''}</div>
+      ${rs.length ? `<div class="liste-pb">${g.pbs.map((p, i) => (resolu(g, i) ? '' : carte(g, gi, p, i, rs.indexOf(p) + 1, rs.length))).join('')}</div>`
+        : `<div class="fin-groupe"><b>✓ Toutes les anomalies de ce groupe sont traitées.</b><button class="bouton valider" data-g="${suivant.id}">Groupe suivant : ${suivant.titre} →</button></div>`}
+      ${fait[g.id].length ? `<details class="traites"><summary>Anomalies traitées (${fait[g.id].length})</summary><ul>${fait[g.id].map((f, k) => `<li><span>${f.resume}</span><button class="bouton lien" data-defaire="${gi}|${k}">Annuler</button></li>`).join('')}</ul></details>` : ''}`;
+  }
+  $('#app').innerHTML = `
+    ${bande('AOÛT 2026', `${sc() === 'incertain' ? 'BrutFinal0726.CSV · mois confirmé par vous : août 2026' : 'BrutFinal0826.CSV'} · reçu le 04/09/2026 à 07:55 · 143 salariés · <button class="bouton lien" data-msg="Téléchargement du fichier annoté : cellules en anomalie surlignées, commentaire sur chacune.">⭳ Rapport d’anomalies</button>`, 3)}
+    <div class="verif">
+      <nav class="groupes" aria-label="Groupes d’anomalies">
+        <h2>Par ordre de priorité</h2>${nav}
+        <div class="pied-groupes">
+          <div class="progression" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Anomalies traitées"><span style="width:${pct}%"></span></div>
+          <span class="reste">${nbFaits()} sur ${total()} anomalies traitées${bl ? ` · ${bl} bloquante${bl > 1 ? 's' : ''} restante${bl > 1 ? 's' : ''}` : reste ? ` · ${reste} à vérifier (non bloquantes)` : ''}</span>
+          <button class="bouton primaire" id="enreg" ${bl ? 'disabled' : ''}>Intégrer la paie d’août 2026</button>
+        </div>
+      </nav>
+      <section aria-live="polite">${corps}</section>
+    </div>`;
+  mesurerBande(); requestAnimationFrame(preparerDefile);
+}
+
+function resoudre(gi, i, alt) {
+  const g = GROUPES[gi], p = g.pbs[i];
+  const resume = alt || p.sugg.resume;
+  const el = $(`#pb-${gi}-${i}`);
+  const finir = () => {
+    const entree = { i, resume };
+    fait[g.id].push(entree);
+    rendreVerif();
+    const prochain = document.querySelector('.pb');
+    if (prochain) prochain.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast(resume, () => defaire(g.id, fait[g.id].indexOf(entree)));
+  };
+  if (el && !matchMedia('(prefers-reduced-motion: reduce)').matches) { el.classList.add('sortie'); setTimeout(finir, 250); } else finir();
+}
+
+
+
+// Défilement : flèches, état des flèches, positions des colonnes figées, cellule en faute amenée à l'écran.
+function preparerDefile() {
+  document.querySelectorAll('.extrait').forEach((x) => {
+    const d = x.querySelector('.defile'), [g, dr] = x.querySelectorAll('.fleche');
+    let gauche = 0;
+    const f = (k) => x.querySelectorAll(`.f${k}`);
+    // la case à cocher (si présente) est la 1re colonne : elle se fige aussi
+    const coches = x.querySelectorAll('th.coche, td.coche');
+    coches.forEach((c) => { c.classList.add('fige'); c.style.left = '0px'; });
+    if (coches.length) gauche = coches[0].offsetWidth;
+    [0, 1, 2].forEach((k) => { f(k).forEach((c) => (c.style.left = gauche + 'px')); if (f(k)[0]) gauche += f(k)[0].offsetWidth; });
+    const maj = () => { g.disabled = d.scrollLeft <= 0; dr.disabled = d.scrollLeft + d.clientWidth >= d.scrollWidth - 1; x.querySelector('.defile-outils span:last-child').style.visibility = d.scrollWidth > d.clientWidth ? 'visible' : 'hidden'; };
+    d.onscroll = maj;
+    const err = d.querySelector('td.err');
+    if (err && err.offsetLeft + err.offsetWidth > d.clientWidth) { d.style.scrollBehavior = 'auto'; d.scrollLeft = err.offsetLeft - gauche - 40; d.style.scrollBehavior = ''; }
+    maj();
+  });
+}
+// État de l'import en cours : alimente le bandeau, le compteur du menu et la liste des imports.
+function etatImport() {
+  if (integre) return null;
+  const s = sc();
+  const F = FICHIER[s];
+  if (F && !fichierRegle) return { mois: F.mois, fichier: F.fichier, court: F.court, action: 'Corriger',
+    html: `<b>⛔ Fichier de paie non lu : ${F.pbs[0].titre.charAt(0).toLowerCase() + F.pbs[0].titre.slice(1)}.</b> ${F.fichier}, reçu le 04/09 à 07:55. Rien n’est enregistré ; les rapports restent sur juillet 2026.` };
+  const bl = bloquantsRestants(), f = s === 'incertain' ? 'BrutFinal0726.CSV' : 'BrutFinal0826.CSV';
+  if (!bl) return { cls: 'prete', mois: 'Août 2026', fichier: f, court: 'Prêt à intégrer', action: 'Terminer l’intégration',
+    html: '<b>⚠ La paie d’août 2026 est prête à intégrer.</b> Toutes les anomalies bloquantes sont traitées ; il reste à cliquer sur « Intégrer ».' };
+  return { mois: 'Août 2026', fichier: f, court: `À corriger : ${bl} bloquante${bl > 1 ? 's' : ''}`, action: 'Corriger',
+    html: `<b>⛔ La paie d’août 2026 est bloquée : ${bl} anomalie${bl > 1 ? 's' : ''} bloquante${bl > 1 ? 's' : ''} à corriger</b> (${f}, reçu le 04/09 à 07:55). Les rapports restent sur juillet 2026.` };
+}
+
+const MENU = [['resume', 'Résumé'], ['', 'Budget réalisé'], ['', 'Répartition'], ['', 'Individuel'], ['', 'Graphes'], ['imports', 'Administration']];
+function rendreMenu() {
+  const e = etatImport();
+  $('#menu').innerHTML = MENU.map(([id, lib]) => {
+    const actif = page === id || (id === 'imports' && page === 'controle');
+    const pas = id === 'imports' && e ? '<span class="pastille">1<span class="sr"> import à traiter</span></span>' : '';
+    return `<button ${id ? `data-page="${id}"` : 'data-msg="Page hors maquette."'} class="${actif ? 'actif' : ''}" ${actif ? 'aria-current="page"' : ''}>${lib}${pas}</button>`;
+  }).join('');
+}
+function rendreAlerte() {
+  const e = etatImport(), a = $('#alerte');
+  a.hidden = !e || page === 'controle';
+  if (a.hidden) { a.innerHTML = ''; return; }
+  a.className = 'alerte ' + (e.cls || '');
+  a.innerHTML = `<p>${e.html}</p><button class="bouton primaire" data-page="controle">${e.action}</button>`;
+}
+function rendreResume() {
+  const m = integre ? 'août' : 'juillet';
+  $('#app').innerHTML = `<div class="titre"><div><h1>RÉSUMÉ — ${m.toUpperCase()} 2026</h1><div class="sous">Dernier mois intégré : ${m} 2026</div></div></div>
+    <div class="vide-page">Contenu de la page Résumé, inchangé.<br>Le bandeau du haut apparaît sur toutes les pages tant qu’un import est à traiter : il ne se ferme pas et disparaît tout seul une fois le problème réglé.</div>`;
+}
+function rendreImports() {
+  const e = etatImport();
+  const ligne = (mois, fichier, recu, statut, cls, action, tr) => `<tr class="${tr || ''}"><td>${mois}</td><td>${fichier}</td><td>${recu}</td><td><span class="statut ${cls}">${statut}</span></td><td>${action || ''}</td></tr>`;
+  const courant = e ? ligne(e.mois, e.fichier, '04/09/2026 07:55', e.court, e.cls === 'prete' ? 'pret' : 'ko', `<button class="bouton primaire petit" data-page="controle">${e.action}</button>`, e.cls === 'prete' ? '' : 'a-corriger')
+    : ligne('Août 2026', sc() === 'incertain' ? 'BrutFinal0726.CSV' : 'BrutFinal0826.CSV', '04/09/2026 07:55', '✓ Intégré', 'ok');
+  $('#app').innerHTML = `<div class="fil">Administration › Imports</div>
+    <div class="titre"><div><h1>IMPORTS</h1></div></div>
+    <p class="note-page">Les imports à traiter sont toujours en tête de liste.</p>
+    <table class="tab-imports"><thead><tr><th>Mois</th><th>Fichier</th><th>Reçu le</th><th>Statut</th><th><span class="sr">Action</span></th></tr></thead><tbody>
+      ${courant}
+      ${ligne('Juillet 2026', 'BrutFinal0726.CSV', '05/08/2026 08:02', '✓ Intégré', 'ok')}
+      ${ligne('Juin 2026', 'BrutFinal0626.CSV', '04/07/2026 07:48', '✓ Intégré', 'ok')}
+      ${ligne('Mai 2026', 'BrutFinal0526.CSV', '05/06/2026 08:10', '✓ Intégré', 'ok')}
+    </tbody></table>`;
+}
+// Étape 2 : même page que le traitement des anomalies ; seul le groupe 0 « Le fichier » est ouvert.
+function rendreFichier(s) {
+  const F = FICHIER[s];
+  const nav = [`<button class="g" aria-current="true"><span class="num">0</span><span class="nom">Le fichier</span><span class="compte c-traiter">1 à traiter</span></button><h2 class="sous-titre">Après lecture du fichier</h2>`,
+    ...[...GROUPES, { titre: 'Corrections automatiques appliquées' }].map((x, k) => `<button class="g" disabled><span class="num">${k + 1}</span><span class="nom">${x.titre}</span></button>`)].join('');
+  $('#app').innerHTML = `
+    ${bande(F.mois.toUpperCase(), `${F.fichier} · reçu le 04/09/2026 à 07:55 · rien n’est enregistré`, 2)}
+    <div class="verif">
+      <nav class="groupes" aria-label="Groupes d’anomalies">
+        <h2>Par ordre de priorité</h2>${nav}
+        <div class="pied-groupes">
+          <div class="progression" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Anomalies traitées"><span style="width:0%"></span></div>
+          <span class="reste">Les lignes seront contrôlées une fois le fichier lisible.</span>
+          <button class="bouton primaire" disabled>Intégrer la paie</button>
+        </div>
+      </nav>
+      <section aria-live="polite"><div class="tete-groupe"><div><h2>0. Le fichier</h2><p>Tant que ce point n’est pas réglé, aucune ligne n’est lue et rien n’est enregistré.</p></div></div>
+        <div class="liste-pb">${carte(null, -1, F.pbs[0], 0, 1, 1)}</div></section>
+    </div>`;
+  mesurerBande();
+}
+function reglerFichier() {
+  const p = FICHIER[sc()].pbs[0], v = document.querySelector('input[name="opt--1-0"]:checked').value;
+  let [, res, suite] = p.options[Number(v)];
+  const c = p.complements && p.complements[v]; if (c) res = c.resume(res, $(`#comp--1-0-${v}`).value);
+  if (suite !== 'lire') return toast(res);
+  fichierRegle = true; rendre(); window.scrollTo({ top: 0 }); toast(res);
+}
+
+const rendre = () => {
+  rendreMenu(); rendreAlerte();
+  if (page === 'resume') return rendreResume();
+  if (page === 'imports') return rendreImports();
+  const s = sc();
+  if (FICHIER[s] && !fichierRegle) return rendreFichier(s);
+  rendreVerif();
+};
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.page) { page = t.dataset.page; rendre(); window.scrollTo({ top: 0 }); return; }
+  if (t.id === 'toastAnnuler') { annulerDernier && annulerDernier(); $('#toast').classList.remove('vu'); return; }
+  if (t.dataset.g) { actif = t.dataset.g; rendreVerif(); window.scrollTo({ top: 0 }); return; }
+  if (t.dataset.res !== undefined) { const [gi, i, alt] = t.dataset.res.split('|'); resoudre(Number(gi), Number(i), alt); return; }
+  if (t.dataset.valider) { const [gi, i] = t.dataset.valider.split('|').map(Number); if (gi < 0) return reglerFichier(); const p = GROUPES[gi].pbs[i]; const v = document.querySelector(`input[name="opt-${gi}-${i}"]:checked`).value;
+    if (v === 'liste') { const [, res] = p.options[Number($(`#liste-${gi}-${i}`).value)]; return appliquer(gi, i, res, cochees(gi, i)); }
+    if (v === 'retirer') return appliquer(gi, i, `${p.titre} : retirée de l’import`, cochees(gi, i));
+    if (v === 'saisie') { const x = $(`#saisie-${gi}-${i}`).value.trim(); if (!x) { toast('Saisissez une valeur.'); $(`#saisie-${gi}-${i}`).focus(); return; } return appliquer(gi, i, `${p.titre} : « ${x} » saisi`, cochees(gi, i)); }
+    const [, res, flag] = p.options[Number(v)];
+    const c = p.complements && p.complements[v];
+    if (c) {
+      const sel = $(`#comp-${gi}-${i}-${v}`); let val = sel.value;
+      if (val === '__nouveau') { const n = $(`#compn-${gi}-${i}-${v}`); val = n.value.trim(); if (!val) { toast(`Saisissez le nom du nouveau ${c.nouveau}.`); n.focus(); return; } val += ` (nouveau ${c.nouveau}, créé aussi)`; }
+      if (!val) { toast(`Choisissez : ${c.libelle.toLowerCase()}.`); sel.focus(); return; }
+      return appliquer(gi, i, c.resume(res, val), cochees(gi, i), flag === 'sugg');
+    }
+    appliquer(gi, i, res, cochees(gi, i), flag === 'sugg'); return; }
+  if (t.dataset.ignorer) { const [gi, i] = t.dataset.ignorer.split('|').map(Number); appliquer(gi, i, `${GROUPES[gi].pbs[i].titre} : ligne ignorée`, cochees(gi, i)); return; }
+  if (t.dataset.saisie) { const [gi, i] = t.dataset.saisie.split('|').map(Number); const v = $(`#saisie-${gi}-${i}`).value.trim(); if (!v) { $(`#saisie-${gi}-${i}`).focus(); return; } appliquer(gi, i, `${GROUPES[gi].pbs[i].titre} : « ${v} » saisi`, cochees(gi, i)); return; }
+  if (t.dataset.defile) { const d = t.closest('.extrait').querySelector('.defile'); d.scrollLeft += Number(t.dataset.defile) * d.clientWidth * 0.6; return; }
+  if (t.dataset.complete) { const lignes = t.closest('.extrait').querySelectorAll('.detail-ligne'); const ouvrir = t.getAttribute('aria-expanded') !== 'true'; lignes.forEach((l) => (l.hidden = !ouvrir)); t.setAttribute('aria-expanded', ouvrir); t.textContent = ouvrir ? 'Masquer les autres colonnes' : 'Afficher les autres colonnes'; return; }
+  if (t.dataset.autres) { const z = $(`#autres-${t.dataset.autres}`); const o = z.classList.toggle('ouvert'); t.setAttribute('aria-expanded', o); return; }
+  if (t.dataset.tout !== undefined) {
+    const g = GROUPES[Number(t.dataset.tout)]; let n = 0;
+    g.pbs.forEach((p, i) => { if (!p.sugg || resolu(g, i)) return; if (multi(p)) { const rows = p.reste.filter((r) => aSugg(p, r)); if (!rows.length) return; p.reste = p.reste.filter((r) => !rows.includes(r)); fait[g.id].push({ i, rows, resume: `${p.sugg.resume} — lignes ${rows.map((r) => p.lignes[r][0]).join(', ')}` }); } else fait[g.id].push({ i, resume: p.sugg.resume }); n++; });
+    rendreVerif(); toast(`${n} corrections appliquées`, null); return;
+  }
+  if (t.dataset.defaire) { const [gi, k] = t.dataset.defaire.split('|').map(Number); defaire(GROUPES[gi].id, k); return; }
+  if (t.id === 'enreg') { integre = true; rendreMenu(); return toast('Intégration : 143 salariés, 3 entrées, 1 sortie, 1 mutation. Les rapports d’août 2026 sont à jour ; le bandeau d’alerte a disparu.'); }
+  if (t.dataset.msg) toast(t.dataset.msg);
+});
+document.addEventListener('focusin', (e) => { const r = e.target.closest('.opt'); if (r && (e.target.type === 'text' || e.target.tagName === 'SELECT')) r.querySelector('input[type=radio]').checked = true; });
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.name === 'sc') { integre = false; fichierRegle = false; return rendre(); }
+  if (t.id && t.id.startsWith('comp-')) { const n = document.getElementById('compn-' + t.id.slice(5)); if (n) n.closest('label').hidden = t.value !== '__nouveau'; }
+  const carteEl = t.closest('.pb'); if (!carteEl) return;
+  if (t.dataset.toutLignes) carteEl.querySelectorAll('input.coche').forEach((c) => (c.checked = t.checked));
+  if (t.classList.contains('coche') || t.dataset.toutLignes) carteEl.querySelectorAll('.nb').forEach((n) => (n.textContent = carteEl.querySelectorAll('input.coche:checked').length));
+});
+// Lien direct vers un cas : index.html#mois, #double/imports, #normal/resume…
+(() => { const [cas, pg] = location.hash.slice(1).split('/'); const r = cas && document.querySelector(`input[name="sc"][value="${cas}"]`);
+  if (r) { r.checked = true; page = pg || 'controle'; } })();
+rendre();
+</script>
+</body>
+</html>

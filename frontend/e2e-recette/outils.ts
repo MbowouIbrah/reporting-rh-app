@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { expect, type APIRequestContext, type Page, type Request, type Route } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page, type Request, type Route } from '@playwright/test'
 
 // Comptes de recette : tools/recette/comptes.local.csv (adresses et mots de passe générés, non suivis).
 type Compte = { identifiant: string; email: string; mdp: string }
@@ -108,16 +108,25 @@ export async function lireJson<T = any>(r: APIRequestContext, chemin: string): P
 export async function ouvrirSaisie(page: Page) {
   await page.goto('admin')
   await page.getByRole('link', { name: 'Renseigner des données' }).click()
-  await expect(page).toHaveURL(/admin\/saisie$/)
+  await expect(page).toHaveURL(/admin\/saisie(\?|$)/)  // la carte ouvre le mois à traiter
   await expect(page.getByRole('heading', { name: 'RENSEIGNER DES DONNÉES' })).toBeVisible()
 }
 
-/** Cellule d'une ligne du fichier (tableau « Ligne N du fichier »), repérée par le titre de sa colonne. */
+/** Extrait du fichier qui montre la ligne N (« Ligne N du fichier », ou « Lignes … N … du fichier » pour une carte sur plusieurs lignes). */
+const nomExtrait = (ligne: number) => new RegExp(`^Lignes? (?:.* )?${ligne}(?:,? .*)? du fichier$`)
+const extrait = (page: Page, ligne: number) => page.getByRole('table', { name: nomExtrait(ligne) }).first()
+
+/** Cellule d'une ligne du fichier, repérée par le titre de sa colonne. */
 export async function cellule(page: Page, ligne: number, colonne: string) {
-  const tableau = page.getByRole('table', { name: `Ligne ${ligne} du fichier` })
-  await expect(tableau).toBeVisible()
-  const rang = await tableau.getByRole('columnheader', { name: colonne, exact: true }).evaluate((th) => (th as HTMLTableCellElement).cellIndex)
-  return tableau.locator('tbody tr').first().locator('td').nth(rang)
+  const tableau = extrait(page, ligne)
+  // Une correction peut régler la carte ouverte : la ligne reste alors à chercher dans une autre carte.
+  if (!(await tableau.isVisible())) await deplier(page, ligne)
+  // Vue réduite : quelques colonnes portent un titre court (le champ de saisie garde le nom d'origine).
+  const titre = ({ MATRICULE: 'Matricule', Noms: 'Nom', Poste: 'Emploi' } as Record<string, string>)[colonne]
+  const entete = tableau.getByRole('columnheader', { name: colonne, exact: true })
+  const rang = await (titre ? entete.or(tableau.getByRole('columnheader', { name: titre, exact: true })) : entete).first().evaluate((th) => (th as HTMLTableCellElement).cellIndex)
+  const rangee = tableau.locator('tbody tr').filter({ has: page.locator('th', { hasText: new RegExp(`^${ligne}(?!\\d)`) }) })
+  return ((await rangee.count()) ? rangee : tableau.locator('tbody tr')).first().locator('td, th').nth(rang)
 }
 
 /** Corrige une cellule du fichier directement dans l'écran. */
@@ -129,24 +138,77 @@ export async function corrigerCellule(page: Page, ligne: number, colonne: string
   await expect(champ).toHaveCount(0)
 }
 
-export async function deplier(page: Page, ligne: number, avecTableau = true) {
-  const bouton = page.getByRole('button', { name: `Détail de la ligne ${ligne}`, exact: true }).first()
-  if ((await bouton.getAttribute('aria-expanded')) !== 'true') await bouton.click()
-  if (avecTableau) await expect(page.getByRole('table', { name: `Ligne ${ligne} du fichier` })).toBeVisible()
+/** Déplie une carte d'anomalie (repliée par défaut, sauf la première du groupe). */
+export async function ouvrirCarte(article: Locator) {
+  const resume = article.locator('button.pb-resume')
+  if ((await resume.getAttribute('aria-expanded')) !== 'true') await resume.click()
+  await expect(resume).toHaveAttribute('aria-expanded', 'true')
+  await expect(article.getByText('Chargement de la ligne…')).toHaveCount(0)
 }
 
-/** Ouvre un volet de l'écran d'import (replié par défaut, sauf « Erreurs à corriger »). */
+/** Groupes du contrôle de la paie (liste à gauche). */
+export const groupesControle = (page: Page) => page.getByRole('navigation', { name: 'Groupes à vérifier' })
+
+/** Affiche la carte de la ligne N : on parcourt les groupes, puis leurs cartes, jusqu'à la trouver. */
+export async function deplier(page: Page, ligne: number) {
+  const tableau = extrait(page, ligne)
+  // Le résumé d'une carte se termine par « N ligne(s) : 6, 9 » ; boutons des groupes seulement, jamais « Intégrer ».
+  const resume = new RegExp(`lignes? : (?:.*\\D)?${ligne}(?!\\d)`)
+  const groupes = groupesControle(page).locator('button.controle-groupe')
+  const chercher = async () => {
+    const cartes = page.getByRole('article').filter({ has: page.locator('button.pb-resume', { hasText: resume }) })
+    for (let k = 0, m = await cartes.count(); k < m && !(await tableau.isVisible()); k++) await ouvrirCarte(cartes.nth(k))
+  }
+  await chercher()
+  for (let i = 0, n = await groupes.count(); i < n && !(await tableau.isVisible()); i++) {
+    if (await groupes.nth(i).isEnabled()) {
+      if ((await groupes.nth(i).getAttribute('aria-current')) !== 'true') await groupes.nth(i).click()
+      await expect(groupes.nth(i)).toHaveAttribute('aria-current', 'true')
+      await chercher()
+    }
+  }
+  await expect(tableau).toBeVisible()
+}
+
+/**
+ * Choisit une solution dans une carte d'anomalie, remplit son complément éventuel, puis « Appliquer ».
+ * `ligne` : carte qui montre cette ligne ; sur une carte de plusieurs lignes, seule cette ligne est cochée.
+ */
+export async function appliquerCarte(page: Page, carte: RegExp, solution?: RegExp | string, complement?: (c: Locator) => Promise<void>, ligne?: number) {
+  const article = (ligne == null ? page.getByRole('article', { name: carte })
+    : page.getByRole('article', { name: carte }).filter({ has: page.getByRole('table', { name: nomExtrait(ligne) }) })).first()
+  await ouvrirCarte(article)
+  if (solution) await article.getByRole('radio', { name: solution }).check()
+  if (complement) await complement(article)
+  if (ligne != null) {
+    const cases = article.getByRole('checkbox', { name: /^Ligne \d+/ })
+    for (let i = 0, n = await cases.count(); i < n; i++) {
+      const nom = (await cases.nth(i).getAttribute('aria-label')) ?? ''
+      await cases.nth(i).setChecked(new RegExp(`^Ligne ${ligne}(?!\\d)`).test(nom))
+    }
+  }
+  await article.getByRole('button', { name: /^Appliquer/ }).click()
+}
+
+/**
+ * Ouvre un groupe du contrôle de la paie (liste à gauche, `aria-current`)
+ * ou un volet de l'aperçu (replié par défaut, `aria-expanded`).
+ */
 export async function ouvrirVolet(page: Page, titre: RegExp | string) {
   const volet = page.getByRole('button', { name: titre }).first()
-  if ((await volet.getAttribute('aria-expanded')) !== 'true') await volet.click()
-  await expect(volet).toHaveAttribute('aria-expanded', 'true')
+  const attribut = (await volet.getAttribute('aria-expanded')) === null ? 'aria-current' : 'aria-expanded'
+  if ((await volet.getAttribute(attribut)) !== 'true') await volet.click()
+  await expect(volet).toHaveAttribute(attribut, 'true')
 }
 
 /** Les filtres sont partagés entre pages : on repart de zéro (le bouton est grisé si rien n'est filtré). */
 export async function reinitialiserFiltres(page: Page) {
-  const bouton = page.getByRole('button', { name: 'Réinitialiser les filtres' })
-  await expect(bouton).toBeVisible()
-  if (await bouton.isEnabled()) await bouton.click()
+  // Barre classique : « Réinitialiser les filtres », toujours affiché. Barre compacte (puces, ex. Mensuel) :
+  // « Réinitialiser », affiché seulement si un filtre est choisi.
+  const classique = page.getByRole('button', { name: 'Réinitialiser les filtres' })
+  await expect(classique.or(page.getByRole('group', { name: 'Période' })).first()).toBeVisible()
+  const bouton = (await classique.count()) ? classique : page.getByRole('button', { name: 'Réinitialiser', exact: true })
+  if ((await bouton.count()) && (await bouton.isEnabled())) await bouton.click()
 }
 
 /**
@@ -179,7 +241,7 @@ export async function importer(page: Page, chemin: string) {
     try {
       await ouvrirSaisie(page)
       await page.locator('input[type=file]').first().setInputFiles(chemin)
-      await expect(page.getByRole('heading', { level: 2, name: /FICHIER REFUSÉ|POINTS À CONFIRMER|VÉRIFICATION AVANT ENREGISTREMENT/ }).or(page.getByRole('alert')).first()).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: /^(contrôle de la paie|fichier non intégré|vérification avant enregistrement|intégration)/i }).or(page.getByRole('alert')).first()).toBeVisible()
       const reponse = await envois.at(-1)!.response()
       if (!reponse?.ok()) return
       const { id } = await reponse.json()
@@ -202,6 +264,29 @@ export async function choisirPeriode(page: Page, mois: string, annee = 2026) {
   for (let i = 0; i < 6 && (await affichee()) !== annee; i++) {
     await calendrier.getByRole('button', { name: (await affichee()) < annee ? 'Année suivante' : 'Année précédente' }).click()
   }
-  await calendrier.getByRole('button', { name: `${mois.toLowerCase()} ${annee}` }).click()
+  const bouton = calendrier.getByRole('button', { name: `${mois.toLowerCase()} ${annee}` })
+  // Un clic peut retirer le mois (déjà retenu) ou former une plage avec le mois retenu : on clique
+  // jusqu'à ce que ce mois soit le seul choisi
+  const choisis = calendrier.locator('button[aria-pressed=true]')
+  for (let i = 0; i < 3; i++) {
+    await bouton.click()
+    if ((await bouton.getAttribute('aria-pressed')) === 'true' && (await choisis.count()) === 1) break
+  }
   await calendrier.getByRole('button', { name: 'OK' }).click()
+}
+
+/** Onglets du menu (Individuel : comptes nominatifs seulement) et services du référentiel, dans l'ordre affiché. */
+export const ONGLETS = ['Budget réalisé', 'Graphes', 'Répartition des charges', 'Individuel']
+export const TOUS_SERVICES = ['Administration', 'Approvisionnement', 'Autofast', 'Commerce Pièces', 'Commerce VN', 'Logistique',
+  'Motul', 'Pneumatique', 'SAV Chariot', 'SAV Engins', 'SAV PL', 'Sites Déportés', 'Winpart']
+
+/** Répartition des charges : affiche le filtre Service (masqué par défaut) et vérifie les services proposés au compte. */
+export async function verifierServices(page: Page, services: string[]) {
+  await page.getByRole('link', { name: 'Répartition des charges', exact: true }).click()
+  await page.getByRole('button', { name: /^Filtres/ }).click()
+  await page.getByRole('checkbox', { name: 'Service', exact: true }).check()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Service/ }).click()
+  await expect(page.getByRole('group', { name: 'Service' }).locator('.multi-liste label')).toHaveText(['Tout désélectionner', ...services])
+  await page.keyboard.press('Escape')
 }

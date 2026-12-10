@@ -8,6 +8,7 @@ from io import BytesIO
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
+from app.exports.formules import neutraliser
 from app.kpi import exercice as ex
 
 MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
@@ -62,7 +63,7 @@ def _cell(c: dict, avec_budget: bool = False) -> list:
 def _sortie(wb: Workbook) -> bytes:
     del wb["Sheet"]
     buf = BytesIO()
-    wb.save(buf)
+    neutraliser(wb).save(buf)
     return buf.getvalue()
 
 

@@ -401,7 +401,7 @@ export default function GrilleSaisie({ prepa, lignesInitiales, brouillonId, onRe
 
   return (
     <section className="page-ecran rapport-excel donnees-excel saisie-excel">
-      <BarreParcours libelle="Employés concernés" onRetour={onRetour}>
+      <BarreParcours libelle="Employés concernés" courant="Saisie des montants" onRetour={onRetour}>
         <Etapes parcours="grille" actuelle={2} />
       </BarreParcours>
       <h2 className="bandeau-titre">SAISIE DES MONTANTS — {MOIS[mois - 1].toUpperCase()} {annee}</h2>

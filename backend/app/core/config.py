@@ -37,13 +37,18 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = ""
     SMTP_TLS: bool = True
+    # Recette : seules adresses (virgules) autorisées à recevoir un e-mail. Vide : aucune limite.
+    MAIL_DESTINATAIRES_AUTORISES: str = ""
 
-    # Dossier où la paie dépose BrutFinalMMAA.csv (lecture seule). Vide : surveillance coupée.
+    # Dossier où la paie dépose BrutFinalMMAA.csv (chaque fichier reçu est rangé en base puis
+    # retiré). Vide : surveillance coupée.
     IMPORT_DIR: str = ""
     IMPORT_SCAN_MINUTES: int = 30  # passage de secours si un avis du dossier est manqué
     IMPORT_SCRUTATION_SECONDES: int = 0  # 0 = avis du système ; > 0 = relecture (partage réseau)
     # Dépôt manuel d'un fichier (depot) ou dossier surveillé (dossier : dépôt manuel masqué du menu)
     IMPORT_MODE: Literal["depot", "dossier"] = "depot"
+    # Fuseau des heures affichées (écran, rapports, messages) ; la base garde l'UTC.
+    FUSEAU: str = "Africa/Douala"
 
     @computed_field  # type: ignore[prop-decorator]
     @property

@@ -1,0 +1,1234 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administration · Reporting RH</title>
+<link rel="stylesheet" href="../../../frontend/src/styles/tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: var(--fs-md)/1.45 var(--font-body); color: var(--ink); background: var(--paper-3); }
+  button, select, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  a { color: inherit; }
+
+  /* Barre de l'application (identique à l'existant) */
+  .appli { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--sp-6); height: 62px; padding: 0 24px; background: var(--paper); border-bottom: 1px solid var(--rule); }
+  .logo { font-weight: 700; font-size: 22px; color: var(--red); } .logo + b { font-size: 15px; margin-left: -20px; }
+  .appli nav { display: flex; gap: var(--sp-4); margin-left: 40px; color: var(--muted); }
+  .appli nav span { padding: 6px 12px; display: inline-flex; gap: 6px; align-items: center; }
+  .appli nav span.actif { background: var(--red); color: #fff; border-radius: var(--radius); font-weight: var(--fw-bold); }
+  .pastille { min-width: 18px; height: 18px; padding: 0 5px; display: inline-grid; place-items: center; background: var(--red); color: #fff; font-size: var(--fs-xs); font-weight: 700; }
+  .appli nav span.actif .pastille { background: #fff; color: var(--red); }
+  .appli .moi { margin-left: auto; color: var(--ink); }
+
+  /* Bandeau d'alerte (parcours de la paie v7, §10.1) */
+  .alerte { display: flex; align-items: center; gap: var(--sp-4); padding: 10px 24px; background: var(--red-soft); border-bottom: 1px solid var(--red); }
+  .alerte p { margin: 0; flex: 1; } .alerte b { color: var(--red-deep); }
+  .alerte[hidden] { display: none; }
+
+  main { padding: 18px max(24px, calc((100% - 1280px) / 2)) 40px; min-width: 0; }
+  /* v4 : fil d'Ariane avec sélecteur de page (une seule navigation : le menu principal) */
+  .fil { position: relative; }
+  .fil .sep { color: var(--muted); }
+  .selecteur { border: 1px solid var(--rule-strong); background: var(--paper); padding: 3px 10px; border-radius: var(--radius); cursor: pointer; font-weight: var(--fw-bold); color: var(--ink); display: inline-flex; gap: 8px; align-items: center; }
+  .selecteur:hover { background: var(--surface-hover); }
+  .menu-pages { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; width: 640px; max-width: calc(100vw - 32px); background: var(--paper); border: 1px solid var(--rule-strong); box-shadow: 0 8px 24px rgba(15, 23, 42, .18); padding: 6px 0; }
+  .menu-pages[hidden] { display: none; }
+  .menu-pages .groupes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Liste des pages (sélecteur du fil d’Ariane) : lignes titre + phrase + signal + chevron */
+  .groupe-pages h3 { margin: 10px 14px 4px; font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .groupe-pages a { display: grid; grid-template-columns: 1fr 14px; gap: 2px 10px; align-items: center; padding: 8px 14px; text-decoration: none; color: var(--ink); border-left: 3px solid transparent; }
+  .groupe-pages a:hover { background: var(--surface-hover); }
+  .groupe-pages a[aria-current="page"] { border-left-color: var(--red); background: var(--paper-3); }
+  .groupe-pages b { font-weight: var(--fw-bold); }
+  .groupe-pages small { grid-column: 1 / 2; color: var(--muted); font-size: var(--fs-xs); line-height: 1.3; }
+  .groupe-pages .chev { grid-row: 1 / 3; grid-column: 2; color: var(--muted); }
+  /* v5 : accueil en cartes */
+  .hub-cartes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; align-items: stretch; }
+  .hc { background: var(--paper); border: 1px solid var(--rule); border-top: 3px solid var(--rule-strong); padding: 10px 14px; min-width: 0; }
+  .hc.struct { grid-column: 1 / -1; }
+  .hc.ko { border-top-color: var(--red); } .hc.att { border-top-color: var(--warning); } .hc.info { border-top-color: var(--info); } .hc.ok { border-top-color: var(--success); } .hc.neutre { border-top-color: var(--navy); }
+  .hc-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .hc h2 { margin: 0; font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .hc h2 a { text-decoration: none; color: inherit; } .hc h2 a:hover { color: var(--ink); text-decoration: underline; }
+  .hc-chiffre { margin: 0; white-space: nowrap; font-size: var(--fs-sm); color: var(--muted); }
+  .hc-val { font: 700 var(--fs-xl)/1 var(--font-display); color: var(--ink); }
+  .hc-sous { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-xs); }
+  .hc-sous a { color: var(--navy-3); text-decoration: none; } .hc-sous a:hover { text-decoration: underline; }
+  .hc-pb { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+  .hc-pb a { display: grid; grid-template-columns: 16px 1fr 8px; gap: 6px; align-items: center; padding: 4px 8px; background: var(--paper-3); text-decoration: none; color: var(--ink); font-size: var(--fs-sm); }
+  .hc-pb a:hover { background: var(--surface-hover); } .hc-pb a:hover span:nth-child(2) { text-decoration: underline; }
+  .hc-pb .ic { text-align: center; } .hc-pb li.ko .ic { color: var(--red); } .hc-pb li.att .ic { color: var(--warning); } .hc-pb li.info .ic { color: var(--info); }
+  .hc-pb li.ko a { font-weight: 700; color: var(--red-deep); background: var(--red-soft); }
+  .hc-pb .chev { color: var(--muted); }
+  .hc-ok { margin: 8px 0 0; color: var(--success); font-weight: 700; font-size: var(--fs-sm); }
+  .hierarchie { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hierarchie li { display: grid; gap: 1px; padding: 0 10px 0 0; position: relative; min-width: 0; }
+  .hierarchie li + li { padding-left: 16px; } .hierarchie li + li::before { content: '›'; position: absolute; left: 2px; top: -2px; color: var(--muted); font-size: 18px; }
+  .hierarchie a { color: var(--ink); text-decoration: none; font-size: var(--fs-sm); } .hierarchie a:hover { text-decoration: underline; }
+  .hierarchie small { color: var(--muted); font-size: 11px; line-height: 1.3; }
+  .annee tbody tr { cursor: pointer; } .annee tbody th a { color: var(--ink); text-decoration: none; } .annee tbody tr:hover th a { text-decoration: underline; }
+  .annee td:last-child { color: var(--muted); }
+  .annee .c { white-space: nowrap; } .annee .c.ok { color: var(--success); } .annee .c.att { color: var(--warning); font-weight: 700; } .annee .c.ko { color: var(--red-deep); font-weight: 700; } .annee .c.vide { color: var(--muted); }
+  .bloc > h2 a { color: var(--navy-3); }
+  .avis-ref { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; padding: 8px 12px; background: var(--warning-soft); color: var(--ink); font-size: var(--fs-sm); } .avis-ref > span[aria-hidden] { color: var(--warning); } .avis-ref .btn { margin-left: auto; }
+  .bloc { overflow-x: clip; position: relative; }
+  /* Cibles ≥ 24 × 24 px (2.5.8) */
+  #toastAnnuler, .fil a, .hc-tete h2 a, .liste .deplier { min-height: 24px; display: inline-flex; align-items: center; } #annee { min-height: 24px; }
+  .kpi { min-width: 0; } .kpi .k-sous { overflow-wrap: anywhere; }
+  /* Cartes de chiffres : même dessin que celles du Budget réalisé */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .kpi { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: baseline; padding: 14px 16px; background: var(--paper); border: 1px solid var(--rule); text-align: left; color: var(--ink); font: inherit; }
+  .kpi .k-lib { font-weight: var(--fw-medium); }
+  .kpi .k-val { font: 700 var(--fs-xl)/1.1 var(--font-display); text-align: right; }
+  .kpi .k-sous { grid-column: 1 / 3; color: var(--muted); font-size: var(--fs-sm); }
+  .kpi.att .k-val { color: var(--warning); } .kpi.ko .k-val { color: var(--red-deep); } .kpi.ok .k-val { color: var(--success); }
+  button.kpi { cursor: pointer; border-bottom: 3px solid var(--rule); }
+  button.kpi:hover { background: var(--surface-hover); }
+  button.kpi[aria-pressed="true"] { border-bottom-color: var(--red); background: var(--paper-3); }
+  button.kpi[aria-pressed="true"] .k-sous::before { content: '✓ '; color: var(--red); font-weight: 700; }
+  /* Renseigner des données : frise de l'année + écran validé */
+  .frise-annee { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; margin-bottom: 14px; }
+  .frise-annee button { border: 1px solid var(--rule); background: var(--paper); padding: 6px 2px; cursor: pointer; display: grid; gap: 2px; justify-items: center; font-size: var(--fs-xs); }
+  .frise-annee button b { font-size: var(--fs-sm); }
+  .frise-annee button:hover { border-color: var(--navy-3); background: var(--surface-hover); }
+  .frise-annee button[aria-pressed="true"] { border-color: var(--navy); box-shadow: inset 0 -3px 0 var(--red); background: var(--paper-3); }
+  .frise-annee .r { color: var(--success); } .frise-annee .c { color: var(--red-deep); } .frise-annee .m { color: var(--warning); } .frise-annee .f { color: var(--muted); }
+  /* Tableaux : table.dense de l'application (base.css l. 78-83, 153-170), en-tête collant sous la barre de 62 px */
+  table.dense { width: 100%; border-collapse: collapse; background: var(--paper); font-size: var(--fs-sm); margin: 0; }
+  table.dense th, table.dense td { padding: 6px 10px; border-bottom: 1px solid var(--rule); text-align: left; white-space: nowrap; }
+  table.dense thead th { background: var(--navy); color: #fff; font-weight: 600; position: sticky; top: 62px; z-index: 2; }
+  table.dense thead th:not(:first-child) { text-align: right; } table.dense thead th.libelle { text-align: left; }
+  table.dense tbody th { font-weight: 500; }
+  table.dense tbody tr:hover td, table.dense tbody tr:hover th { background: var(--surface-hover); }
+  table.dense tr.groupe th, table.dense tr.groupe td { font-weight: var(--fw-bold); background: var(--paper-2); }
+  table.dense td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .donnees-mois td:nth-child(3) { color: var(--muted); white-space: normal; }
+  .donnees-mois td:last-child { text-align: right; }
+  .donnees-mois .sec { display: block; margin-top: 2px; }
+  .fil { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; color: var(--muted); font-size: var(--fs-sm); }
+  .fil a { color: var(--navy-3); font-weight: var(--fw-bold); text-decoration: none; } .fil a:hover { text-decoration: underline; }
+  .entete { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 14px; }
+  .entete h1 { margin: 0; font: 800 var(--fs-2xl)/1.15 var(--font-body); letter-spacing: -.025em; } /* = .bandeau-titre de l'appli (base.css l. 1139) */
+  .entete p { margin: 4px 0 0; color: var(--muted); }
+  .entete .droite { margin-left: auto; display: flex; gap: 8px; }
+
+  /* Boutons (rayon 8 px seulement ici) */
+  .btn { border: 1px solid var(--rule-strong); background: var(--paper); padding: 8px 14px; border-radius: var(--radius); cursor: pointer; font-weight: var(--fw-medium); white-space: nowrap; text-decoration: none; display: inline-block; }
+  .btn:hover { background: var(--surface-hover); }
+  .btn.prim { background: var(--red); border-color: var(--red); color: #fff; font-weight: var(--fw-bold); }
+  .btn.prim:hover { background: var(--red-deep); }
+  .btn.dang { color: var(--red-deep); border-color: var(--red); }
+  .btn.lien { border: 0; background: none; padding: 0; color: var(--navy-3); text-decoration: underline; font-weight: var(--fw-medium); }
+  .btn.lien:hover { background: none; color: var(--navy); text-decoration-thickness: 2px; }
+  .btn.petit { padding: 5px 10px; font-size: var(--fs-sm); }
+
+  /* Accueil et blocs */
+  .bloc { background: var(--paper); border: 1px solid var(--rule); margin-bottom: 20px; }
+  .bloc > h2 { margin: 0; padding: 12px 16px; font-size: var(--fs-sm); letter-spacing: .05em; text-transform: uppercase; border-bottom: 1px solid var(--rule); display: flex; gap: 8px; align-items: center; }
+  .bloc > h2 .lien-droite { margin-left: auto; font-weight: 400; text-transform: none; letter-spacing: 0; }
+  .niv { display: inline-flex; gap: 5px; align-items: center; font-size: var(--fs-xs); font-weight: 700; padding: 2px 8px; white-space: nowrap; }
+  .niv.ko { background: var(--red); color: #fff; } .niv.att { background: var(--warning-soft); color: var(--warning); }
+  .niv.ok { background: var(--success-soft); color: var(--success); } .niv.info { background: var(--info-soft); color: var(--info); }
+  /* Modèle de liste unique */
+  .filtres { display: flex; margin-bottom: 10px; }
+  .filtres .compte { color: var(--muted); align-self: center; }
+  /* Barre des rapports (base.css : .filtres-rapport, .multi-bouton, .multi-menu, .cal-*) — copie fidèle pour Employés */
+  .filtres.filtres-rapport { flex-wrap: wrap; align-items: end; gap: var(--sp-2); padding: 10px 12px; background: var(--paper); border: 1px solid var(--rule); margin-bottom: 12px; }
+  .filtres-rapport > :is(label, .filtre) { position: relative; display: grid; gap: 2px; font-size: 11px; font-weight: var(--fw-bold); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .filtres-rapport .f-lib { line-height: 1.2; }
+  .filtres-titre { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding-right: var(--sp-3); border-right: 1px solid var(--rule-strong); color: var(--navy); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+  .filtres-rapport .choix-salarie input { width: 170px; min-width: 0; height: 32px; padding: 0 8px; font-size: var(--fs-sm); border: 1px solid var(--rule-strong); background: var(--surface); color: var(--ink); text-transform: none; letter-spacing: 0; font-weight: 400; }
+  /* ChoixSalarie (base.css l. 721-728) : liste déroulante des employés, recherche sur le nom ou le matricule */
+  .choix-salarie [role='listbox'] { position: absolute; top: calc(100% + 2px); left: 0; z-index: var(--z-menu); width: max(100%, 300px); max-height: 320px; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0; list-style: none; background: var(--surface); border: 1px solid var(--rule-strong); box-shadow: 0 8px 24px rgba(26, 31, 60, .15); font-size: var(--fs-sm); font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--navy); }
+  .choix-salarie li { display: flex; gap: var(--sp-3); padding: 6px 12px; cursor: pointer; }
+  .choix-salarie li.actif { background: var(--surface-hover); }
+  .choix-salarie li[aria-selected='true'] { font-weight: 700; }
+  .choix-salarie .choix-mat { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .choix-salarie .choix-vide { color: var(--muted); cursor: default; }
+  .multi-bouton { display: flex; align-items: center; gap: var(--sp-2); height: 32px; width: 130px; padding: 0 8px; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: 400; text-transform: none; letter-spacing: 0; text-align: left; cursor: pointer; }
+  .multi-bouton > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .multi-bouton::after { content: '▾'; flex: none; color: var(--muted); }
+  .multi-bouton:hover, .multi-bouton[aria-expanded="true"] { border-color: var(--navy); }
+  .periode-bouton { width: auto; min-width: 150px; max-width: 260px; }
+  .multi-menu { position: absolute; top: calc(100% + 2px); left: 0; z-index: var(--z-menu); width: max(100%, 240px); display: grid; gap: 4px; padding: 8px; background: var(--surface); border: 1px solid var(--rule-strong); box-shadow: var(--shadow-3); font-size: var(--fs-sm); font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink); }
+  .multi-liste { max-height: 280px; overflow-y: auto; overscroll-behavior: contain; }
+  .multi-liste label { display: flex; align-items: center; gap: var(--sp-2); padding: 5px 4px; font-size: var(--fs-sm); font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink); cursor: pointer; white-space: nowrap; }
+  .multi-liste label:hover { background: var(--surface-hover); }
+  .multi-liste label.multi-tout { position: sticky; top: 0; background: var(--surface); border-bottom: 1px solid var(--rule); font-weight: 600; }
+  .multi-liste input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: var(--navy); }
+  .multi-menu.cal { display: block; width: 260px; }
+  .cal-raccourcis { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+  .cal-raccourcis button { height: 28px; padding: 0 6px; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+  .cal-raccourcis button:hover { border-color: var(--navy); } .cal-raccourcis button.sel { background: var(--navy); border-color: var(--navy); color: #fff; }
+  .cal-tete { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+  .cal-tete .btn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-xs); }
+  .cal-annee { flex: 1; height: 28px; border: 1px solid var(--rule); background: var(--surface); font: inherit; font-weight: var(--fw-bold); color: var(--navy); cursor: pointer; }
+  .cal-annee:hover { border-color: var(--navy); } .cal-annee.sel { background: var(--navy); color: #fff; }
+  .cal-grille { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+  .cal-grille button { height: 30px; padding: 0 6px; border: 1px solid var(--rule); background: var(--surface); font: inherit; font-size: var(--fs-sm); color: var(--navy); cursor: pointer; }
+  .cal-grille button:hover:not(:disabled) { border-color: var(--navy); } .cal-grille button.dans { background: var(--surface-hover); }
+  .cal-grille button.sel { background: var(--navy); color: #fff; font-weight: var(--fw-bold); } .cal-grille button:disabled { color: var(--muted); opacity: .45; cursor: default; }
+  .cal-pied { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+  .cal-choix { flex: 1; margin: 0; min-height: 2.7em; display: flex; flex-direction: column; justify-content: center; font-size: var(--fs-xs); line-height: 1.35; color: var(--muted); }
+  .cal-choix strong { color: var(--navy); }
+  .filtres-actions { display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; flex: none; height: 32px; }
+  .filtres-actions .compte { margin: 0; }
+  .liste .parti { color: var(--muted); } .liste .sec.nouveau { color: var(--success); font-weight: 600; }
+  .zone { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-items: start; }
+  .zone.avec-fiche { grid-template-columns: minmax(0, 1fr) 460px; gap: 16px; }
+  .tab-wrap { background: var(--paper); border: 1px solid var(--rule); overflow-x: clip; }
+  /* Listes : table.dense + tri en en-tête (bouton plein cadre) ; les cellules longues reviennent à la ligne */
+  .liste thead th { padding: 0; } .liste thead th.num { text-align: right; }
+  .liste thead th.num button { justify-content: flex-end; }
+  .liste thead th button { all: unset; box-sizing: border-box; display: flex; gap: 6px; width: 100%; padding: 6px 10px; cursor: pointer; }
+  .liste thead th button:hover { color: #fff; text-decoration: underline; }
+  .liste thead th button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .liste thead th .fl { opacity: .35; } .liste th[aria-sort] .fl { opacity: 1; color: #fff; }
+  table.dense.liste td { white-space: normal; overflow-wrap: anywhere; } .liste td .alias { white-space: normal; overflow-wrap: anywhere; }
+  .liste tbody tr[data-id] { cursor: pointer; }
+  .liste tbody tr.choisie td, .liste tbody tr.choisie:hover td { background: var(--info-soft); }
+  .liste tbody tr:is(.choisie, :hover) :is(.sec, .sec-i, .parti) { color: #55596b; }
+  .liste tbody tr.choisie td:first-child { box-shadow: inset 3px 0 0 var(--navy); }
+  .liste tbody tr.nouvelle td { animation: ligne-nouvelle 3s ease-out; }
+  @keyframes ligne-nouvelle { 0%, 40% { background: var(--success-soft); } }
+  @media (prefers-reduced-motion: reduce) { .liste tbody tr.nouvelle td { animation: none; background: var(--success-soft); } }
+  .liste .sec { color: var(--muted); font-size: var(--fs-sm); display: block; }
+  .statut { font-size: var(--fs-xs); font-weight: 700; padding: 2px 8px; white-space: nowrap; }
+  .statut.actif { background: var(--success-soft); color: var(--success); }
+  .statut.inactif { background: var(--paper-3); color: var(--muted); }
+  .statut.manque { background: var(--warning-soft); color: var(--warning); }
+  .statut.ko { background: var(--red); color: #fff; }
+  /* Lignes dépliables, comme le tableau de la Répartition des charges : parent gras bleu nuit, enfants en retrait sur fond gris */
+  .liste tr.g-parent th, .liste tr.g-parent td { background: #fff; font-weight: 600; color: var(--navy); border-top: 2px solid var(--rule-strong); padding: 7px 10px; text-align: left; font-size: var(--fs-sm); }
+  .liste tr.g-parent td.num { text-align: right; }
+  .liste button.deplier { all: unset; cursor: pointer; display: inline-flex; gap: 6px; align-items: baseline; }
+  .liste button.deplier:hover { text-decoration: underline; } .liste button.deplier:focus-visible { outline: 2px solid var(--navy-2); outline-offset: 2px; }
+  .liste button.deplier span { color: var(--muted); font-size: 11px; width: 10px; }
+  .liste tr.enfant td { background: var(--paper-3); }
+  .liste tbody tr.g-parent { cursor: default; } .liste tbody tr.g-parent:hover :is(th, td) { background: #fff; }
+  .liste tr.enfant .statut.inactif { background: #fff; border: 1px solid var(--rule); }
+  .liste tr.enfant td:first-child { padding-left: 34px; }
+  .liste tr.enfant:hover td { background: var(--surface-hover); }
+  .liste .col-act { width: 1%; text-align: right; white-space: nowrap; }
+  .sec-i { color: var(--muted); font-size: var(--fs-sm); }
+  .alias { display: inline-flex; align-items: center; gap: 4px; font: 600 var(--fs-xs)/1.4 ui-monospace, Consolas, monospace; background: var(--paper-3); border: 1px solid var(--rule); padding: 1px 6px; color: var(--ink); }
+  .alias button { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 14px; line-height: 1; padding: 0; min-width: 24px; min-height: 24px; margin: -4px -6px -4px -2px; display: inline-grid; place-items: center; } /* cible 24 × 24 (WCAG 2.5.8) */
+  .alias button:hover { color: var(--red); }
+  .alias-liste { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ajout-alias { display: flex; gap: 8px; } .ajout-alias input { flex: 1; }
+  .fiche .aide { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+  .radios { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; } .radios .r-lib { width: 100%; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+  .fiche .radios label.radio { display: flex; gap: 6px; align-items: center; font-weight: 400; }
+  .vide-liste { padding: 28px 16px; text-align: center; color: var(--muted); }
+
+  /* Volet de fiche */
+  .fiche { position: sticky; top: 76px; background: var(--paper); border: 1px solid var(--rule); border-top: 3px solid var(--navy); display: flex; flex-direction: column; max-height: calc(100vh - 140px); }
+  .fiche header { display: flex; align-items: start; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--rule); }
+  .fiche header h2 { margin: 0; font-size: var(--fs-lg); } .fiche header p { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-sm); }
+  .fiche header .fermer { margin-left: auto; border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); padding: 0 4px; min-width: 28px; min-height: 28px; } .fiche header .fermer:hover { color: var(--ink); background: var(--surface-hover); }
+  .fiche .corps { padding: 14px 16px; overflow: auto; display: grid; gap: 12px; }
+  .fiche fieldset { border: 0; border-top: 1px solid var(--rule); margin: 0; padding: 12px 0 0; display: grid; gap: 10px; }
+  .fiche legend { font-size: var(--fs-xs); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); padding: 0 8px 0 0; }
+  .fiche label { display: grid; gap: 4px; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+  .fiche input, .fiche select { border: 1px solid var(--rule-strong); padding: 8px 10px; background: var(--paper); font-weight: 400; }
+  .fiche .ligne2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .fiche footer { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--rule); background: var(--paper-2); }
+  .fiche footer #fDesactiver { margin-right: auto; } .fiche footer #fDesactiver + .modif { margin-right: 0; }
+  .fiche label .aide { font-weight: 400; display: block; }
+  .fiche label.case { display: flex; gap: 8px; align-items: baseline; font-weight: 400; } .fiche label.case .aide { font-size: var(--fs-sm); }
+  .fiche [hidden] { display: none !important; }
+  .frise-mini { display: grid; grid-template-columns: repeat(11, 1fr); gap: 3px; }
+  .frise-mini span { text-align: center; font-size: var(--fs-xs); padding: 4px 0; background: var(--paper-3); color: var(--muted); }
+  .frise-mini span.ok { background: var(--navy); color: #fff; }
+  .fiche footer .verrou { margin-right: auto; align-self: center; }
+  .fiche fieldset.choix-cor { display: grid; gap: 8px; } .fiche fieldset.choix-cor .radio { display: flex; gap: 6px; align-items: baseline; font-weight: 400; }
+  .fiche .sous-champ { margin-left: 24px; }
+  .fiche .err { margin: 0; color: var(--red); font-size: var(--fs-sm); font-weight: 600; }
+  .fiche [aria-invalid="true"], .fiche [aria-invalid="true"] input { border-color: var(--red); }
+  .fiche fieldset.radios { display: flex; flex-wrap: wrap; gap: 6px 16px; border-top: 0; padding-top: 0; }
+  .fiche fieldset.radios legend { font-size: var(--fs-sm); font-weight: var(--fw-medium); letter-spacing: 0; text-transform: none; color: var(--ink); padding: 0 0 4px; }
+  .fiche fieldset.radios .aide { width: 100%; }
+  .fiche header p a { margin-left: 4px; }
+  .fiche footer .modif { white-space: nowrap; margin-right: auto; align-self: center; color: var(--warning); font-size: var(--fs-sm); }
+  .note-impact { background: var(--info-soft); color: var(--info); padding: 8px 10px; font-size: var(--fs-sm); }
+
+  /* États de chargement et d'erreur (composant Etat de l'appli : squelette du tableau, message role="alert" + Réessayer) */
+  .etat { display: grid; gap: var(--sp-2); justify-items: center; padding: 24px; text-align: center; color: var(--muted); }
+  .etat-erreur { color: var(--error); }
+  .etat .note { color: var(--muted); }
+  .squelette td::after { content: ''; display: block; height: 10px; width: 70%; background: #e6e9ef; }
+  .squelette td.num::after { margin-left: auto; width: 40%; }
+  .squelette tbody tr:hover td { background: none; }
+
+  /* Message d'annulation */
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(140%); visibility: hidden; transition: transform .2s, visibility .2s; background: var(--navy); color: #fff; padding: 11px 16px; display: flex; gap: 16px; align-items: center; z-index: 50; }
+  .toast.vu { transform: translateX(-50%); visibility: visible; }
+  .toast button { background: none; border: 0; color: #fff; text-decoration: underline; font-weight: 700; cursor: pointer; }
+  dialog { border: 1px solid var(--rule-strong); padding: 0; max-width: 440px; }
+  dialog::backdrop { background: rgba(14, 17, 38, .35); }
+  dialog .d-corps { padding: 18px 20px; } dialog h2 { margin: 0 0 8px; font-size: var(--fs-lg); }
+  dialog .d-pied { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; background: var(--paper-2); border-top: 1px solid var(--rule); }
+
+  /* Panneau de choix du cas (maquette seulement, hors interface) : dans la barre du haut, en pointillés jaunes, replié par défaut */
+  .scenario { position: relative; margin-left: auto; font-size: var(--fs-sm); }
+  .scenario summary { padding: 4px 10px; cursor: pointer; font-weight: 700; border: 2px dashed #c9a400; background: #fff8d6; color: #5c4a00; list-style: none; }
+  .scenario summary::before { content: '✎ '; }
+  .scenario[open] summary { background: #ffefa3; }
+  .scenario > div { position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; width: 320px; padding: 10px 12px 12px; display: grid; gap: 8px; background: #fff8d6; border: 2px dashed #c9a400; color: #3d3100; box-shadow: 0 8px 24px rgba(15, 23, 42, .18); }
+  .scenario label { display: grid; gap: 2px; font-weight: 600; }
+  .scenario select { color: var(--ink); padding: 4px; font-weight: 400; }
+  .appli .scenario + .moi { margin-left: 16px; }
+
+  @media (max-width: 1100px) {
+    .kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    /* Volet de fiche en pleine largeur, au-dessus de la liste (étude §8) */
+    .zone.avec-fiche { grid-template-columns: minmax(0, 1fr); }
+    .zone.avec-fiche .fiche { order: -1; position: static; max-height: none; }
+  }
+  @media (max-width: 600px) {
+    .kpis { grid-template-columns: minmax(0, 1fr); }
+    .hub-cartes { grid-template-columns: minmax(0, 1fr); } .hc.struct { grid-column: auto; } .hierarchie { grid-template-columns: minmax(0, 1fr); } .hierarchie li + li { padding-left: 0; } .hierarchie li + li::before { content: none; }
+    .hub-cartes { grid-template-columns: minmax(0, 1fr); } .hierarchie { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .menu-pages .groupes { grid-template-columns: minmax(0, 1fr); }
+    .frise-annee { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    main { padding: 16px; }
+    .appli nav { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="appli">
+  <span class="logo">cfao</span><b>Reporting RH</b>
+  <nav aria-label="Menu principal">
+    <span>Budget réalisé</span><span>Graphes</span><span>Répartition des charges</span><span>Individuel</span>
+    <span class="actif" id="menuAdmin">Administration</span>
+  </nav>
+  <details class="scenario">
+    <summary>Maquette : choisir le cas</summary>
+    <div>
+      <label>Paie de novembre <select id="scImport"><option value="ko">Import à corriger (bloquant)</option><option value="confirmer">Mois du fichier à confirmer</option><option value="encours">Import en cours</option><option value="refuse">Fichier refusé</option><option value="ok">Intégrée</option><option value="ajour">Tout est à jour (aucun signal)</option><option value="vierge">Première installation (aucune donnée)</option></select></label>
+      <label>Compte connecté <select id="scDroits"><option value="tout">Administratrice RH (tous les droits)</option><option value="comptes">Gestion des comptes seulement</option><option value="ref">Référentiels seulement</option></select></label>
+      <label>État de la page <select id="scEtat"><option value="normal">Contenu normal</option><option value="chargement">Chargement</option><option value="erreur">Erreur de chargement</option><option value="vide">Liste vide</option><option value="long">Noms longs (retour à la ligne)</option></select></label>
+    </div>
+  </details>
+  <span class="moi">Administration RH</span>
+</header>
+<div class="alerte" id="alerte" role="status"></div>
+<main id="app" tabindex="-1"></main>
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toastTxt"></span><button id="toastAnnuler">Annuler</button></div>
+<dialog id="dialogue" aria-labelledby="dTitre" aria-describedby="dTexte"><div class="d-corps"><h2 id="dTitre"></h2><p id="dTexte"></p></div><div class="d-pied"><button class="btn" value="non" id="dNon">Annuler</button><button class="btn prim" id="dOui"></button></div></dialog>
+
+<script src="utilisateurs-reel.js"></script>
+<script src="utilisateurs-reel-vue.js"></script>
+<script src="donnees-reel.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ---------- Données de démonstration (proches de la base de recette) ---------- */
+const DEPARTEMENTS = { Equipement: ['Commerce VN', 'Commerce Pièces', 'SAV PL', 'SAV Engins', 'SAV Chariot', 'Pneumatique', 'Sites Déportés', 'Administration'], Winpart: ['Winpart', 'Motul', 'Autofast'], 'Supply Chain': ['Supply Chain'] };
+const PRODUCTIFS = ['SAV PL', 'SAV Engins', 'SAV Chariot'];
+const SITES = [['Douala', 'Principal'], ['Yaoundé', 'Agence'], ['Bertoua', 'Agence'], ['Ngaoundéré', 'Agence'], ['Garoua', 'Agence'], ['Dehane', 'Déporté'], ['Libongo', 'Déporté'], ['Njombe', 'Déporté'], ['Dimon', 'Déporté'], ['Nkoteng', 'Déporté']];
+const POSTES = [['Commercial', 'Front office'], ['Magasinier', 'Back office'], ['Mécanicien', 'Back office'], ['Chef d’agence', 'Front office'], ['Assistant RH', 'Back office'], ['Agent logistique', 'Back office'], ['Vendeur pièces', 'Front office'], ['Conseiller SAV', 'Front office'], ['Comptable', 'Back office'], ['Chauffeur', 'Back office']];
+const NOMS = ['Ivaha', 'Wamba', 'Ndzana', 'Fotso', 'Essomba', 'Lobe', 'Onana', 'Kamga', 'Zang', 'Mbarga', 'Djomo', 'Ngono', 'Tchoua', 'Abena', 'Bilong', 'Eto’o', 'Manga', 'Nkodo'];
+const PRENOMS = ['Fabrice', 'Amina', 'Boris', 'Carine', 'Zacharie', 'Inès', 'Ulrich', 'Estelle', 'Thérèse', 'Paul', 'Marie', 'Serge', 'Aurélie', 'Hervé', 'Nadège', 'Joël'];
+const SERVICES = Object.values(DEPARTEMENTS).flat();
+const deptDe = (s) => Object.keys(DEPARTEMENTS).find((d) => DEPARTEMENTS[d].includes(s));
+let graine = 7; const hasard = (n) => { graine = (graine * 9301 + 49297) % 233280; return Math.floor((graine / 233280) * n); };
+const EMPLOYES = Array.from({ length: 180 }, (_, i) => {
+  const [poste, activite] = POSTES[hasard(POSTES.length)];
+  const e = { id: 'EMP' + String(i + 1).padStart(3, '0'), nom: `${NOMS[hasard(NOMS.length)]} ${PRENOMS[hasard(PRENOMS.length)]}`, poste, activite,
+    contrat: hasard(6) === 0 ? 'CDD' : 'CDI', site: SITES[hasard(SITES.length)][0], service: SERVICES[hasard(SERVICES.length)], statut: 'Actif', arrivee: '' };
+  return e;
+});
+/* Présence d'après les fichiers de paie : mois 0 = janvier 2024 (premier mois des données), 34 = novembre 2026 (dernier).
+   debut = premier mois payé ; fin = dernier mois payé (null : encore payé au dernier mois). Comme le serveur (moteur.py) :
+   arrivée au mois M = payé en M et pas en M-1 (le premier mois des données est exclu) ; départ au mois M = payé en M-1 et pas en M. */
+const PREMIER = 0, DERNIER = 34;
+const MOIS_N = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const MOIS_C = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const moisL = (m) => `${MOIS_N[m % 12]} ${2024 + Math.floor(m / 12)}`;
+const moisC = (m) => `${MOIS_C[m % 12]} ${2024 + Math.floor(m / 12)}`;
+const cap1 = (t) => t[0].toUpperCase() + t.slice(1);
+const libPer = (p) => p.d === p.f ? cap1(moisL(p.d)) : Math.floor(p.d / 12) === Math.floor(p.f / 12) ? `${cap1(MOIS_N[p.d % 12])} → ${moisL(p.f)}` : `${cap1(moisL(p.d))} → ${moisL(p.f)}`;
+let graine2 = 11; const hasard2 = (n) => { graine2 = (graine2 * 9301 + 49297) % 233280; return Math.floor((graine2 / 233280) * n); };
+EMPLOYES.forEach((e, i) => {
+  e.debut = i >= 177 ? 34 : i >= 150 ? 1 + hasard2(33) : 0;
+  e.fin = i < 177 && hasard2(8) === 0 ? Math.min(33, e.debut + hasard2(34 - e.debut)) : null;
+});
+[['EMP031', 33], ['EMP077', 33], ['EMP140', 30], ['EMP166', 25], ['EMP012', 32]].forEach(([id, fin]) => { const e = EMPLOYES.find((x) => x.id === id); e.fin = fin; e.statut = 'Inactif'; });
+EMPLOYES.filter((e) => e.fin !== null).forEach((e) => { e.statut = 'Inactif'; });
+['EMP178', 'EMP179'].forEach((id) => { EMPLOYES.find((x) => x.id === id).service = ''; });
+const paye = (e, m) => e.debut <= m && (e.fin === null || m <= e.fin);
+const arriveDans = (e, p) => e.debut > PREMIER && e.debut >= p.d && e.debut <= p.f;
+const partDans = (e, p) => e.fin !== null && e.fin + 1 >= p.d && e.fin + 1 <= p.f;
+const concerne = (e, p) => (e.debut <= p.f && (e.fin === null || e.fin >= p.d)) || partDans(e, p);
+
+const COMPTES = [
+  ['Administration RH', 'Administratrice RH', 'Toutes les données', 'Actif', 'admin@exemple.invalid'],
+  ['Marie Christelle BENGONO', 'RH Business Partner', 'Toutes les données', 'Actif', 'm.bengono@exemple.invalid'],
+  ['Therese SUGA', 'Directeur des ressources humaines', 'Toutes les données', 'Actif', 't.suga@exemple.invalid'],
+  ['Gerard GENOVA', 'Directeur des opérations', 'Toutes les données', 'Actif', 'g.genova@exemple.invalid'],
+  ['Jacques ROBIN', 'Responsable Pièces et Service EQUIPMENT', 'DPS', 'Actif', 'j.robin@exemple.invalid'],
+  ['Joel EYIDI', 'Commerce VN', 'Commerce VN', 'Actif', 'j.eyidi@exemple.invalid'],
+  ['Olivier WONKAM', 'Pneumatique', 'Pneumatique', 'Actif', 'o.wonkam@exemple.invalid'],
+  ['Lamarana DIALLO', 'SAV PL', 'SAV PL', 'Actif', 'l.diallo@exemple.invalid'],
+  ['Responsable technique SAV Engins', 'SAV Engins', 'SAV Engins', 'Provisoire', 'sav.engins@exemple.invalid'],
+  ['Venance TONGA', 'Sites Déportés', 'Sites Déportés', 'Actif', 'v.tonga@exemple.invalid'],
+  ['Ancien contrôleur', 'Contrôle de gestion', 'Toutes les données', 'Inactif', 'controle@exemple.invalid'],
+].map(([nom, fonction, portee, statut, email], i) => ({ id: 'U' + i, nom, fonction, portee, statut, email, role: portee === 'Toutes les données' ? 'Lecteur global' : 'Lecteur à périmètre' }));
+COMPTES[0].role = 'Administrateur RH';
+
+const CORRESP = [['BONUS', 'Bonus'], ['PRIME SUR RENDEMENT', 'Productivité Ateliers'], ['RAPPEL RENDEMENT', 'Productivité Ateliers'], ['COMMISSIONS', 'Commission'], ['SALAIRE DE BASE', 'Salaire brut garantie'], ['BRUT', 'Brut Réel'], ['DEPALCEMENT PRO', 'Frais de mission'], ['RAPPEL DEPLAC. PRO', 'Frais de mission'], ['PRIME EXCEPTIONNELLE', 'Primes exceptionnelles'], ['LOGEMENT DEPLACE', 'Logement site déporté'], ['CNPS PAT', 'Charges Patronales'], ['AT PAT', 'Charges Patronales'], ['ALLOC FAM', 'Charges Patronales'], ['CFC PAT', 'Charges Patronales'], ['FNE PAT', 'Charges Patronales'], ['PRIME PANIER', ''], ['INDEMNITE TRANSPORT', '']]
+  // Colonnes du fichier ignorées volontairement (retenues sur le net, totaux, informations) : décision prise, plus rien à faire.
+  .concat(['NET A PAYER', 'RETENUE CREDIT DIVERS', 'RETENUE PAGNES SUPPL', 'AVANCE SUR SALAIRE', 'IRPP', 'CAC', 'CNPS SAL', 'CRTV', 'TAXE COMMUNALE', 'CFC SAL', 'PRET LOGEMENT', 'ACOMPTE'].map((c) => [c, '', true]))
+  .map(([col, rub, ign], i) => ({ id: 'C' + i, col, rub, ign: !!ign, statut: rub ? 'Actif' : ign ? 'Ignorée' : 'Non reconnue', montant: 180000 + ((i * 7919) % 97) * 41300 }));
+const fcfa = (n) => n.toLocaleString('fr-FR') + ' FCFA';
+const RUBRIQUES = [...new Set(CORRESP.map((c) => c.rub).filter(Boolean))].concat(['Transport', 'Panier']).sort();
+
+const COLONNES = [['CA', 'Résultat financier', 'FCFA', 11], ['Marge', 'Résultat financier', 'FCFA', 11], ['OR', 'Résultat d’activité', 'Nombre', 11], ['Devis', 'Résultat d’activité', 'Nombre', 10], ['Factures', 'Résultat d’activité', 'Nombre', 11], ['Absences', 'Paie', 'Jours', 11], ['Heures supplémentaires', 'Paie', 'Heures', 9], ['CA individuel', 'Résultat financier', 'FCFA', 0], ['Marge individuelle', 'Résultat financier', 'FCFA', 0], ['Productivité', 'Objectif d’activité', 'Nombre', 2]]
+  .concat([...new Set(CORRESP.map((c) => c.rub).filter(Boolean))].map((r) => [r, 'Paie', 'FCFA', 11, true]))
+  .map(([lib, nature, unite, mois, importee], i) => ({ id: 'K' + i, lib, nature, unite, mois, importee: !!importee, statut: mois ? 'Actif' : 'Vide',
+    // Rubriques lues par le calcul des indicateurs : désactivation refusée par le serveur.
+    moteur: ['CA', 'Marge', 'Brut Réel', 'Charges Patronales', 'Productivité Ateliers', 'Productivité'].includes(lib),
+    get alias() { return CORRESP.filter((c) => c.rub === this.lib).map((c) => c.col); } }));
+const fris = (c) => `<div class="frise-mini" role="img" aria-label="${c.mois} mois remplis sur 11 en 2026">${MOIS.slice(0, 11).map((m, i) => `<span class="${i < c.mois ? 'ok' : ''}" title="${m}">${m[0]}</span>`).join('')}</div>`;
+
+const MOIS = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sep', 'Oct', 'Nov', 'Déc'];
+const MOIS_LONG = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+/* État de la paie de novembre (choix « Paie de novembre » du panneau) ; vocabulaire de l'étude du parcours de la paie §10.1 et §10.4. */
+const LIEN_PAIE = '../parcours-paie/index.html#normal/controle';
+const PAIE = {
+  ko: { e: 'c', frise: 'À corriger', statut: 'ko', lib: 'À corriger', detail: '3 problèmes bloquants', action: 'Corriger', bloquant: true,
+    alerte: '<b>Import de la paie de novembre 2026 à corriger.</b> 3 problèmes bloquent l’intégration de BrutFinal1126.CSV.' },
+  refuse: { e: 'c', frise: 'Non lu', statut: 'ko', lib: 'Fichier non lu', detail: 'format non reconnu : la colonne « Matricule » est absente', action: 'Corriger', bloquant: true,
+    alerte: '<b>Fichier de paie de novembre 2026 non lu.</b> Le format de BrutFinal1126.CSV n’est pas reconnu.' },
+  confirmer: { e: 'm', frise: 'À confirmer', statut: 'manque', lib: 'Mois à confirmer', detail: 'le nom annonce novembre, le contenu ressemble à la paie d’octobre', action: 'Confirmer le mois',
+    alerte: '<b>Mois du fichier de paie à confirmer.</b> BrutFinal1126.CSV porte le nom de novembre 2026, mais son contenu ressemble à la paie d’octobre.' },
+  encours: { e: 'm', frise: 'En cours', statut: 'manque', lib: 'Intégration en cours', detail: 'contrôles faits, intégration non terminée', action: 'Terminer l’intégration',
+    alerte: '<b>Intégration de la paie de novembre 2026 non terminée.</b> Les contrôles sont faits ; il reste à intégrer le fichier.' },
+};
+const paiePb = () => PAIE[S.import] || null; // import de novembre à traiter, ou null
+const vierge = () => S.import === 'vierge'; // première installation : aucune donnée
+const ajour = () => S.import === 'ajour'; // aucun signal nulle part
+// Octobre : la paie est intégrée mais les résultats financiers manquent (cas « incomplet »), sauf « tout est à jour ».
+const etatMois = (i) => vierge() ? 'f' : S.annee === 2025 ? 'r' : i <= 8 ? 'r' : i === 9 ? (ajour() ? 'r' : 'm') : i === 10 ? (paiePb()?.e || 'r') : 'f';
+const libMois = (i) => vierge() && i <= 10 ? 'Aucune donnée' : S.annee !== 2025 && i === 10 && paiePb() ? paiePb().frise : { r: 'Validé', c: 'À corriger', m: 'Incomplet', f: 'À venir' }[etatMois(i)];
+const de = (t) => (/^[aeiouyéè]/i.test(t) ? 'd’' : 'de ') + t; // « d’octobre », « de novembre »
+
+/* ---------- État ---------- */
+const S = { per: { d: 34, f: 34 }, menu: null, cal: null, import: 'ko', droits: 'tout', etat: 'normal', annee: 2026, tri: {}, vue: {}, filtres: {}, replies: {}, choix: null, modif: false, prerempli: null, surligne: null, cs: null };
+const DROITS = { tout: ['saisie', 'ref', 'users'], comptes: ['users'], ref: ['ref'] };
+const peut = (d) => DROITS[S.droits].includes(d);
+
+/* ---------- Navigation ---------- */
+const GROUPES = ['Paie et données du mois', 'Personnes et accès', 'Paramétrage'];
+const PAGES = [
+  { id: 'vue', lib: 'Administration', droit: null },
+  { id: 'saisie', lib: 'Renseigner des données', g: 0, droit: 'saisie' },
+  { id: 'donnees', lib: 'Données', g: 0, droit: 'saisie' },
+  { id: 'employes', lib: 'Employés', g: 1, droit: 'saisie' },
+  { id: 'utilisateurs', lib: 'Utilisateurs', g: 1, droit: 'users' },
+  { id: 'sites', lib: 'Sites', g: 2, droit: 'ref' },
+  { id: 'services', lib: 'Services', g: 2, droit: 'ref' },
+  { id: 'postes', lib: 'Postes', g: 2, droit: 'ref' },
+  { id: 'colonnes', lib: 'Rubriques', g: 2, droit: 'ref' },
+  { id: 'correspondance', lib: 'Correspondance de la paie', g: 2, droit: 'ref' },
+];
+const permise = (p) => !p.droit || peut(p.droit);
+/* Mois le plus urgent (carte et frise) : import de novembre à traiter, sinon premier mois incomplet, sinon le dernier mois écoulé. */
+function moisUrgent() {
+  if (S.annee === 2025) return 11;
+  const i = [10, ...Array.from({ length: 10 }, (_, k) => k)].find((k) => ['c', 'm'].includes(etatMois(k)));
+  return (i ?? 10) + 1;
+}
+function listePages(courante) {
+  return GROUPES.map((g, gi) => {
+    const ps = PAGES.filter((p) => p.g === gi && permise(p));
+    if (!ps.length) return '';
+    return `<div class="groupe-pages"><h3>${g}</h3>${ps.map((p) => `<a href="#${p.id}" ${courante === p.id ? 'aria-current="page"' : ''}><b>${p.lib}</b><span class="chev" aria-hidden="true">›</span></a>`).join('')}</div>`;
+  }).join('');
+}
+function rendreNav() {
+  const pb = peut('saisie') && paiePb();
+  $('#menuAdmin').innerHTML = 'Administration' + (pb ? ' <span class="pastille" aria-label="1 import à traiter">1</span>' : '');
+  const al = $('#alerte');
+  al.hidden = !pb || S.page === 'vue';
+  al.innerHTML = pb ? `<p>${pb.alerte}</p><a class="btn prim petit" href="${LIEN_PAIE}">${pb.action}</a>` : '';
+  typo(al);
+}
+/* Fil d'Ariane : « Administration › Page ▾ » ; le nom de la page ouvre la liste des autres pages (bouton de divulgation). */
+function fil() {
+  const p = PAGES.find((x) => x.id === S.page);
+  return `<nav class="fil" aria-label="Fil d’Ariane"><a href="#vue">Administration</a><span class="sep" aria-hidden="true">›</span>
+    <button class="selecteur" id="selPage" aria-expanded="false" aria-controls="menuPages">${p.lib} <span aria-hidden="true">▾</span></button>
+    <div class="menu-pages" id="menuPages" hidden><div class="groupes">${listePages(S.page)}</div></div></nav>`;
+}
+let fermerSelecteur = null;
+function brancherFil() {
+  fermerSelecteur = null;
+  const b = $('#selPage'); if (!b) return;
+  const m = $('#menuPages'), zone = b.closest('.fil');
+  const fermer = (rendFocus) => { if (m.hidden) return; m.hidden = true; b.setAttribute('aria-expanded', 'false'); if (rendFocus) b.focus(); };
+  fermerSelecteur = fermer;
+  b.onclick = (e) => { e.stopPropagation(); const o = m.hidden; m.hidden = !o; b.setAttribute('aria-expanded', String(o)); if (o) m.querySelector('a')?.focus(); };
+  m.onkeydown = (e) => {
+    const liens = [...m.querySelectorAll('a')]; const i = liens.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); liens[(i + 1) % liens.length].focus(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); liens[(i - 1 + liens.length) % liens.length].focus(); }
+  };
+  // Le menu se ferme dès que le focus en sort (Tab) ou au clic à côté ; Échap est traité au niveau du document.
+  zone.addEventListener('focusout', (e) => { if (!zone.contains(e.relatedTarget)) fermer(false); });
+  document.onclick = (e) => { if (!zone.contains(e.target)) fermer(false); };
+}
+
+/* ---------- Routage ---------- */
+function lireRoute() {
+  const [page, q] = (location.hash.slice(1) || 'vue').split('?');
+  return { page, params: new URLSearchParams(q || '') };
+}
+function rendre() {
+  const { page, params } = lireRoute();
+  const p = PAGES.find((x) => x.id === page);
+  if (page === 'imports') { location.replace('#saisie?mois=11'); return; } // ancienne page fusionnée
+  if (!p || !permise(p)) { location.replace('#vue'); return; }
+  const pagePrec = S.page; S.page = page; rendreNav();
+  document.title = page === 'vue' ? 'Administration · Reporting RH' : `${p.lib} · Administration · Reporting RH`;
+  const f = { vue: pageVue, saisie: pageSaisie, donnees: pageDonnees, colonnes: pageColonnes, correspondance: pageCorrespondance, employes: pageEmployes, sites: pageSites, services: pageServices, postes: pagePostes, utilisateurs: pageUtilisateurs }[page];
+  // Utilisateurs et Données sont des copies de l'écran actuel : leurs états restent ceux de l'application.
+  // Fiche en cours de modification : on garde le nœud (saisie et branchements) au lieu de la redessiner depuis les données.
+  const gardee = S.modif && pagePrec === page ? $('.fiche') : null;
+  if (['chargement', 'erreur'].includes(S.etat) && !['utilisateurs', 'donnees'].includes(page)) pageEtat(p);
+  else f(params);
+  const neuve = gardee && $('.fiche'); if (neuve) neuve.replaceWith(gardee);
+  typo($('#app'));
+  brancherFil();
+}
+function entete(titre, phrase, droite = '') { return (S.page === 'vue' ? '' : fil()) + `<div class="entete"><div><h1>${titre}</h1>${phrase ? `<p>${phrase}</p>` : ""}</div><div class="droite">${droite}</div></div>`; }
+/* Chargement (squelette du tableau, en-têtes connus) et erreur de chargement : composant Etat de l'application. */
+const COLS_ETAT = { vue: ['Mois', 'Paie', 'Résultats financiers', 'Résultats d’activité', 'Objectifs', 'Budgets', 'État', 'Validé le'], saisie: ['Données', 'État', 'Détail', ''] };
+function pageEtat(p) {
+  const cfg = { employes: CFG_EMP, sites: ORGA.sites, services: ORGA.services, postes: ORGA.postes, colonnes: CFG_COL, correspondance: CFG_COR }[p.id];
+  const cols = cfg ? cfg.colonnes.map((c) => c.lib).concat('') : COLS_ETAT[p.id];
+  const titre = p.id === 'vue' ? 'ADMINISTRATION' : p.lib.toUpperCase();
+  const corps = S.etat === 'chargement'
+    ? `<div class="tab-wrap" aria-busy="true"><table class="dense squelette"><thead><tr>${cols.map((c, i) => `<th scope="col" class="${i && !cfg?.colonnes[i]?.num ? 'libelle' : ''}">${c}</th>`).join('')}</tr></thead><tbody aria-hidden="true">${Array.from({ length: 6 }, () => '<tr>' + cols.map((_, i) => `<td class="${cfg?.colonnes[i]?.num ? 'num' : ''}"></td>`).join('') + '</tr>').join('')}</tbody></table></div><p class="sr" role="status">Chargement…</p>`
+    : `<div class="tab-wrap"><div class="etat etat-erreur" role="alert"><strong>Le serveur a rencontré une erreur</strong><span class="note">Réessayez dans un instant. Si cela continue, contactez la DRH.</span><button type="button" class="btn" id="reessayer">Réessayer</button></div></div>`;
+  $('#app').innerHTML = entete(titre, '') + corps;
+  if ($('#reessayer')) $('#reessayer').onclick = () => { S.etat = 'normal'; $('#scEtat').value = 'normal'; rendre(); $('#app').focus(); };
+}
+/* Typographie française : espace insécable avant « : » et dans les guillemets, espace fine insécable avant ; ! ?
+   (dans l'application, ces espaces sont écrites directement dans les textes). */
+function typo(racine) {
+  const w = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.parentElement.closest('code, script, style, textarea') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const t = n.nodeValue.replace(/ :(?=\s|$)/g, ' :').replace(/ ([;!?])/g, ' $1').replace(/« /g, '« ').replace(/ »/g, ' »');
+    if (t !== n.nodeValue) n.nodeValue = t;
+  }
+}
+
+/* ---------- Accueil de l'Administration ---------- */
+/* Accueil simplifié (v5) : 4 cartes qui naviguent + tableau des données de l'année (comme le Suivi mensuel du Budget réalisé). */
+function pageVue() {
+  const nbR = MOIS.slice(0, 11).filter((_, i) => etatMois(i) === 'r').length;
+  const blocs = [];
+  // Même gabarit pour chaque carte : titre · chiffre + unité · sous-ligne · problèmes (un par ligne) · pied (liens secondaires)
+  const carte = ({ cls = '', niv, titre, lien, val, unite, sous, pbs = [], okTxt = '', pied = [], piedLib = '' }) => `<article class="hc ${cls} ${niv}">
+    <header class="hc-tete"><h2><a href="${lien}">${titre}</a></h2><p class="hc-chiffre"><span class="hc-val">${val}</span> ${unite}</p></header>
+    <p class="hc-sous">${sous}${pied.length ? ` · ${piedLib}${pied.map(([t, l]) => `<a href="${l}">${t}</a>`).join(' · ')}` : ''}</p>
+    ${pbs.length ? `<ul class="hc-pb">${pbs.map(([n, t, l]) => `<li class="${n}"><a href="${l}"><span class="ic" aria-hidden="true">${{ ko: '⛔', att: '⚠', info: 'ℹ' }[n]}</span><span>${t}</span><span class="chev" aria-hidden="true">›</span></a></li>`).join('')}</ul>` : `<p class="hc-ok">✓ ${okTxt}</p>`}</article>`;
+  if (peut('saisie')) {
+    const pb = [], pp = paiePb();
+    if (vierge()) pb.push(['att', 'Aucune paie importée', '#saisie?mois=11']);
+    if (pp) pb.push([pp.bloquant ? 'ko' : 'att', `Novembre : ${pp.lib.toLowerCase()}`, '#saisie?mois=11']);
+    if (etatMois(9) === 'm') pb.push(['att', 'Octobre : résultats financiers manquants', '#saisie?mois=10']);
+    if (peut('ref') && nbColATraiter()) pb.push(['att', `${nbColATraiter()} colonnes de paie sans rubrique`, '#correspondance']);
+    // Une seule pastille : le nombre à traiter ; elle ouvre la page sur le mois le plus urgent (comme le titre).
+    const nko = pb.filter((x) => x[0] === 'ko').length;
+    const niv = nko ? 'ko' : pb.length ? 'att' : 'ok';
+    const lienMois = `#saisie?mois=${moisUrgent()}`;
+    blocs.push(carte({ niv, titre: 'Renseigner des données', lien: lienMois, val: `${nbR}/11`, unite: 'mois validés', sous: 'en 2026',
+      pbs: pb.length ? [[niv, vierge() ? 'Importer la première paie' : `${pb.length} à traiter${nko ? `, dont ${nko} bloquant` : ''}`, lienMois]] : [], okTxt: 'Tout est à jour' }));
+    const dm = { d: DERNIER, f: DERNIER };
+    const act = vierge() ? 0 : EMPLOYES.filter((e) => paye(e, DERNIER)).length;
+    const nArr = vierge() ? 0 : EMPLOYES.filter((e) => arriveDans(e, dm)).length, nDep = vierge() ? 0 : EMPLOYES.filter((e) => partDans(e, dm)).length;
+    const nSans = vierge() ? 0 : EMPLOYES.filter((e) => !e.service).length;
+    blocs.push(carte({ niv: nSans ? 'att' : 'ok', titre: 'Employés', lien: '#employes', val: act, unite: 'actifs', sous: vierge() ? 'ils arrivent avec la première paie' : `fin ${moisL(DERNIER)}`,
+      pbs: nSans ? [['att', `${nSans} sans service`, '#employes?vue=completer']] : [], okTxt: 'Fiches complètes',
+      pied: vierge() ? [] : [[`${nArr} arrivées`, '#employes?vue=arrivees'], [`${nDep} départs`, '#employes?vue=departs']] }));
+  }
+  if (peut('users')) {
+    const act = COMPTES.filter((c) => c.actif).length, prov = ajour() ? 0 : COMPTES.filter((c) => c.provisoire).length;
+    blocs.push(carte({ niv: prov ? 'info' : 'ok', titre: 'Utilisateurs', lien: '#utilisateurs', val: act, unite: 'actifs', sous: `sur ${COMPTES.length} comptes`,
+      pbs: prov ? [['info', `${prov} mot de passe provisoire`, '#utilisateurs']] : [], okTxt: 'Aucun compte à suivre', pied: [[`${COMPTES.length - act} désactivé`, '#utilisateurs']] }));
+  }
+  if (peut('ref')) {
+    const nb = (t) => SITES.filter((x) => x[1] === t).length;
+    const total = SITES.length + Object.keys(DEPARTEMENTS).length + SERVICES.length + POSTES.length;
+    // Signaux de la structure : ce que la paie de novembre a apporté sans rattachement (mêmes avis que les pages Sites et Postes).
+    const sig = [];
+    if (siteInconnu()) sig.push(['att', 'Établissement CFAO EDEA sans site', '#sites']);
+    const nPostes = LIGNES_POSTES.filter((l) => !l.act).length;
+    if (nPostes) sig.push(['att', `${nPostes} postes à classer`, '#postes']);
+    blocs.push(`<article class="hc struct ${sig.length ? 'att' : 'ok'}"><header class="hc-tete"><h2><a href="#sites">Structure</a></h2><p class="hc-chiffre"><span class="hc-val">${total}</span> éléments</p></header>
+      <p class="hc-sous">du plus large au plus fin</p>
+      <ol class="hierarchie">
+        <li><a href="#sites"><b>${SITES.length}</b> sites</a><small>${nb('Principal')} principal · ${nb('Agence')} agences · ${nb('Déporté')} déportés</small></li>
+        <li><a href="#services"><b>${Object.keys(DEPARTEMENTS).length}</b> départements</a><small>${Object.keys(DEPARTEMENTS).join(' · ')}</small></li>
+        <li><a href="#services"><b>${SERVICES.length}</b> services</a><small>dont ${PRODUCTIFS.length} productifs</small></li>
+        <li><a href="#postes"><b>${POSTES.length}</b> postes</a><small>front et back office</small></li>
+      </ol>${sig.length ? `<ul class="hc-pb">${sig.map(([n, t, l]) => `<li class="${n}"><a href="${l}"><span class="ic" aria-hidden="true">⚠</span><span>${t}</span><span class="chev" aria-hidden="true">›</span></a></li>`).join('')}</ul>` : '<p class="hc-ok">✓ Structure à jour</p>'}</article>`);
+  }
+  // Tableau : une ligne par mois écoulé, une colonne par donnée (même lecture que le Suivi mensuel) ; le nom du mois est le lien (clavier), la ligne entière se clique.
+  let tableau = '';
+  if (peut('saisie')) {
+    const cel = (st) => ({ ok: '<span class="c ok">✓ Validé</span>', att: '<span class="c att">⚠ Manquant</span>', ko: '<span class="c ko">⛔ À corriger</span>', vide: '<span class="c vide">— En attente</span>', conf: '<span class="c att">⚠ À confirmer</span>', enc: '<span class="c vide">… En cours</span>' })[st];
+    const lignesM = MOIS_LONG.slice(0, 11).map((m, i) => {
+      const e = etatMois(i);
+      const c = e === 'r' ? ['ok', 'ok', 'ok', 'ok', 'ok'] : vierge() ? ['vide', 'vide', 'vide', 'vide', 'vide'] : e === 'm' && i === 9 ? ['ok', 'att', 'ok', 'ok', 'ok'] : [e === 'c' ? 'ko' : i === 10 && S.import === 'confirmer' ? 'conf' : i === 10 && S.import === 'encours' ? 'enc' : 'att', 'vide', 'vide', 'ok', 'vide'];
+      const etat = e === 'r' ? '<span class="statut actif">Validé</span>' : vierge() ? '<span class="statut inactif">Aucune donnée</span>' : `<span class="statut ${e === 'c' ? 'ko' : 'manque'}">${i === 10 ? libMois(i) : 'Incomplet'}</span>`;
+      return `<tr data-mois="${i + 1}"><th scope="row"><a href="#saisie?mois=${i + 1}">${m}</a></th>${c.map(cel).map((x) => `<td>${x}</td>`).join('')}<td>${etat}</td><td>${e === 'r' ? `05/${String(i + 2).padStart(2, '0')}/2026` : '—'}</td></tr>`;
+    }).join('');
+    tableau = `<section class="bloc"><h2>Données de 2026 <span class="lien-droite"><a href="#donnees">Voir toutes les lignes (feuille Données) →</a></span></h2>
+      <table class="dense annee"><caption class="sr">Données de 2026 par mois ; le nom du mois ouvre le mois</caption><thead><tr>${COLS_ETAT.vue.map((c) => `<th scope="col" class="libelle">${c}</th>`).join('')}</tr></thead><tbody>${lignesM}</tbody></table></section>`;
+  }
+  $('#app').innerHTML = entete('ADMINISTRATION', '') + `<div class="hub-cartes">${blocs.join('')}</div>` + tableau;
+  document.querySelectorAll('tr[data-mois]').forEach((tr) => { tr.onclick = (e) => { if (!e.target.closest('a')) location.hash = 'saisie?mois=' + tr.dataset.mois; }; });
+}
+const nbColATraiter = () => CORRESP.filter((c) => !c.rub && !c.ign).length;
+const siteInconnu = () => !ajour() && !LIGNES_SITES.some((s) => s.alias.includes('CFAO EDEA'));
+
+/* ---------- Modèle de liste unique ---------- */
+/* cfg : id, titre, vues [{id, lib, f, alerte}], filtres [{cle, lib, options}], colonnes [{cle, lib, rendu, num}], lignes(), groupe(l), fiche(l|null),
+   valider(l), enregistrer(l) → ligne créée ou modifiée, nomDe(l), type (« Site »…), fem (accord), long (ligne d'exemple au nom long), vide (liste vide). */
+const lignesDe = (cfg) => S.etat === 'vide' || (vierge() && cfg.id === 'employes') ? [] : S.etat === 'long' && cfg.long ? [...cfg.lignes(), cfg.long] : cfg.lignes();
+function liste(cfg, params) {
+  const vueId = params.get('vue') || S.vue[cfg.id] || cfg.vueDefaut || cfg.vues[0].id;
+  S.vue[cfg.id] = vueId;
+  const fil = S.filtres[cfg.id] ||= {};
+  const tri = S.tri[cfg.id] || cfg.triDefaut || { cle: cfg.colonnes[0].cle, sens: 1 };
+  const vue = cfg.vues.find((v) => v.id === vueId) || cfg.vues[0];
+  // Base = lignes après filtres ; les cartes comptent sur cette base (un chiffre = ce qu'affiche le clic).
+  const toutes = lignesDe(cfg);
+  let base = cfg.filtrer ? cfg.filtrer(toutes, fil) : toutes;
+  let lignes = base.filter(vue.f);
+  const colTri = cfg.colonnes.find((c) => c.cle === tri.cle);
+  const valTri = (l) => String(colTri?.val ? colTri.val(l) : l[tri.cle]);
+  const rangG = (l) => { const g = cfg.groupe(l); const i = (cfg.ordreGroupes || []).indexOf(g); return i < 0 ? g : String(i); };
+  lignes.sort((a, b) => (cfg.groupe ? rangG(a).localeCompare(rangG(b), 'fr') : 0) || valTri(a).localeCompare(valTri(b), 'fr', { numeric: true }) * tri.sens);
+  const filtrePose = cfg.filtrePose ? cfg.filtrePose(fil) : false;
+
+  const cartes = cfg.vues.length > 1 ? `<div class="kpis" role="group" aria-label="Afficher">${cfg.vues.map((v) => {
+    const n = base.filter(v.f).length;
+    if (v.cacheSiVide && !n && v.id !== vue.id) return '';
+    return `<button class="kpi ${v.alerte && n ? 'att' : ''}" data-vue="${v.id}" aria-pressed="${v.id === vue.id}"><span class="k-lib">${v.lib}</span><span class="k-val">${n}</span><span class="k-sous">${v.sous ? v.sous() : v.id === vue.id ? 'affiché' : 'afficher'}</span></button>`;
+  }).join('')}</div>` : '';
+  // Avis seulement s'il y a des lignes (une liste vide a son propre message) ; barre des rapports seulement pour Employés.
+  const filtres = (cfg.avis && toutes.length ? cfg.avis() : '') + (cfg.barre ? cfg.barre(fil, lignes.length, filtrePose) + cartes : '');
+  const tete = cfg.colonnes.map((c) => {
+    const actif = tri.cle === c.cle;
+    return `<th scope="col" class="${c.num ? 'num' : 'libelle'}" ${actif ? `aria-sort="${tri.sens > 0 ? 'ascending' : 'descending'}"` : ''}><button data-tri="${c.cle}">${c.lib}<span class="fl" aria-hidden="true">${actif ? (tri.sens > 0 ? '▲' : '▼') : '↕'}</span></button></th>`;
+  }).join('') + '<th scope="col" class="col-act"><span class="sr">Action</span></th>';
+  let corps = ''; let dernierGroupe = null;
+  for (const l of lignes) {
+    if (cfg.groupe && cfg.depliable) {
+      const g = cfg.groupe(l); const membres = lignes.filter((x) => cfg.groupe(x) === g); const ferme = (S.replies[cfg.id] ||= new Set(cfg.replies || [])).has(g);
+      if (g !== dernierGroupe) {
+        const tot = cfg.totaux ? cfg.totaux(membres) : {};
+        corps += `<tr class="g-parent"><th scope="rowgroup"><button type="button" class="deplier" data-depl="${esc(g)}" aria-expanded="${!ferme}"><span aria-hidden="true">${ferme ? '▸' : '▾'}</span> ${g} (${membres.length})</button></th>${cfg.colonnes.slice(1).map((c) => `<td${c.num ? ' class="num"' : ''}>${tot[c.cle] ?? ''}</td>`).join('')}<td></td></tr>`;
+        dernierGroupe = g;
+      }
+      if (ferme) continue;
+    } else if (cfg.groupe) { const g = cfg.groupe(l); if (g !== dernierGroupe) { corps += `<tr class="groupe"><td colspan="${cfg.colonnes.length + 1}">${g} (${lignes.filter((x) => cfg.groupe(x) === g).length})${cfg.sousGroupe && cfg.sousGroupe(lignes.filter((x) => cfg.groupe(x) === g)) ? ' · ' + cfg.sousGroupe(lignes.filter((x) => cfg.groupe(x) === g)) : ''}</td></tr>`; dernierGroupe = g; } }
+    // La ligne se clique à la souris ; au clavier, c'est le bouton « Modifier » (nommé avec la ligne) qui ouvre la fiche.
+    const cls = [cfg.depliable ? 'enfant' : '', S.choix === l.id ? 'choisie' : '', S.surligne === l.id ? 'nouvelle' : ''].filter(Boolean).join(' ');
+    corps += `<tr class="${cls}" data-id="${l.id}">${cfg.colonnes.map((c) => `<td${c.num ? ' class="num"' : ''}>${c.rendu ? c.rendu(l) : esc(l[c.cle])}</td>`).join('')}<td class="col-act"><button type="button" class="btn petit" data-modifier="${l.id}" aria-label="Modifier ${esc(cfg.nomDe(l))}"${S.choix === l.id ? ' aria-expanded="true"' : ''}>Modifier</button></td></tr>`;
+  }
+  const tableau = lignes.length
+    ? `<table class="dense liste" id="${cfg.id}-t"><caption class="sr">${cfg.titre}, trié par ${cfg.colonnes.find((c) => c.cle === tri.cle).lib}</caption><thead><tr>${tete}</tr></thead><tbody>${corps}</tbody></table>`
+    : `<div class="vide-liste">${!toutes.length ? cfg.vide : cfg.videFiltre && filtrePose ? cfg.videFiltre(fil, vue) : filtrePose ? `Aucun résultat avec ces filtres. <button class="btn lien" id="reinit2">Réinitialiser les filtres</button>` : 'Rien dans cette vue.'}</div>`;
+  const ligneChoisie = S.choix === 'nouveau' ? null : toutes.find((l) => l.id === S.choix);
+  const ficheOuverte = S.choix === 'nouveau' || ligneChoisie;
+  return {
+    html: filtres + `<div class="zone ${ficheOuverte ? 'avec-fiche' : ''}"><div class="tab-wrap">${tableau}</div>${ficheOuverte ? ficheHtml(cfg, ligneChoisie) : ''}</div>`,
+    brancher() {
+      document.querySelectorAll('[data-vue]').forEach((b) => b.onclick = () => { S.vue[cfg.id] = b.dataset.vue; if (location.hash.includes('?')) location.hash = cfg.route || cfg.id; else rendre(); document.querySelector(`[data-vue="${b.dataset.vue}"]`)?.focus(); });
+      ['#reinit', '#reinit2'].forEach((sel) => { const b = $(sel); if (b) b.onclick = () => { S.filtres[cfg.id] = {}; rendre(); (cfg.barre ? $('[data-menu="per"]') : $('#app'))?.focus(); }; });
+      document.querySelectorAll('[data-tri]').forEach((b) => b.onclick = () => { const c = b.dataset.tri; S.tri[cfg.id] = { cle: c, sens: tri.cle === c ? -tri.sens : 1 }; rendre(); document.querySelector(`[data-tri="${c}"]`).focus(); });
+      document.querySelectorAll('[data-depl]').forEach((b) => b.onclick = () => { const s = S.replies[cfg.id]; const g = b.dataset.depl; s.has(g) ? s.delete(g) : s.add(g); rendre(); document.querySelector(`[data-depl="${CSS.escape(g)}"]`)?.focus(); });
+      document.querySelectorAll('tbody tr[data-id]').forEach((tr) => {
+        tr.onclick = (e) => { if (e.target.closest('a, .deplier')) return; quitterFiche(() => { S.choix = tr.dataset.id; S.surligne = null; rendre(); focusFiche(); }); };
+      });
+      if ($('#nouveau')) $('#nouveau').onclick = () => quitterFiche(() => { S.choix = 'nouveau'; S.prerempli = null; S.surligne = null; rendre(); focusFiche(); });
+      if (cfg.brancherBarre) cfg.brancherBarre(fil);
+      if (ficheOuverte) { brancherFiche(cfg, ligneChoisie); cfg.apresFiche?.(ligneChoisie); }
+    },
+  };
+}
+/* Focus : à l'ouverture, premier champ de la fiche (volet au-dessus de la liste sous 1100 px : on le fait défiler à la vue). */
+function focusFiche() { const f = $('.fiche'); if (!f) return; f.scrollIntoView({ block: 'nearest' }); $('.fiche input:not([type=hidden]), .fiche select')?.focus({ preventScroll: true }); }
+/* Après fermeture de la fiche : focus rendu au bouton « Modifier » de la ligne (ou à « Nouveau … »), jamais perdu sur la page. */
+function focusLigne(id) {
+  const b = id && document.querySelector(`[data-modifier="${CSS.escape(id)}"]`);
+  if (b) { b.closest('tr').scrollIntoView({ block: 'nearest' }); b.focus({ preventScroll: true }); return true; }
+  ($('#nouveau') || $('#app')).focus(); return false;
+}
+function ficheHtml(cfg, l) {
+  const f = cfg.fiche(l);
+  return `<section class="fiche" aria-labelledby="f-titre"><header><div><h2 id="f-titre">${f.titre}</h2><p>${f.sous || ''}</p></div><button type="button" class="fermer" id="fFermer" aria-label="Fermer la fiche">×</button></header>
+    <form class="corps" id="fForm" novalidate>${f.corps}</form>
+    <footer>${l && f.pied ? f.pied : ''}<span class="modif" id="fModif" hidden>Non enregistré</span><button class="btn" id="fAnnuler" type="button">Annuler</button><button class="btn prim" id="fEnr" type="button">${l ? 'Enregistrer' : 'Créer'}</button></footer></section>`;
+}
+const accord = (cfg, mot) => mot + (cfg.fem ? 'e' : ''); // « créé » / « créée »
+function brancherFiche(cfg, l) {
+  S.modif = false; S.lignesFiche = cfg.lignes;
+  const id = l?.id;
+  $('#fForm').oninput = $('#fForm').onchange = (e) => { S.modif = true; $('#fModif').hidden = false; const c = e.target.closest('[aria-invalid]'); if (c && c.id !== 'fAliasIn') { c.removeAttribute('aria-invalid'); if (c.nextElementSibling?.classList.contains('err')) c.nextElementSibling.remove(); } };
+  $('#fForm').onsubmit = (e) => e.preventDefault();
+  $('#fFermer').onclick = $('#fAnnuler').onclick = () => quitterFiche(() => { S.choix = null; rendre(); focusLigne(id); });
+  // Échap = Annuler, où que soit le focus dans la fiche (champs, pied, en-tête).
+  $('.fiche').onkeydown = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); $('#fAnnuler').click(); } };
+  $('#fEnr').onclick = () => {
+    document.querySelectorAll('.fiche .err').forEach((x) => x.remove()); document.querySelectorAll('.fiche [aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid'));
+    const erreurs = cfg.valider ? cfg.valider(l) : [];
+    if (erreurs.length) {
+      for (const [sel, msg] of erreurs) { const c = $(sel); c.setAttribute('aria-invalid', 'true'); c.insertAdjacentHTML('afterend', `<p class="err" role="alert">${msg}</p>`); }
+      typo($('.fiche')); const c0 = $(erreurs[0][0]); (c0.matches('input, select') ? c0 : c0.querySelector('input, select'))?.focus(); return;
+    }
+    const r = cfg.enregistrer ? cfg.enregistrer(l) : l; S.modif = false; S.choix = null; S.prerempli = null;
+    if (!l && r) { S.surligne = r.id; if (cfg.groupe && cfg.depliable) S.replies[cfg.id]?.delete(cfg.groupe(r)); }
+    rendre();
+    const vu = focusLigne(r?.id);
+    toast(l ? `${cfg.nomDe(r)} : modifications enregistrées.` : `${cfg.type} « ${cfg.nomDe(r)} » ${accord(cfg, 'créé')}.${vu ? '' : ' Il n’apparaît pas avec les filtres actuels.'}`);
+  };
+  const des = $('#fDesactiver');
+  if (des) des.onclick = () => {
+    const txt = cfg.confirmerDes && l.statut !== 'Inactif' ? cfg.confirmerDes(l) : null;
+    if (txt) { confirmer(`Désactiver « ${cfg.nomDe(l)} » ?`, txt, 'Désactiver', basculer); return; }
+    basculer();
+  };
+  const basculer = () => {
+    const avant = l.statut; l.statut = avant === 'Inactif' ? 'Actif' : 'Inactif'; S.modif = false; S.choix = null; rendre(); focusLigne(l.id);
+    toast(`${cfg.type} « ${cfg.nomDe(l)} » ${accord(cfg, l.statut === 'Inactif' ? 'désactivé' : 'réactivé')}.`, () => { l.statut = avant; rendre(); focusLigne(l.id); });
+  };
+}
+/* Valeurs communes des fiches : noms de paie (étiquettes) et bouton radio coché. */
+const aliasFiche = () => [...document.querySelectorAll('#fAlias .alias')].map((a) => a.firstChild.textContent.trim());
+const radio = (nom) => document.querySelector(`[name=${nom}]:checked`)?.value;
+let nId = 0; const nouvelId = (p) => `${p}N${++nId}`;
+function ajouterAlias() {
+  const i = $('#fAliasIn'); const v = i.value.trim().toUpperCase(); $('#fAliasErr')?.remove(); i.removeAttribute('aria-invalid');
+  if (!v) return;
+  const deja = [...document.querySelectorAll('#fAlias .alias')].some((c) => c.firstChild.textContent.trim() === v);
+  const autre = S.lignesFiche().find((s) => s.id !== S.choix && (s.alias.includes(v) || s.lib.toUpperCase() === v));
+  if (deja || autre) { i.setAttribute('aria-invalid', 'true'); i.parentNode.insertAdjacentHTML('afterend', `<p class="err" id="fAliasErr" role="alert">${deja ? 'Ce nom est déjà dans la liste.' : `Ce nom est déjà rattaché à ${esc(autre.lib)}.`}</p>`); typo($('.fiche')); return; }
+  $('#fAlias .vide')?.remove();
+  $('#fAlias').insertAdjacentHTML('beforeend', `<span class="alias">${esc(v)}<button type="button" aria-label="Retirer ${esc(v)}" onclick="retirerAlias(this)">×</button></span>`);
+  i.value = ''; i.focus(); $('#fForm').dispatchEvent(new Event('input'));
+}
+function retirerAlias(b) { const n = b.parentNode.previousElementSibling?.querySelector('button') || b.parentNode.nextElementSibling?.querySelector('button') || $('#fAliasIn'); b.parentNode.remove(); n.focus(); $('#fForm').dispatchEvent(new Event('input')); }
+function quitterFiche(suite) {
+  if (!S.modif) { suite(); return; }
+  confirmer('Quitter sans enregistrer ?', 'Les modifications de cette fiche seront perdues.', 'Quitter sans enregistrer', () => { S.modif = false; suite(); });
+}
+/* Dialogue de confirmation : nommé par son titre ; Échap ou « Annuler » le ferment et rendent le focus là où il était. */
+function confirmer(titre, texte, bouton, oui) {
+  const d = $('#dialogue'), avant = document.activeElement; let ok = false;
+  $('#dTitre').textContent = titre; $('#dTexte').textContent = texte; $('#dOui').textContent = bouton; typo(d);
+  $('#dOui').onclick = () => { ok = true; d.close(); oui(); }; $('#dNon').onclick = () => d.close();
+  d.onclose = () => { if (!ok && avant?.isConnected) avant.focus(); };
+  d.showModal(); $('#dNon').focus();
+}
+/* Message en bas d'écran. Avec « Annuler » : le focus va sur « Annuler » (atteignable au clavier) ; Échap ou Tab le referment
+   et rendent le focus à la ligne ; le message reste affiché tant qu'il a le focus ou le survol (délai réglable, WCAG 2.2.1). */
+let minuteur;
+function toast(txt, annuler) {
+  const t = $('#toast'), b = $('#toastAnnuler'), retour = document.activeElement;
+  $('#toastTxt').textContent = txt; typo(t); b.hidden = !annuler;
+  const cacher = () => { clearTimeout(minuteur); t.classList.remove('vu'); };
+  const armer = () => { clearTimeout(minuteur); minuteur = setTimeout(() => { if (!t.matches(':hover, :focus-within')) cacher(); else armer(); }, 8000); };
+  b.onclick = () => { cacher(); annuler(); };
+  b.onkeydown = (e) => { if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); cacher(); if (retour?.isConnected) retour.focus(); } };
+  t.classList.add('vu'); armer();
+  if (annuler) b.focus();
+}
+const statut = (s) => `<span class="statut ${({ Actif: 'actif', Inactif: 'inactif', Vide: 'manque', 'Non reconnue': 'manque' })[s] || 'inactif'}">${s}</span>`;
+const sel = (lib, opts, v, id) => `<label>${lib}<select id="${id}">${opts.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+const champ = (lib, v = '', id = '') => `<label>${lib}<input type="text" id="${id}" value="${esc(v)}" autocomplete="off"></label>`;
+function poser(cfg, params, titre, phrase, nouveau) {
+  const r = liste(cfg, params);
+  $('#app').innerHTML = entete(titre, phrase, nouveau ? `<button class="btn prim" id="nouveau">${nouveau}</button>` : '') + r.html;
+  r.brancher();
+  // Ligne créée : surlignée une fois (3 s), puis plus.
+  if (S.surligne) setTimeout(() => { S.surligne = null; }, 0);
+}
+
+/* ---------- Employés ---------- */
+const CFG_EMP = {
+  id: 'employes', vueDefaut: 'actifs', titre: 'Employés', unite: 'employé', unites: 'employés', type: 'Employé',
+  // Lignes = employés concernés par la période (payés au moins un mois, ou partis pendant la période).
+  lignes: () => EMPLOYES.filter((e) => concerne(e, S.per)), nomDe: (l) => `${l.nom} (${l.id})`, triDefaut: { cle: 'nom', sens: 1 },
+  get vide() { return vierge() ? 'Aucun employé pour l’instant : les fiches se créent avec la première paie importée. <a href="#saisie?mois=11">Renseigner des données</a>' : 'Aucun employé enregistré. Les fiches se créent à l’import de la paie, ou avec « Nouvel employé ».'; },
+  long: { id: 'EMP901', nom: 'Ngo Mbangue Épse Tchakounté Marie-Christelle Françoise', poste: 'Responsable administration des ventes et du recouvrement', activite: 'Back office', contrat: 'CDI', site: 'Ngaoundéré', service: 'Commerce Pièces', statut: 'Actif', debut: 20, fin: null },
+  vues: [
+    { id: 'tous', lib: 'Tous', f: () => true, sous: () => S.per.d === S.per.f ? `payés ou partis en ${moisC(S.per.f)}` : 'payés ou partis sur la période' },
+    { id: 'actifs', lib: 'Actifs', f: (e) => paye(e, S.per.f), sous: () => `payés fin ${moisC(S.per.f)}` },
+    { id: 'completer', lib: 'À compléter', f: (e) => !e.service, alerte: true, cacheSiVide: true, sous: () => 'sans service' },
+    { id: 'departs', lib: 'Départs', f: (e) => partDans(e, S.per), sous: () => S.per.d === S.per.f ? `en ${moisC(S.per.f)}` : 'sur la période' },
+    { id: 'arrivees', lib: 'Arrivées', f: (e) => arriveDans(e, S.per), sous: () => (S.per.d === PREMIER ? `${moisC(PREMIER)} exclu (1er mois des données)` : S.per.d === S.per.f ? `en ${moisC(S.per.f)}` : 'sur la période') },
+  ],
+  filtres: [{ cle: 'site', lib: 'Site', pluriel: 'sites', options: SITES.map((s) => s[0]) }, { cle: 'service', lib: 'Service', pluriel: 'services', options: SERVICES }, { cle: 'contrat', lib: 'Contrat', pluriel: 'contrats', options: ['CDI', 'CDD'] }],
+  // Filtre « Employé » = un matricule choisi dans la liste (ChoixSalarie des rapports).
+  filtrer: (ls, fil) => CFG_EMP.filtres.reduce((r, f) => fil[f.cle]?.length ? r.filter((l) => fil[f.cle].includes(l[f.cle])) : r, fil.mat ? ls.filter((l) => l.id === fil.mat) : ls),
+  filtrePose: (fil) => !!fil.mat || CFG_EMP.filtres.some((f) => fil[f.cle]?.length),
+  barre: (fil, n, pose) => barreRapport(CFG_EMP, fil, n, pose),
+  brancherBarre: (fil) => brancherBarreRapport(CFG_EMP, fil),
+  videFiltre: (fil) => {
+    const e = fil.mat && EMPLOYES.find((x) => x.id === fil.mat);
+    return e && !concerne(e, S.per) ? `${esc(e.nom)} n’est pas présent en ${libPer(S.per).toLowerCase()} (${presenceTxt(e)}). <button class="btn lien" id="toutePeriode">Chercher sur toutes les données</button>`
+      : 'Aucun résultat avec ces filtres. <button class="btn lien" id="reinit2">Réinitialiser les filtres</button>';
+  },
+  colonnes: [{ cle: 'id', lib: 'Matricule' }, { cle: 'nom', lib: 'Nom', rendu: (e) => `<b>${esc(e.nom)}</b><span class="sec">${esc(e.poste)}</span>` }, { cle: 'contrat', lib: 'Contrat' }, { cle: 'site', lib: 'Site' },
+    { cle: 'service', lib: 'Service', rendu: (e) => e.service ? `${esc(e.service)}<span class="sec">${deptDe(e.service)}</span>` : '<span class="statut manque">⚠ Sans service</span>' },
+    { cle: 'presence', lib: 'Présence', val: (e) => String(e.fin === null ? 1000 + e.debut : e.fin + 1).padStart(4, '0'), rendu: (e) => e.fin === null
+      ? `Depuis ${moisC(e.debut)}${e.debut === PREMIER ? '<span class="sec">ou avant (début des données)</span>' : arriveDans(e, S.per) ? '<span class="sec nouveau">arrivé sur la période</span>' : ''}`
+      : `<span class="parti">Parti en ${moisC(e.fin + 1)}</span><span class="sec">dernière paie : ${moisC(e.fin)}</span>` }],
+  // Contrôles à l'enregistrement, affichés sous le champ : matricule (obligatoire, unique), nom, service.
+  valider: (e) => {
+    const mat = $('#fMat').value.trim().toUpperCase(), nom = $('#fNom').value.trim();
+    return [
+      ...(!mat ? [['#fMat', 'Indiquez le matricule.']] : EMPLOYES.some((x) => x !== e && x.id.toUpperCase() === mat) ? [['#fMat', `Le matricule ${esc(mat)} est déjà celui de ${esc(EMPLOYES.find((x) => x !== e && x.id.toUpperCase() === mat).nom)}.`]] : []),
+      ...(!nom ? [['#fNom', 'Indiquez le nom et le prénom.']] : []),
+      ...($('#fServ').selectedIndex === 0 ? [['#fServ', 'Choisissez le service : sans service, l’employé n’apparaît dans aucun rapport par service.']] : []),
+    ];
+  },
+  enregistrer: (e) => {
+    const v = { id: $('#fMat').value.trim().toUpperCase(), nom: $('#fNom').value.trim(), contrat: $('#fContrat').value, poste: $('#fPoste').value, site: $('#fSite').value, service: $('#fServ').value };
+    v.activite = (POSTES.find((p) => p[0] === v.poste) || [])[1];
+    if (e) return Object.assign(e, v);
+    // Nouvel employé : présent à partir du dernier mois importé (il apparaît dans la période par défaut).
+    const n = { ...v, statut: 'Actif', debut: DERNIER, fin: null }; EMPLOYES.push(n); return n;
+  },
+  confirmerDes: () => 'Il disparaît des prochaines listes de saisie ; ses mois passés restent dans les rapports. Vous pourrez le réactiver.',
+  fiche: (e) => ({
+    titre: e ? esc(e.nom) : 'Nouvel employé', sous: e ? `${e.id} · ${presenceTxt(e)}` : 'Les champs marqués * sont obligatoires.',
+    corps: `<fieldset><legend>Identité</legend><div class="ligne2">${champ('Matricule *', e?.id, 'fMat')}${sel('Type de contrat *', ['CDI', 'CDD'], e?.contrat, 'fContrat')}</div>${champ('Nom et prénom *', e?.nom, 'fNom')}</fieldset>
+      <fieldset><legend>Rattachement</legend>${sel('Poste *', POSTES.map((p) => p[0]), e?.poste, 'fPoste')}<div class="ligne2">${sel('Site *', SITES.map((s) => s[0]), e?.site, 'fSite')}${sel('Service *', ['— à choisir —', ...SERVICES], e?.service || '— à choisir —', 'fServ')}</div>
+      ${e && !e.service ? '<p class="note-impact">Sans service, cet employé n’apparaît dans aucun rapport par service.</p>' : ''}</fieldset>`,
+    // Même place que sur toutes les fiches : « Désactiver » / « Réactiver » dans le pied, à gauche.
+    pied: e ? (e.statut === 'Inactif' ? '<button type="button" class="btn" id="fDesactiver">Réactiver</button>' : '<button type="button" class="btn dang" id="fDesactiver">Désactiver</button>') : '',
+  }),
+};
+function pageEmployes(p) {
+  // Lien « Voir » d'un site ou d'un service : la liste s'ouvre filtrée sur ce site ou ce service (employés actifs du dernier mois).
+  const site = p.get('site'), service = p.get('service');
+  if (site || service) {
+    S.filtres.employes = site ? { site: [site] } : { service: [service] }; S.vue.employes = 'actifs'; S.per = { d: DERNIER, f: DERNIER };
+    history.replaceState(null, '', '#employes'); p = new URLSearchParams();
+  }
+  poser(CFG_EMP, p, 'EMPLOYÉS', 'Fiches des salariés : rattachement au poste, au site et au service.', 'Nouvel employé');
+}
+function presenceTxt(e) { return e.fin === null ? `depuis ${moisC(e.debut)}${e.debut === PREMIER ? ' ou avant' : ''}` : `parti en ${moisC(e.fin + 1)} (dernière paie : ${moisC(e.fin)})`; }
+
+/* ---------- Barre de filtres des rapports (copie de FiltresPeriode / ChoixPeriode / MultiChoix) ---------- */
+const ICONE_FILTRE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M7 12h10M10 18h4"/></svg>';
+function barreRapport(cfg, fil, n, pose) {
+  const per = S.per, ouvert = (k) => S.menu === k;
+  let cal = '';
+  if (ouvert('per')) {
+    const c = S.cal, a = c.annee, br = c.br;
+    const rac = [['12 derniers mois', { d: DERNIER - 11, f: DERNIER }], ['Année en cours', { d: 24, f: DERNIER }], ['Année précédente', { d: 12, f: 23 }], ['3 derniers mois', { d: DERNIER - 2, f: DERNIER }]];
+    const debA = (a - 2024) * 12, anneeSel = br.d === Math.max(debA, PREMIER) && br.f === Math.min(debA + 11, DERNIER);
+    cal = `<div class="multi-menu cal" role="dialog" aria-label="Période">
+      <div class="cal-raccourcis" role="group" aria-label="Raccourcis">${rac.map(([nom, s], i) => `<button type="button" data-rac="${i}" class="${br.d === s.d && br.f === s.f ? 'sel' : ''}" aria-pressed="${br.d === s.d && br.f === s.f}">${nom}</button>`).join('')}</div>
+      <div class="cal-tete"><button type="button" class="btn petit" data-an="-1" aria-label="Année précédente" ${a <= 2024 ? 'disabled' : ''}>◀</button><button type="button" class="cal-annee ${anneeSel ? 'sel' : ''}" data-an-tout aria-pressed="${anneeSel}">${a}</button><button type="button" class="btn petit" data-an="1" aria-label="Année suivante" ${a >= 2026 ? 'disabled' : ''}>▶</button></div>
+      <div class="cal-grille">${MOIS_C.map((m, j) => { const k = debA + j; const cl = k === br.d || k === br.f ? 'sel' : k > br.d && k < br.f ? 'dans' : '';
+        return `<button type="button" data-m="${k}" class="${cl}" aria-pressed="${cl === 'sel'}" aria-label="${MOIS_N[j]} ${a}" ${k < PREMIER || k > DERNIER ? 'disabled' : ''}>${cap1(m)}</button>`; }).join('')}</div>
+      <div class="cal-pied"><p class="cal-choix" aria-live="polite"><strong>${libPer(br)}</strong>${c.attente ? '<span>Cliquez un 2e mois pour une période</span>' : ''}</p><button type="button" class="btn prim" id="calOK">OK</button></div></div>`;
+  }
+  const multi = (f) => {
+    const coches = fil[f.cle] ?? f.options; const choisis = fil[f.cle]?.length ? fil[f.cle] : [];
+    const resume = !choisis.length ? 'Tous' : choisis.length === 1 ? choisis[0] : `${choisis.length} ${f.pluriel}`;
+    return `<div class="filtre multi-choix" data-menu-zone="${f.cle}"><span class="f-lib" id="f-${f.cle}-lib">${f.lib}</span>
+      <button type="button" class="multi-bouton" data-menu="${f.cle}" aria-expanded="${ouvert(f.cle)}" aria-haspopup="true" aria-labelledby="f-${f.cle}-lib f-${f.cle}-val"><span id="f-${f.cle}-val">${esc(resume)}</span></button>
+      ${ouvert(f.cle) ? `<div class="multi-menu"><div class="multi-liste" role="group" aria-label="${f.lib}"><label class="multi-tout"><input type="checkbox" data-tout="${f.cle}" ${coches.length === f.options.length ? 'checked' : ''}> ${coches.length === f.options.length ? 'Tout désélectionner' : 'Tout sélectionner'}</label>
+        ${f.options.map((o) => `<label><input type="checkbox" data-opt="${f.cle}" value="${esc(o)}" ${coches.includes(o) ? 'checked' : ''}> ${esc(o)}</label>`).join('')}</div></div>` : ''}</div>`;
+  };
+  return `<div class="filtres filtres-rapport" role="group" aria-label="Filtres">
+    <span class="filtres-titre">${ICONE_FILTRE} Filtres</span>
+    <div class="filtre multi-choix" data-menu-zone="per"><span class="f-lib" id="f-per-lib">Période</span>
+      <button type="button" class="multi-bouton periode-bouton" data-menu="per" aria-expanded="${ouvert('per')}" aria-haspopup="dialog" aria-labelledby="f-per-lib f-per-val"><span id="f-per-val">${libPer(per)}</span></button>${cal}</div>
+    ${cfg.filtres.map(multi).join('')}
+    <div class="filtre choix-salarie"><span class="f-lib" aria-hidden="true">Employé</span><input id="cs" type="text" role="combobox" aria-label="Employé" aria-autocomplete="list" aria-expanded="false" aria-controls="cs-liste" autocomplete="off" maxlength="100" value="${esc(libSalarie(fil.mat))}"></div>
+    <div class="filtres-actions">${pose ? '<button type="button" class="btn reinitialiser" id="reinit">Réinitialiser</button>' : ''}<span class="compte" role="status">${n} ${n > 1 ? cfg.unites : cfg.unite}</span></div>
+  </div>`;
+}
+function brancherBarreRapport(cfg, fil) {
+  const refaire = (foc) => { rendre(); if (foc) document.querySelector(foc)?.focus(); };
+  document.querySelectorAll('[data-menu]').forEach((b) => b.onclick = () => {
+    const k = b.dataset.menu; fermerMenus(); if (S.menu === k) { S.menu = null; refaire(`[data-menu="${k}"]`); return; }
+    S.menu = k; if (k === 'per') S.cal = { annee: 2024 + Math.floor(S.per.f / 12), br: { ...S.per }, attente: false };
+    refaire(k === 'per' ? '.cal-grille .sel' : `[data-menu-zone="${k}"] input`);
+  });
+  document.querySelectorAll('[data-rac]').forEach((b) => b.onclick = () => { const s = [{ d: DERNIER - 11, f: DERNIER }, { d: 24, f: DERNIER }, { d: 12, f: 23 }, { d: DERNIER - 2, f: DERNIER }][b.dataset.rac]; S.cal.br = s; S.cal.annee = 2024 + Math.floor(s.f / 12); S.cal.attente = false; refaire(`[data-rac="${b.dataset.rac}"]`); });
+  document.querySelectorAll('[data-an]').forEach((b) => b.onclick = () => { S.cal.annee += +b.dataset.an; refaire(`[data-an="${b.dataset.an}"]`); });
+  const tout = $('[data-an-tout]'); if (tout) tout.onclick = () => { const d = (S.cal.annee - 2024) * 12; S.cal.br = { d: Math.max(d, PREMIER), f: Math.min(d + 11, DERNIER) }; S.cal.attente = false; refaire('[data-an-tout]'); };
+  document.querySelectorAll('[data-m]').forEach((b) => b.onclick = () => {
+    const k = +b.dataset.m, c = S.cal;
+    if (c.attente && k !== c.br.d) { c.br = { d: Math.min(k, c.br.d), f: Math.max(k, c.br.d) }; c.attente = false; } else { c.br = { d: k, f: k }; c.attente = true; }
+    refaire(`[data-m="${k}"]`);
+  });
+  // Changer de période ferme la fiche ouverte : confirmation si elle a des modifications non enregistrées.
+  if ($('#calOK')) $('#calOK').onclick = () => quitterFiche(() => { S.per = { ...S.cal.br }; S.menu = null; S.choix = null; refaire('[data-menu="per"]'); });
+  document.querySelectorAll('[data-tout]').forEach((c) => c.onchange = () => { const f = cfg.filtres.find((x) => x.cle === c.dataset.tout); fil[f.cle] = c.checked ? undefined : []; refaire(`[data-tout="${f.cle}"]`); });
+  document.querySelectorAll('[data-opt]').forEach((c) => c.onchange = () => {
+    const f = cfg.filtres.find((x) => x.cle === c.dataset.opt); const coches = new Set(fil[f.cle] ?? f.options);
+    c.checked ? coches.add(c.value) : coches.delete(c.value);
+    const r = f.options.filter((o) => coches.has(o)); fil[f.cle] = r.length === f.options.length ? undefined : r;
+    refaire(`[data-opt="${f.cle}"][value="${CSS.escape(c.value)}"]`);
+  });
+  if ($('#toutePeriode')) $('#toutePeriode').onclick = () => { S.per = { d: PREMIER, f: DERNIER }; S.vue[cfg.id] = 'tous'; rendre(); $('#cs')?.focus(); };
+  brancherChoixSalarie(fil);
+}
+/* ---------- Choix d'un employé (copie de ChoixSalarie.tsx : combobox + liste, recherche sur le nom ou le matricule) ----------
+   Ajout propre à l'administration : un employé hors de la période est proposé en fin de liste (« hors période ») ; le choisir étend la période à toutes les données. */
+const plier = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function libSalarie(mat) { const e = mat && EMPLOYES.find((x) => x.id === mat); return e ? `${e.nom} (${e.id})` : 'Tous'; }
+function brancherChoixSalarie(fil) {
+  const i = $('#cs'); if (!i) return;
+  const zone = i.parentNode; let ouvert = false, actif = 0, options = [];
+  const calculer = () => {
+    const t = plier(i.value.trim()); const ok = (e) => plier(e.nom).includes(t) || plier(e.id).includes(t);
+    const dans = EMPLOYES.filter((e) => concerne(e, S.per) && (!t || ok(e))).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+    const hors = t ? EMPLOYES.filter((e) => !concerne(e, S.per) && ok(e)) : [];
+    options = [...(t ? [] : [{ id: '', nom: 'Tous' }]), ...dans, ...hors.map((e) => ({ ...e, hors: true }))];
+  };
+  const dessiner = () => {
+    zone.querySelector('ul')?.remove(); i.setAttribute('aria-expanded', String(ouvert)); i.removeAttribute('aria-activedescendant');
+    if (!ouvert) return;
+    const ul = document.createElement('ul'); ul.id = 'cs-liste'; ul.setAttribute('role', 'listbox'); ul.setAttribute('aria-label', 'Employés');
+    ul.innerHTML = !options.length ? '<li class="choix-vide">Aucun employé</li>' : options.map((o, k) => `<li id="cs-${k}" role="option" aria-selected="${(o.id || '') === (fil.mat || '')}" class="${k === actif ? 'actif' : ''}" data-k="${k}"><span>${esc(o.nom)}</span>${o.id ? `<span class="choix-mat">${o.id}${o.hors ? ' · hors période' : ''}</span>` : ''}</li>`).join('');
+    zone.append(ul); if (options[actif]) { i.setAttribute('aria-activedescendant', 'cs-' + actif); ul.children[actif]?.scrollIntoView({ block: 'nearest' }); }
+    ul.onmousedown = (e) => e.preventDefault();
+    ul.onclick = (e) => { const li = e.target.closest('[data-k]'); if (li) choisir(options[+li.dataset.k]); };
+  };
+  const ouvrir = () => { if (ouvert) return; ouvert = true; i.value = ''; i.placeholder = 'Nom ou matricule'; calculer(); actif = Math.max(0, options.findIndex((o) => o.id === (fil.mat || ''))); dessiner(); };
+  const fermer = () => { ouvert = false; i.value = libSalarie(fil.mat); i.placeholder = ''; dessiner(); };
+  const choisir = (o) => {
+    ouvert = false; fil.mat = o.id || undefined;
+    if (o.hors) { S.per = { d: PREMIER, f: DERNIER }; S.vue.employes = 'tous'; }
+    rendre(); const n = $('#cs'); if (n) { n.dataset.calme = '1'; n.focus(); } // le focus reste sur le champ, liste fermée
+  };
+  i.onfocus = () => { if (i.dataset.calme) { delete i.dataset.calme; return; } ouvrir(); };
+  i.onclick = ouvrir; i.onblur = fermer;
+  i.oninput = () => { ouvert = true; actif = 0; calculer(); dessiner(); };
+  i.onkeydown = (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!ouvert) return ouvrir(); actif = Math.min(Math.max(actif + (e.key === 'ArrowDown' ? 1 : -1), 0), options.length - 1); dessiner(); }
+    else if (e.key === 'Enter' && ouvert) { e.preventDefault(); if (options[actif]) choisir(options[actif]); }
+    else if (e.key === 'Escape' && ouvert) { e.preventDefault(); e.stopPropagation(); fermer(); }
+  };
+}
+/* Fermer : un filtre sans case cochée revient à « tous » (comme MultiChoix) ; la période non validée est abandonnée. */
+function fermerMenus() { const fil = S.filtres.employes || {}; let change = false; for (const k of ['site', 'service', 'contrat']) if (fil[k] && !fil[k].length) { fil[k] = undefined; change = true; } return change; }
+// Clic à côté : on ferme sans tout redessiner (le clic visé, ex. une ligne ou un autre filtre, doit aboutir).
+document.addEventListener('mousedown', (e) => {
+  if (!S.menu || e.target.closest(`[data-menu-zone="${S.menu}"]`)) return;
+  if (e.target.closest('[data-menu]')) return; // un autre filtre : son propre clic ferme et ouvre
+  S.menu = null;
+  if (fermerMenus()) { rendre(); return; }
+  document.querySelectorAll('.filtres-rapport .multi-menu').forEach((m) => m.remove());
+  document.querySelectorAll('.filtres-rapport [aria-expanded="true"]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  if (S.menu) { const k = S.menu; fermerMenus(); S.menu = null; rendre(); document.querySelector(`[data-menu="${k}"]`)?.focus(); return; }
+  if (fermerSelecteur && !$('#menuPages')?.hidden) { e.preventDefault(); fermerSelecteur(true); }
+});
+
+/* ---------- Utilisateurs : écran actuel à l'identique (utilisateurs-reel.js) ; COMPTES ne sert qu'aux chiffres de l'accueil ---------- */
+COMPTES.forEach((c) => { c.actif = c.statut !== 'Inactif'; c.provisoire = c.statut === 'Provisoire'; });
+function pageUtilisateurs() { pageUtilisateursReel(); }
+
+/* ---------- Correspondance de la paie ---------- */
+const CFG_COR = {
+  id: 'correspondance', titre: 'Correspondance de la paie', unite: 'colonne', unites: 'colonnes', type: 'Colonne', fem: true, lignes: () => CORRESP, nomDe: (l) => l.col,
+  // Vue du fichier de paie (Rubriques = vue par rubrique). Les colonnes viennent du fichier : pas de création.
+  filtres: [], vues: [{ id: 'toutes', lib: 'Toutes', f: () => true }],
+  triDefaut: { cle: 'col', sens: 1 }, groupe: (c) => c.rub ? 'Additionnées' : c.ign ? 'Ignorées' : 'À traiter', ordreGroupes: ['À traiter', 'Additionnées', 'Ignorées'],
+  depliable: true, replies: ['Ignorées'], totaux: (ls) => ({ montant: fcfa(ls.reduce((t, l) => t + l.montant, 0)) }),
+  vide: 'Aucune colonne pour l’instant : elles apparaissent avec le premier fichier de paie importé.',
+  long: { id: 'C900', col: 'INDEMNITE DE REPRESENTATION ET DE DEPLACEMENT PROFESSIONNEL EXCEPTIONNEL', rub: 'Frais de mission', ign: false, statut: 'Actif', montant: 1250000 },
+  avis: () => { const n = nbColATraiter(); return n ? `<p class="avis-ref"><span aria-hidden="true">⚠</span> ${n} colonnes du fichier de paie de novembre ne sont ni additionnées ni ignorées : leur montant n’est compté nulle part. <button class="btn petit" type="button" onclick="ouvrirLigne(CORRESP.filter((c) => !c.rub && !c.ign).sort((a, b) => a.col.localeCompare(b.col, 'fr'))[0].id)">Traiter</button></p>` : ''; },
+  colonnes: [
+    { cle: 'col', lib: 'Colonne du fichier de paie', rendu: (c) => `<code class="alias">${esc(c.col)}</code>` },
+    { cle: 'rub', lib: 'Rubrique', rendu: (c) => c.rub ? `<a href="#colonnes">${esc(c.rub)}</a>` : '<span class="sec-i">—</span>' },
+    { cle: 'montant', lib: 'Total novembre', num: true, rendu: (c) => fcfa(c.montant) },
+    { cle: 'statut', lib: 'Statut', rendu: (c) => c.rub ? '<span class="statut actif">Additionnée</span>' : c.ign ? statut('Ignorée') : '<span class="statut manque">À traiter</span>' },
+  ],
+  valider: () => radio('tcor') === 'add' && !$('#fRub').value ? [['#fRub', 'Choisissez la rubrique.']] : !radio('tcor') ? [['#fCor', 'Choisissez quoi faire de cette colonne.']] : [],
+  enregistrer: (c) => { const add = radio('tcor') === 'add'; c.rub = add ? $('#fRub').value : ''; c.ign = !add; c.statut = add ? 'Actif' : 'Ignorée'; return c; },
+  fiche: (c) => ({
+    titre: esc(c.col), sous: `${c.rub ? 'Additionnée dans « ' + esc(c.rub) + ' »' : c.ign ? 'Ignorée' : 'À traiter'} · ${fcfa(c.montant)} en novembre`,
+    corps: `<fieldset id="fCor" class="choix-cor"><legend>Que faire de cette colonne ?</legend>
+        <label class="radio"><input type="radio" name="tcor" value="add" ${c.rub ? 'checked' : ''}> L’additionner dans une rubrique</label>
+        <label class="sous-champ">Rubrique<select id="fRub" onchange="if(this.value)document.querySelector('[name=tcor][value=add]').checked=true"><option value="">— à choisir —</option>${RUBRIQUES.map((r) => `<option ${c.rub === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+        <label class="radio"><input type="radio" name="tcor" value="ign" ${c.ign ? 'checked' : ''}> L’ignorer <span class="aide">retenue sur le net, total ou information</span></label></fieldset>
+      <p class="aide">Plusieurs colonnes peuvent aller dans la même rubrique. Le choix s’applique aux prochains imports, y compris le fichier de novembre en attente.</p>`,
+  }),
+};
+function pageCorrespondance(p) { poser(CFG_COR, p, 'CORRESPONDANCE DE LA PAIE', 'Colonnes du fichier de paie : celles additionnées dans une rubrique, celles ignorées, celles à traiter.', ''); }
+
+/* ---------- Rubriques ---------- */
+const CFG_COL = {
+  id: 'colonnes', titre: 'Rubriques', unite: 'rubrique', unites: 'rubriques', type: 'Rubrique', fem: true, lignes: () => COLONNES, nomDe: (l) => l.lib,
+  // Même traitement que Sites, Services, Postes : ni cartes ni filtres ; natures en lignes dépliables.
+  filtres: [], vues: [{ id: 'toutes', lib: 'Toutes', f: () => true }],
+  vide: 'Aucune rubrique. Créez la première avec « Nouvelle rubrique ».',
+  long: { id: 'K900', lib: 'Indemnité de logement des cadres expatriés en mission de longue durée', nature: 'Paie', unite: 'FCFA', mois: 6, importee: true, statut: 'Actif', moteur: false, alias: ['INDEMNITE LOGEMENT EXPATRIE MISSION LONGUE DUREE'] },
+  triDefaut: { cle: 'lib', sens: 1 }, groupe: (c) => c.nature, ordreGroupes: ['Paie', 'Résultat financier', 'Résultat d’activité', 'Objectif d’activité'],
+  depliable: true, totaux: (ls) => { const v = ls.filter((l) => !l.mois).length; return { statut: v ? `${v} jamais remplie${v > 1 ? 's' : ''}` : '' }; },
+  avis: () => { const n = nbColATraiter(); return n ? `<p class="avis-ref"><span aria-hidden="true">⚠</span> ${n} colonnes du fichier de paie ne sont additionnées dans aucune rubrique (${CORRESP.filter((c) => !c.rub && !c.ign).map((c) => esc(c.col)).join(', ')}). <a class="btn petit" href="#correspondance">Les rattacher</a></p>` : ''; },
+  colonnes: [
+    { cle: 'lib', lib: 'Rubrique', rendu: (c) => `<b>${esc(c.lib)}</b>` }, { cle: 'unite', lib: 'Unité' },
+    { cle: 'mois', lib: 'Mois remplis en 2026', num: true, rendu: (c) => `${c.mois} sur 11` },
+    { cle: 'alias', lib: 'Alimentée par', rendu: (c) => !c.importee ? '<span class="sec-i">Saisie dans l’application</span>' : c.alias.length ? c.alias.map((a) => `<code class="alias">${esc(a)}</code>`).join(' ') : '<span class="statut manque">Aucune colonne de paie</span>' },
+    { cle: 'statut', lib: 'Statut', rendu: (c) => c.statut === 'Vide' ? '<span class="statut manque">Jamais remplie</span>' : statut(c.statut) },
+  ],
+  valider: (c) => c ? [] : [
+    ...(!$('#fNom').value.trim() ? [['#fNom', 'Indiquez le libellé de la rubrique.']] : COLONNES.some((x) => x.lib.toLowerCase() === $('#fNom').value.trim().toLowerCase()) ? [['#fNom', 'Une rubrique porte déjà ce libellé.']] : []),
+    ...(!radio('tnat') ? [['#fNat', 'Choisissez la nature.']] : []),
+    ...(!radio('tuni') ? [['#fUni', 'Choisissez l’unité.']] : []),
+  ],
+  // Modifier les colonnes de paie d'une rubrique = modifier la Correspondance (même donnée, deux entrées).
+  enregistrer: (c) => {
+    if (c) {
+      if (c.importee) {
+        const av = aliasFiche();
+        CORRESP.forEach((x) => { if (x.rub === c.lib && !av.includes(x.col)) { x.rub = ''; x.statut = 'Non reconnue'; } });
+        av.forEach((col) => { const x = CORRESP.find((y) => y.col === col); if (x) Object.assign(x, { rub: c.lib, ign: false, statut: 'Actif' }); else CORRESP.push({ id: nouvelId('C'), col, rub: c.lib, ign: false, statut: 'Actif', montant: 0 }); });
+      }
+      return c;
+    }
+    const nature = radio('tnat');
+    const n = { id: nouvelId('K'), lib: $('#fNom').value.trim(), nature, unite: radio('tuni'), mois: 0, importee: nature === 'Paie', statut: 'Vide', moteur: false, get alias() { return CORRESP.filter((x) => x.rub === this.lib).map((x) => x.col); } };
+    COLONNES.push(n); return n;
+  },
+  confirmerDes: (c) => c.mois ? `Elle a des valeurs sur ${c.mois} mois en 2026 : elles sont gardées, mais la rubrique disparaît de la saisie${c.importee ? ' et ses colonnes de paie ne seront plus additionnées aux prochains imports' : ''}.` : null,
+  fiche: (c) => c ? ({
+    titre: esc(c.lib), sous: `${c.nature} · ${c.unite} · ${c.statut === 'Vide' ? 'Jamais remplie' : c.statut}`,
+    corps: `<fieldset><legend>Remplissage en 2026</legend>${fris(c)}<p class="aide">${c.mois} mois sur 11. Libellé, nature et unité sont fixés à la création ; l’ordre des rubriques se règle dans la feuille Données.</p></fieldset>
+      ${c.importee ? `<fieldset><legend>Colonnes du fichier de paie additionnées</legend>
+        <div class="alias-liste" id="fAlias">${c.alias.map((a) => `<span class="alias">${esc(a)}<button type="button" aria-label="Retirer ${esc(a)}" onclick="retirerAlias(this)">×</button></span>`).join('') || '<span class="sec-i vide">Aucune</span>'}</div>
+        <div class="ajout-alias"><input id="fAliasIn" aria-label="Colonne de paie à ajouter" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();ajouterAlias()}"><button type="button" class="btn petit" onclick="ajouterAlias()">Ajouter</button></div></fieldset>`
+      : `<p class="aide">Renseignée chaque mois dans ${peut('saisie') ? '<a href="#saisie">Renseigner des données</a>' : 'Renseigner des données'}.</p>`}`,
+    pied: c.moteur ? '<span class="sec-i verrou">Utilisée par les indicateurs : ne peut pas être désactivée.</span>' : c.statut === 'Inactif' ? '<button type="button" class="btn" id="fDesactiver">Réactiver</button>' : '<button type="button" class="btn dang" id="fDesactiver">Désactiver</button>',
+  }) : ({
+    titre: 'Nouvelle rubrique', sous: 'Libellé, nature et unité ne pourront plus être changés.',
+    corps: `<label>Libellé *<input id="fNom" autocomplete="off"></label>
+      <fieldset id="fNat" class="radios"><legend>Nature *</legend>${['Paie', 'Résultat financier', 'Résultat d’activité', 'Objectif d’activité'].map((n) => `<label class="radio"><input type="radio" name="tnat" value="${n}"> ${n}</label>`).join('')}</fieldset>
+      <fieldset id="fUni" class="radios"><legend>Unité *</legend>${['FCFA', 'Nombre', 'Jours', 'Heures'].map((u) => `<label class="radio"><input type="radio" name="tuni" value="${u}"> ${u}</label>`).join('')}</fieldset>
+      <p class="aide">Une rubrique de paie se remplit à l’import : rattachez-lui ensuite ses colonnes du fichier de paie.</p>`,
+  }),
+};
+function pageColonnes(p) { poser(CFG_COL, p, 'RUBRIQUES', 'Rubriques de paie et d’activité suivies dans les rapports : d’où elles viennent, ce qui est rempli.', 'Nouvelle rubrique'); }
+
+// Noms lus dans la colonne « Intitulé établissement » du fichier de paie, rattachés à chaque site (alias).
+const ALIAS_SITES = { Douala: ['CFAO DOUALA', 'DLA BASSA'], Yaoundé: ['CFAO YAOUNDE'], Bertoua: ['CFAO BERTOUA'], Ngaoundéré: ['CFAO NGAOUNDERE'], Garoua: ['CFAO GAROUA'], Dehane: ['SITE DEHANE'], Libongo: ['SITE LIBONGO'], Njombe: ['SITE NJOMBE'], Dimon: [], Nkoteng: ['SITE NKOTENG'] };
+const LIGNES_SITES = [...SITES, ['Kribi', 'Agence', 'Inactif']].map(([lib, type, st], i) => ({ id: 'S' + i, lib, type, statut: st || 'Actif', alias: ALIAS_SITES[lib] || ['CFAO KRIBI'], nb: EMPLOYES.filter((e) => e.site === lib).length, comptes: lib === 'Garoua' ? ['Awa BELLO (Garoua)'] : [] }));
+const TYPES_LIB = { Principal: 'Site principal', Agence: 'Agence', Déporté: 'Site déporté' };
+// Noms lus dans la colonne service du fichier de paie, rattachés à chaque service (alias) ; comptes limités à chaque service (périmètres).
+const ALIAS_SERV = { 'Commerce VN': ['VENTE VN'], 'Commerce Pièces': ['PIECES DE RECHANGE', 'MAGASIN PIECES'], 'SAV PL': ['SAV POIDS LOURDS'], Administration: ['ADMINISTRATION GENERALE'], 'Supply Chain': ['LOGISTIQUE'] };
+const DPS = ['Commerce Pièces', 'SAV PL', 'SAV Engins', 'Sites Déportés'];
+const comptesDe = (lib) => COMPTES.filter((c) => c.statut !== 'Inactif' && (c.portee === lib || (c.portee === 'DPS' && DPS.includes(lib)))).map((c) => c.nom);
+const LIGNES_SERV = SERVICES.map((lib, i) => ({ id: 'V' + i, lib, dept: deptDe(lib), productif: PRODUCTIFS.includes(lib) ? 'Oui' : 'Non', statut: 'Actif', alias: ALIAS_SERV[lib] || [], comptes: comptesDe(lib), nb: EMPLOYES.filter((e) => e.service === lib).length }));
+// Les postes naissent de l'import de la paie (colonne « emploi ») ; un poste nouveau arrive « non classé » tant que l'admin ne lui donne pas d'activité.
+const ALIAS_POSTES = { Commercial: ['COMMERCIAL VN', 'ATTACHE COMMERCIAL'], Mécanicien: ['MECANICIEN PL', 'MECANICIEN ENGINS'], 'Chef d’agence': ['CHEF D AGENCE'] };
+const LIGNES_POSTES = [...POSTES, ['Technicien diagnostic', '', 3], ['Gestionnaire de stock', '', 2]].map(([lib, act, nb], i) => ({ id: 'P' + i, lib, act, statut: 'Actif', alias: ALIAS_POSTES[lib] || [], nb: nb ?? EMPLOYES.filter((e) => e.poste === lib).length }));
+const ORGA = {
+  sites: { id: 'org-sites', route: 'sites', titre: 'Sites', unite: 'site', unites: 'sites', type: 'Site', lignes: () => LIGNES_SITES, nomDe: (l) => l.lib,
+    vide: 'Aucun site. Créez le site principal avec « Nouveau site » ; les agences suivent.',
+    long: { id: 'S900', lib: 'Agence portuaire de Douala Bonabéri – zone logistique Nord', type: 'Agence', statut: 'Actif', alias: ['CFAO BONABERI ZONE PORTUAIRE LOGISTIQUE NORD'], nb: 4, comptes: [] },
+    triDefaut: { cle: 'lib', sens: 1 },
+    groupe: (s) => ({ Principal: 'Site principal', Agence: 'Agences', Déporté: 'Sites déportés' })[s.type], ordreGroupes: ['Site principal', 'Agences', 'Sites déportés'],
+    depliable: true, totaux: (ls) => ({ nb: ls.reduce((t, l) => t + l.nb, 0) }),
+    // Établissement inconnu : on crée le site pré-rempli, ou on ajoute le nom à un site existant (sa fiche, « Noms dans le fichier de paie »).
+    avis: () => siteInconnu() ? `<p class="avis-ref"><span aria-hidden="true">⚠</span> <span>Le fichier de paie de novembre contient un établissement rattaché à aucun site : <b>CFAO EDEA</b> (7 salariés). Créez le site, ou ajoutez ce nom à un site existant (bouton « Modifier »).</span> <button class="btn petit" type="button" onclick="creerSitePrerempli()">Créer le site</button></p>` : '',
+    vues: [{ id: 'tous', lib: 'Tous', f: () => true }],
+    // Une dizaine de sites lisibles d'un coup d'œil : ni recherche ni filtre (Genesys Spark, Polaris : filtrer seulement les listes longues).
+    filtres: [],
+    colonnes: [
+      { cle: 'lib', lib: 'Site', rendu: (s) => `<b>${esc(s.lib)}</b>` }, { cle: 'nb', lib: 'Employés actifs', num: true },
+      { cle: 'alias', lib: 'Noms dans le fichier de paie', rendu: (s) => s.alias.length ? s.alias.map((a) => `<code class="alias">${esc(a)}</code>`).join(' ') : '<span class="sec-i">Nom du site seulement</span>' },
+      { cle: 'statut', lib: 'Statut', rendu: (s) => statut(s.statut) },
+    ],
+    valider: () => [
+      ...(!$('#fNom').value.trim() ? [['#fNom', 'Indiquez le nom du site.']] : LIGNES_SITES.some((x) => x.id !== S.choix && x.lib.toLowerCase() === $('#fNom').value.trim().toLowerCase()) ? [['#fNom', 'Un site porte déjà ce nom.']] : []),
+      ...(!radio('tsite') ? [['#fType', 'Choisissez le type du site.']] : []),
+    ],
+    enregistrer: (s) => {
+      const v = { lib: $('#fNom').value.trim(), type: radio('tsite'), alias: aliasFiche() };
+      if (s) return Object.assign(s, v);
+      const n = { id: nouvelId('S'), ...v, statut: 'Actif', nb: 0, comptes: [] }; LIGNES_SITES.push(n); return n;
+    },
+    confirmerDes: (s) => s.nb ? `${s.nb} employés actifs y sont rattachés : ils resteront sur ce site jusqu’à ce que vous les changiez dans Employés. Le site ne sera plus proposé ; les mois passés restent dans les rapports.` : null,
+    fiche: (s) => ({ titre: s ? esc(s.lib) : 'Nouveau site',
+      sous: s ? `${TYPES_LIB[s.type]} · ${s.statut} · ${s.nb} employés actifs${voirEmployes('site', s)}${s.comptes.length ? ` · ${s.comptes.length} compte limité à ce site` : ''}` : 'Les champs marqués * sont obligatoires.',
+      corps: `<label>Nom *<input id="fNom" value="${esc(s?.lib || S.prerempli?.lib || '')}" autocomplete="off"></label>
+        ${s?.comptes.length ? '<p class="aide">Renommer met à jour les droits du compte limité à ce site.</p>' : ''}
+        <fieldset id="fType" class="radios"><legend>Type *</legend>${['Principal', 'Agence', 'Déporté'].map((t) => `<label class="radio"><input type="radio" name="tsite" value="${t}" ${s?.type === t ? 'checked' : ''}> ${TYPES_LIB[t]}</label>`).join('')}
+          <p class="aide">Sert au filtre « Type de site » des rapports.</p></fieldset>
+        <fieldset><legend>Noms dans le fichier de paie</legend>
+          <p class="aide">Valeurs de la colonne « Intitulé établissement » rattachées à ce site, en plus de son nom.</p>
+          <div class="alias-liste" id="fAlias">${(s?.alias || S.prerempli?.alias || []).map((a) => `<span class="alias">${esc(a)}<button type="button" aria-label="Retirer ${esc(a)}" onclick="retirerAlias(this)">×</button></span>`).join('') || '<span class="sec-i vide">Aucun</span>'}</div>
+          <div class="ajout-alias"><input id="fAliasIn" aria-label="Nom à ajouter" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();ajouterAlias()}"><button type="button" class="btn petit" onclick="ajouterAlias()">Ajouter</button></div></fieldset>`,
+      pied: s ? (s.statut === 'Inactif' ? '<button type="button" class="btn" id="fDesactiver">Réactiver</button>' : '<button type="button" class="btn dang" id="fDesactiver">Désactiver</button>') : '' }) },
+  services: { id: 'org-services', route: 'services', titre: 'Services', unite: 'service', unites: 'services', type: 'Service', lignes: () => LIGNES_SERV, nomDe: (l) => l.lib,
+    // Même traitement que Sites (§6.7) : liste courte, ni cartes ni filtres ; départements en lignes dépliables comme la Répartition.
+    filtres: [], vues: [{ id: 'tous', lib: 'Tous', f: () => true }],
+    vide: 'Aucun service. Créez le premier avec « Nouveau service » ; son département se crée en même temps.',
+    long: { id: 'V900', lib: 'Service après-vente des engins de manutention et chariots élévateurs', dept: 'Equipement', productif: 'Oui', statut: 'Actif', alias: ['SAV ENGINS DE MANUTENTION ET CHARIOTS ELEVATEURS'], comptes: [], nb: 6 },
+    triDefaut: { cle: 'lib', sens: 1 }, groupe: (s) => s.dept, ordreGroupes: Object.keys(DEPARTEMENTS),
+    depliable: true, totaux: (ls) => ({ nb: ls.reduce((t, l) => t + l.nb, 0), productif: ((n) => n ? `${n} productif${n > 1 ? 's' : ''}` : '')(ls.filter((l) => l.productif === 'Oui').length) }),
+    // Sans le droit de saisie (page Employés interdite), l'avis informe sans lien.
+    avis: () => { const n = EMPLOYES.filter((e) => !e.service).length; return n ? `<p class="avis-ref"><span aria-hidden="true">⚠</span> ${n} employés n’ont pas de service : ils n’apparaissent dans aucun rapport par service.${peut('saisie') ? ' <a class="btn petit" href="#employes?vue=completer">Les rattacher</a>' : ' Un compte qui gère les employés peut les rattacher.'}</p>` : ''; },
+    colonnes: [
+      { cle: 'lib', lib: 'Service', rendu: (s) => `<b>${esc(s.lib)}</b>` }, { cle: 'productif', lib: 'Productif' }, { cle: 'nb', lib: 'Employés actifs', num: true },
+      { cle: 'alias', lib: 'Noms dans le fichier de paie', rendu: (s) => s.alias.length ? s.alias.map((a) => `<code class="alias">${esc(a)}</code>`).join(' ') : '<span class="sec-i">Nom du service seulement</span>' },
+      { cle: 'statut', lib: 'Statut', rendu: (s) => statut(s.statut) },
+    ],
+    valider: () => [
+      ...(!$('#fNom').value.trim() ? [['#fNom', 'Indiquez le nom du service.']] : LIGNES_SERV.some((x) => x.id !== S.choix && x.lib.toLowerCase() === $('#fNom').value.trim().toLowerCase()) ? [['#fNom', 'Un service porte déjà ce nom.']] : []),
+      ...(!$('#fDept').value ? [['#fDept', 'Choisissez le département.']] : $('#fDept').value === '+' && !$('#fDeptNouv').value.trim() ? [['#fDeptNouv', 'Indiquez le nom du nouveau département.']] : []),
+    ],
+    enregistrer: (s) => {
+      let dept = $('#fDept').value; if (dept === '+') { dept = $('#fDeptNouv').value.trim(); DEPARTEMENTS[dept] ||= []; }
+      const v = { lib: $('#fNom').value.trim(), dept, productif: $('#fProd').checked ? 'Oui' : 'Non', alias: aliasFiche() };
+      if (s) return Object.assign(s, v);
+      const n = { id: nouvelId('V'), ...v, statut: 'Actif', comptes: [], nb: 0 }; LIGNES_SERV.push(n); return n;
+    },
+    confirmerDes: (s) => s.nb ? `${s.nb} employés actifs y sont rattachés : ils resteront dans ce service jusqu’à ce que vous les changiez dans Employés. Le service ne sera plus proposé ; les mois passés restent dans les rapports.${s.comptes.length ? ` ${s.comptes.length} compte(s) limité(s) à ce service ne verront plus de nouvelles données.` : ''}` : null,
+    fiche: (s) => ({ titre: s ? esc(s.lib) : 'Nouveau service',
+      sous: s ? `${esc(s.dept)} · ${s.statut} · ${s.nb} employés actifs${voirEmployes('service', s)}${s.comptes.length ? ` · ${s.comptes.length} compte${s.comptes.length > 1 ? 's' : ''} limité${s.comptes.length > 1 ? 's' : ''} à ce service` : ''}` : 'Les champs marqués * sont obligatoires.',
+      corps: `<label>Nom *<input id="fNom" value="${esc(s?.lib || '')}" autocomplete="off"></label>
+        ${s?.comptes.length ? `<p class="aide">Renommer met à jour les droits de : ${s.comptes.map(esc).join(', ')}.</p>` : ''}
+        <label>Département *<select id="fDept" onchange="document.getElementById('fDeptNouvL').hidden = this.value !== '+'"><option value="">— à choisir —</option>${Object.keys(DEPARTEMENTS).map((d) => `<option ${s?.dept === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}<option value="+">+ Nouveau département</option></select></label>
+        <label id="fDeptNouvL" hidden>Nom du nouveau département *<input id="fDeptNouv" autocomplete="off"></label>
+        <label class="case"><input type="checkbox" id="fProd" ${s?.productif === 'Oui' ? 'checked' : ''}> Service productif <span class="aide">compte dans la productivité des ateliers</span></label>
+        <fieldset><legend>Noms dans le fichier de paie</legend>
+          <p class="aide">Valeurs de la colonne service du fichier de paie rattachées à ce service, en plus de son nom.</p>
+          <div class="alias-liste" id="fAlias">${(s?.alias || []).map((a) => `<span class="alias">${esc(a)}<button type="button" aria-label="Retirer ${esc(a)}" onclick="retirerAlias(this)">×</button></span>`).join('') || '<span class="sec-i vide">Aucun</span>'}</div>
+          <div class="ajout-alias"><input id="fAliasIn" aria-label="Nom à ajouter" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();ajouterAlias()}"><button type="button" class="btn petit" onclick="ajouterAlias()">Ajouter</button></div></fieldset>`,
+      pied: s ? (s.statut === 'Inactif' ? '<button type="button" class="btn" id="fDesactiver">Réactiver</button>' : '<button type="button" class="btn dang" id="fDesactiver">Désactiver</button>') : '' }) },
+  postes: { id: 'org-postes', route: 'postes', titre: 'Postes', unite: 'poste', unites: 'postes', type: 'Poste', lignes: () => LIGNES_POSTES, nomDe: (l) => l.lib,
+    // Même traitement que Sites et Services (§6.6-6.7) ; groupes par activité, « Non classés » en tête.
+    filtres: [], vues: [{ id: 'tous', lib: 'Tous', f: () => true }],
+    vide: 'Aucun poste pour l’instant : ils arrivent avec le fichier de paie (colonne « emploi »).',
+    long: { id: 'P900', lib: 'Responsable administration des ventes et du recouvrement clients grands comptes', act: 'Front office', statut: 'Actif', alias: ['RESP ADV ET RECOUVREMENT GRANDS COMPTES'], nb: 1 },
+    triDefaut: { cle: 'lib', sens: 1 }, groupe: (s) => s.act || 'Non classés', ordreGroupes: ['Non classés', 'Front office', 'Back office'],
+    depliable: true, totaux: (ls) => ({ nb: ls.reduce((t, l) => t + l.nb, 0) }),
+    avis: () => { const n = LIGNES_POSTES.filter((l) => !l.act).length; return n ? `<p class="avis-ref"><span aria-hidden="true">⚠</span> ${n} postes arrivés avec la paie de novembre n’ont pas d’activité : leurs employés ne comptent ni en front ni en back office. <button class="btn petit" type="button" onclick="ouvrirLigne(LIGNES_POSTES.filter((l) => !l.act).sort((a, b) => a.lib.localeCompare(b.lib, 'fr'))[0].id)">Classer</button></p>` : ''; },
+    colonnes: [
+      { cle: 'lib', lib: 'Poste', rendu: (s) => `<b>${esc(s.lib)}</b>` }, { cle: 'nb', lib: 'Employés actifs', num: true },
+      { cle: 'alias', lib: 'Noms dans le fichier de paie', rendu: (s) => s.alias.length ? s.alias.map((a) => `<code class="alias">${esc(a)}</code>`).join(' ') : '<span class="sec-i">Nom du poste seulement</span>' },
+      { cle: 'statut', lib: 'Statut', rendu: (s) => s.act ? statut(s.statut) : '<span class="statut manque">À classer</span>' },
+    ],
+    valider: () => [
+      ...(!$('#fNom').value.trim() ? [['#fNom', 'Indiquez l’intitulé du poste.']] : LIGNES_POSTES.some((x) => x.id !== S.choix && x.lib.toLowerCase() === $('#fNom').value.trim().toLowerCase()) ? [['#fNom', 'Un poste porte déjà cet intitulé.']] : []),
+      ...(!radio('tact') ? [['#fAct', 'Choisissez l’activité du poste.']] : []),
+    ],
+    enregistrer: (s) => Object.assign(s, { lib: $('#fNom').value.trim(), act: radio('tact'), alias: aliasFiche() }),
+    confirmerDes: (s) => s.nb ? `${s.nb} employés actifs occupent ce poste : ils le gardent jusqu’à ce que vous les changiez dans Employés. Le poste ne sera plus proposé ; les mois passés restent dans les rapports.` : null,
+    fiche: (s) => ({ titre: esc(s.lib),
+      sous: `${s.act || 'Non classé'} · ${s.statut} · ${s.nb} employés actifs`,
+      corps: `<label>Intitulé *<input id="fNom" value="${esc(s.lib)}" autocomplete="off"></label>
+        <fieldset id="fAct" class="radios"><legend>Activité *</legend>${['Front office', 'Back office'].map((a) => `<label class="radio"><input type="radio" name="tact" value="${a}" ${s.act === a ? 'checked' : ''}> ${a}</label>`).join('')}
+          <p class="aide">Range les employés de ce poste en front ou back office dans les rapports.</p></fieldset>
+        <fieldset><legend>Noms dans le fichier de paie</legend>
+          <p class="aide">Valeurs de la colonne « emploi » du fichier de paie rattachées à ce poste, en plus de son intitulé.</p>
+          <div class="alias-liste" id="fAlias">${s.alias.map((a) => `<span class="alias">${esc(a)}<button type="button" aria-label="Retirer ${esc(a)}" onclick="retirerAlias(this)">×</button></span>`).join('') || '<span class="sec-i vide">Aucun</span>'}</div>
+          <div class="ajout-alias"><input id="fAliasIn" aria-label="Nom à ajouter" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();ajouterAlias()}"><button type="button" class="btn petit" onclick="ajouterAlias()">Ajouter</button></div></fieldset>`,
+      pied: s.statut === 'Inactif' ? '<button type="button" class="btn" id="fDesactiver">Réactiver</button>' : '<button type="button" class="btn dang" id="fDesactiver">Désactiver</button>' }) },
+};
+/* « Voir » : la liste des Employés filtrée sur ce site ou ce service (seulement avec le droit de gérer les employés). */
+const voirEmployes = (cle, l) => peut('saisie') && l.nb ? ` <a href="#employes?${cle}=${encodeURIComponent(l.lib)}">Voir</a>` : '';
+function creerSitePrerempli() { quitterFiche(() => { S.choix = 'nouveau'; S.prerempli = { lib: 'Edea', alias: ['CFAO EDEA'] }; S.surligne = null; rendre(); focusFiche(); }); }
+function ouvrirLigne(id) { quitterFiche(() => { S.choix = id; S.surligne = null; rendre(); focusFiche(); }); }
+function pageSites(p) { poser(ORGA.sites, p, 'SITES', 'Site principal, agences et sites déportés.', 'Nouveau site'); }
+function pageServices(p) { poser(ORGA.services, p, 'SERVICES', 'Services rangés par département ; ils servent aux rapports et aux droits.', 'Nouveau service'); }
+function pagePostes(p) { poser(ORGA.postes, p, 'POSTES', 'Intitulés de poste reçus avec la paie, et leur activité (front ou back office).', ''); }
+
+/* ---------- Renseigner des données (écran validé, option B) + frise de l'année ---------- */
+function pageSaisie(p) {
+  const m = Number(p.get('mois') || S.moisSaisie || moisUrgent()); S.moisSaisie = m;
+  const per = `${MOIS_LONG[m - 1]} ${S.annee}`; const e = etatMois(m - 1);
+  const ic = { r: '✓', c: '⛔', m: '⚠', f: '·' };
+  const frise = `<div class="frise-annee" role="group" aria-label="Mois de ${S.annee}">${MOIS.map((x, i) => `<button type="button" data-mois="${i + 1}" aria-pressed="${i + 1 === m}"><b>${x}</b><span class="${etatMois(i)}">${ic[etatMois(i)]} ${libMois(i)}</span></button>`).join('')}</div>`;
+  const ok = (cond) => (cond ? 'ok' : 'vide');
+  const lignes = [['Résultats financiers', ok(e === 'r'), 'les résultats financiers'], ['Résultats d’activité', ok(e === 'r' || (e === 'm' && m === 10)), 'les résultats d’activité'], ['Objectifs financiers', ok(!vierge()), 'les objectifs financiers'], ['Objectifs d’activité', ok(!vierge()), 'les objectifs d’activité'], ['Budgets', ok(e === 'r' || (e === 'm' && m === 10)), 'les budgets']];
+  const nCol = nbColATraiter();
+  $('#app').innerHTML = entete('RENSEIGNER DES DONNÉES', 'Choisissez un mois : son état, puis ce qu’il reste à renseigner.', `<label style="display:flex;gap:6px;align-items:center">Année <select id="annee"><option ${S.annee === 2026 ? 'selected' : ''}>2026</option><option ${S.annee === 2025 ? 'selected' : ''}>2025</option></select></label>`)
+    + frise
+    + (peut('ref') && nCol && S.annee === 2026 ? `<p class="avis-ref"><span aria-hidden="true">⚠</span> ${nCol} colonnes du fichier de paie ne vont dans aucune rubrique (${CORRESP.filter((c) => !c.rub && !c.ign).map((c) => esc(c.col)).join(', ')}). <a class="btn petit" href="#correspondance">Rattacher</a></p>` : '')
+    + donneesDuMois(m, e, per, lignes);
+  document.querySelectorAll('[data-mois]').forEach((b) => b.onclick = () => { location.hash = 'saisie?mois=' + b.dataset.mois; });
+  $('#annee').onchange = (ev) => { S.annee = +ev.target.value; S.moisSaisie = null; history.replaceState(null, '', '#saisie'); rendre(); $('#annee').focus(); };
+}
+
+/* Un seul tableau « Données du mois » : paie (ex-Imports) + données de pilotage, groupés ; une action par ligne. */
+function donneesDuMois(m, e, per, lignes) {
+  const nom = `BrutFinal${String(m).padStart(2, '0')}${String(S.annee).slice(2)}.CSV`;
+  const recu = `05/${String(m % 12 + 1).padStart(2, '0')}/${m === 12 ? S.annee + 1 : S.annee}`;
+  const autres = '<span class="sec">Autres moyens : <button type="button" class="btn lien">saisir dans l’application</button> · <button type="button" class="btn lien">modèle Excel vide</button></span>';
+  const pp = S.annee === 2026 && m === 11 && paiePb();
+  const paie = e === 'f' && !pp ? ['manque', 'À recevoir', `Aucun fichier pour l’instant ; il apparaîtra dès son dépôt dans le dossier de paie.${autres}`, '<button type="button" class="btn prim petit">⭱ Importer l’export de paie</button>']
+    : pp ? [pp.statut, pp.lib, `${nom} · reçu le ${recu} · ${pp.detail}`, `<a class="btn prim petit" href="${LIEN_PAIE}">${pp.action}</a>`]
+    : ['actif', 'Intégrée', `${nom} · reçu le ${recu} · 165 lignes${m === 9 && S.annee === 2026 ? '<span class="sec">Remplace l’envoi du 02/10/2026 (fichier précédent conservé dans le rapport)</span>' : ''}`, '<button type="button" class="btn petit">Voir le rapport</button>'];
+  // Une seule action principale (rouge) : la plus urgente du mois.
+  const paieUrgente = paie[0] !== 'actif';
+  const premiere = (lignes.find((l) => l[1] !== 'ok') || [])[0];
+  const moisDe = de(per.toLowerCase());
+  const rangs = [`<tr class="groupe"><th scope="rowgroup" colspan="4">Paie</th></tr>`,
+    `<tr><th scope="row">Paie du mois</th><td><span class="statut ${paie[0]}">${paie[1]}</span></td><td>${paie[2]}</td><td>${paie[3]}</td></tr>`,
+    `<tr class="groupe"><th scope="rowgroup" colspan="4">Pilotage</th></tr>`,
+    ...lignes.map(([t, st, a]) => `<tr><th scope="row">${t}</th><td><span class="statut ${st === 'ok' ? 'actif' : 'manque'}">${st === 'ok' ? 'Renseigné' : 'À renseigner'}</span></td><td>${st === 'ok' ? '' : t === 'Budgets' && !vierge() ? 'Ceux du mois précédent pourront servir de point de départ.' : ''}</td><td><button type="button" class="btn ${!paieUrgente && t === premiere ? 'prim' : ''} petit">${st === 'ok' ? 'Modifier' : 'Saisir'} ${a} ${moisDe} →</button></td></tr>`)];
+  const faits = (paie[0] === 'actif' ? 1 : 0) + lignes.filter((l) => l[1] === 'ok').length;
+  return `<section class="bloc"><h2>Données du mois — ${per} <span class="niv ${faits === lignes.length + 1 ? 'ok' : 'att'}">${faits} sur ${lignes.length + 1}</span></h2>
+    <table class="dense donnees-mois"><caption class="sr">Données ${moisDe} : paie et pilotage</caption><thead><tr><th scope="col">Données</th><th scope="col" class="libelle">État</th><th scope="col" class="libelle">Détail</th><th scope="col"><span class="sr">Action</span></th></tr></thead><tbody>${rangs.join('')}</tbody></table></section>`;
+}
+
+/* ---------- Données : feuille actuelle à l'identique (donnees-reel.js), sous le fil d'Ariane ---------- */
+function pageDonnees() { pageReelle(window.DON_REEL, 'Données (écran actuel)', 'DONNÉES'); }
+
+/* ---------- Démarrage ---------- */
+/* Cas « tout est à jour » : les employés sans service, postes non classés et colonnes à traiter sont réglés ; les autres cas les remettent. */
+const A_REGLER = { emp: EMPLOYES.filter((e) => !e.service).map((e) => e.id), postes: LIGNES_POSTES.filter((l) => !l.act).map((l) => l.id), cor: CORRESP.filter((c) => !c.rub && !c.ign).map((c) => c.id) };
+function appliquerCas() {
+  const a = ajour();
+  A_REGLER.emp.forEach((id) => { EMPLOYES.find((x) => x.id === id).service = a ? 'Commerce VN' : ''; });
+  A_REGLER.postes.forEach((id) => { LIGNES_POSTES.find((x) => x.id === id).act = a ? 'Back office' : ''; });
+  A_REGLER.cor.forEach((id) => { const c = CORRESP.find((x) => x.id === id); c.ign = a; c.statut = a ? 'Ignorée' : 'Non reconnue'; });
+}
+$('#scImport').onchange = (e) => { S.import = e.target.value; appliquerCas(); S.choix = null; S.modif = false; rendre(); };
+$('#scDroits').onchange = (e) => { S.droits = e.target.value; S.choix = null; S.modif = false; rendre(); };
+$('#scEtat').onchange = (e) => { S.etat = e.target.value; S.choix = null; S.modif = false; rendre(); };
+/* Changement d'adresse (fil d'Ariane, sélecteur, « Voir », avis, retour du navigateur) : une fiche modifiée demande confirmation avant d'être quittée. */
+let routePrec = '', hashPrec = location.hash;
+window.addEventListener('hashchange', () => {
+  const cible = location.hash; const page = lireRoute().page;
+  if (S.modif && S.choix) {
+    history.replaceState(null, '', hashPrec || '#vue'); // on reste sur la page tant que l'utilisateur n'a pas choisi
+    quitterFiche(() => { S.choix = null; location.hash = cible; });
+    return;
+  }
+  if (page !== routePrec) { S.choix = null; S.modif = false; S.menu = null; if (S.replies[page]) delete S.replies[page]; }
+  if (page !== 'saisie') { S.moisSaisie = null; S.annee = 2026; }
+  routePrec = page; rendre(); hashPrec = location.hash; window.scrollTo(0, 0);
+});
+routePrec = lireRoute().page;
+rendre();
+</script>
+</body>
+</html>

@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import { expect, type Page, test } from '@playwright/test'
-import { compte } from './outils'
+import { compte, ONGLETS, reinitialiserFiltres, TOUS_SERVICES, verifierServices } from './outils'
 
-const BASE_ONGLETS = ['Résumé', 'Graphes', 'Annuel', 'Mensuel', 'Individuel']
-const TOUS = ['Administration', 'Commerce Pièces', 'Commerce VN', 'Pneumatique', 'SAV Engins', 'SAV PL', 'Sites Déportés']
+const BASE_ONGLETS = ONGLETS
+const TOUS = TOUS_SERVICES
 
 type Profil = { identifiant: string; admin?: boolean; nominatif: boolean; services: string[] }
 const PROFILS: Profil[] = [
@@ -11,7 +11,7 @@ const PROFILS: Profil[] = [
   { identifiant: 'rh.partenaire', admin: true, nominatif: true, services: TOUS },
   { identifiant: 'drh', nominatif: true, services: TOUS },
   { identifiant: 'dop', nominatif: true, services: TOUS },
-  { identifiant: 'dps', nominatif: false, services: ['Commerce Pièces', 'SAV Engins', 'SAV PL', 'Sites Déportés'] },
+  { identifiant: 'dps', nominatif: false, services: ['Commerce Pièces', 'SAV Chariot', 'SAV Engins', 'SAV PL', 'Sites Déportés'] },
   { identifiant: 'commerce.vn', nominatif: false, services: ['Commerce VN'] },
   { identifiant: 'pneumatique', nominatif: false, services: ['Pneumatique'] },
   { identifiant: 'sav.pl', nominatif: false, services: ['SAV PL'] },
@@ -29,15 +29,15 @@ async function connecter(page: Page, identifiant: string) {
 }
 
 const onglets = (page: Page) => page.getByRole('navigation', { name: 'Rapports' }).getByRole('link')
-const optionsService = (page: Page) => page.getByRole('combobox', { name: 'Service' }).locator('option')
 
 for (const p of PROFILS) {
   test(`${p.identifiant} : parcours complet`, async ({ page }) => {
+    test.setTimeout(90_000)
     const erreurs: string[] = []
     page.on('pageerror', (e) => erreurs.push(e.message))
     await connecter(page, p.identifiant)
 
-    const attendus = p.nominatif ? BASE_ONGLETS : BASE_ONGLETS.slice(0, 4)
+    const attendus = p.nominatif ? BASE_ONGLETS : BASE_ONGLETS.slice(0, 3)
     await expect(onglets(page)).toHaveText(p.admin ? [...attendus, 'Administration'] : attendus)
     // Résumé chargé d'abord (sinon un compte à 0 passe avant l'affichage) ; badge « partiel » toléré après les saisies incomplètes
     const tuile = (titre: RegExp) => page.locator('.tuile .micro', { hasText: titre })
@@ -46,25 +46,22 @@ for (const p of PROFILS) {
     await expect(tuile(/^Marge(partiel)?$/)).toHaveCount(p.nominatif ? 1 : 0)
     await expect(tuile(/^Chiffre d’affaires(partiel)?$/)).toHaveCount(p.nominatif ? 1 : 0)
 
-    for (const rapport of ['Graphes', 'Annuel', 'Mensuel']) {
+    for (const rapport of ['Graphes', 'Répartition des charges']) {
       await page.getByRole('link', { name: rapport, exact: true }).click()
       await expect(page.getByRole('alert')).toHaveCount(0)
     }
-    await expect(optionsService(page)).toHaveText(['Tous', ...p.services])
-    await expect(page.getByRole('heading', { name: '1. Reporting global' })).toBeVisible()
-    for (const s of p.services) {
-      await page.getByRole('combobox', { name: 'Service' }).selectOption({ label: s })
-      await expect(page.getByRole('heading', { name: '1. Reporting global' })).toBeVisible()
-    }
+    await verifierServices(page, p.services)
+    await expect(page.locator('#contenu')).toBeVisible()
 
     await page.goto('individuel')
     if (p.nominatif) {
       await expect(page.getByRole('region', { name: 'Reporting individuel' })).toBeVisible()
-      // Filtres partagés entre pages : le service choisi sur Mensuel masquerait EMP015
-      await page.getByRole('button', { name: 'Réinitialiser les filtres' }).click()
+      // Filtres partagés entre pages : un service choisi sur Répartition masquerait EMP015
+      await reinitialiserFiltres(page)
       await page.getByRole('combobox', { name: 'Employé' }).fill('EMP015')
       await page.locator('li[role=option]').first().click()
-      await expect(page.getByText(/Employé retenu : .*EMP015/)).toBeVisible()
+      await expect(page.getByRole('combobox', { name: 'Employé' })).toHaveValue(/\(EMP015\)$/)
+      await expect(page.getByRole('definition').filter({ hasText: /^EMP015$/ })).toBeVisible()
     } else {
       // Page non accordée : redirection vers le résumé (pas de 403 affiché)
       await expect(page).toHaveURL(/resume$/)

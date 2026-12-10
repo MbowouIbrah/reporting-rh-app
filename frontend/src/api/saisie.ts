@@ -57,10 +57,44 @@ export interface Lot {
   nb_lignes: number
   nb_bloquants: number
   nb_avert: number
+  /** Réception du fichier (ISO). */
+  cree_le?: string | null
   stats: Record<string, unknown> | null
   /** Envoi manuel ou fichier déposé dans le dossier de paie. */
   origine?: 'manuel' | 'dossier'
+  /** Mois de paie lu dans le fichier, en clair (« août 2026 ») ; absent sans mois lisible. */
+  mois?: string | null
+  /** Informations sur le fichier entier, sans point d'attention (ex. encodage Latin-1). */
+  avis?: { code: string; message: string }[]
+  /** Mois confirmé par l'admin (le nom du fichier en indiquait un autre). */
+  mois_confirme?: boolean
 }
+
+/** Option d'un problème de fichier : `lire` (mois donné), `autre_mois` (mois à choisir), écarter, garder, remplacer. */
+export interface OptionFichier {
+  action: 'lire' | 'autre_mois' | 'ecarter' | 'garder' | 'remplacer'
+  libelle: string
+  annee?: number
+  mois?: number
+}
+
+/** Problème du fichier entier (groupe 0) : le fichier n'est pas lu tant que l'admin n'a pas choisi. */
+export interface ProblemeFichier {
+  code: 'FICHIER_ILLISIBLE' | 'MOIS_DIFFERENT' | 'MOIS_A_CONFIRMER' | 'SECOND_FICHIER'
+  titre: string
+  phrase: string
+  indices: string[]
+  proposition: string | null
+  conseil: string | null
+  options: OptionFichier[]
+  annee: number | null
+  mois: number | null
+  /** Second fichier du mois : lot en cours de contrôle (« Garder » y ramène, « Remplacer » l'abandonne). */
+  autre_lot_id?: number | null
+}
+
+/** Problème de fichier porté par un lot du dossier de paie (lot non lu). */
+export const problemeDuLot = (l: Lot) => (l.stats?.fichier as ProblemeFichier | undefined) ?? undefined
 
 export interface Changement {
   colonne: string
@@ -87,11 +121,18 @@ export interface Apercu {
   identique: number
   effaces: number
   nouveaux_salaries: string[]
+  /** Valeurs ajoutées aux listes (départements d'abord), créées à l'intégration ; `precision` : type de site,
+   *  activité de l'emploi ou département du service. */
+  creations?: { liste: string; valeur: string; precision: string | null }[]
   employes: { total: number; nouveaux: number; existants: number }
   total_lot: string
   /** Présents le mois précédent, absents du lot (100 premiers). */
-  absents: { annee: number; mois: number; matricule: string; nom: string }[]
+  absents: { annee: number; mois: number; matricule: string; nom: string; sortie?: boolean }[]
+  /** Absents sans décision (oubli ou départ ?) ; les sorties confirmées au contrôle sont comptées à part. */
   nb_absents: number
+  nb_sorties?: number
+  /** Fichier de paie complet : absents décidés au contrôle (colonne Décision). */
+  mouvements?: boolean
   lignes: LigneApercu[]
 }
 
@@ -105,15 +146,32 @@ export interface AnomalieLot {
   /** Employé de la ligne : nom du fichier, sinon celui déjà enregistré ; absents pour une ligne d'en-tête. */
   matricule?: string | null
   nom?: string | null
-  /** Aide à la décision : lignes du doublon, valeur du mois précédent, liste où ajouter une valeur inconnue. */
+  /** Aide à la décision : lignes du doublon, valeur du dernier mois enregistré, liste où ajouter une valeur inconnue. */
   proposition?: {
     lignes?: number[]; valeur?: string; periode?: string; dimension?: string
     /** Valeur inconnue : valeur existante la plus ressemblante, proposée en remplacement. */
     proche?: string
     /** Nombre mal écrit : lecture(s) devinée(s), deux si le séparateur est ambigu. */
-    corrections?: { valeur: string; libelle: string }[]
+    corrections?: { valeur: string; libelle: string; sur?: boolean }[]
+    /** Montant ambigu : montant du même salarié au dernier mois enregistré (cité, jamais recommandé). */
+    avant?: { valeur: string; periode: string }
+    /** Emploi nouveau ou sans activité : activité majoritaire des emplois du département (§9.4) ;
+     *  `salaries` : à défaut, activité déjà enregistrée des salariés de l'emploi. */
+    activite?: { valeur: string; part: number; departement: string | null; sur: boolean; salaries?: number }
+    /** Service inconnu : départements où le rattacher (liste vide possible) et celui que le fichier lui donne (§16) ;
+     *  `departement_nouveau` : département du fichier absent de la liste, proposé à la création ;
+     *  `longueur_max` : longueur maximale d'un nom de département. */
+    departements?: string[]; departement?: string; departement_nouveau?: string; longueur_max?: number
+    /** Anciens noms (normalisés) des départements actifs -> libellé actuel. */
+    anciens_noms?: Record<string, string>
     /** Noms et matricules : noms du fichier, nom enregistré, employé connu le plus probable. */
     noms?: string[]; enregistre?: string | null; employe?: { matricule: string; nom: string }
+    /** Mutation : mois de la ligne ; emploi changé en même temps (la mutation est alors probable). */
+    mois?: string; emploi?: { avant: string; apres: string }
+    /** Absent : plus de 10 % des salariés du mois précédent manquent, le fichier semble incomplet. */
+    incomplet?: boolean
+    /** Absent : des lignes illisibles du fichier le concernent peut-être, la sortie n'est pas recommandée. */
+    incertain?: boolean
   } | null
 }
 
@@ -162,21 +220,29 @@ export const creerLotSaisie = (brouillon_id: string, annee: number, mois: number
   api<Lot>('/donnees/lots', json({ brouillon_id, annee, mois, lignes }))
 
 /** `reprise` : réponse au refus 409 d'un fichier déjà en vérification avec des modifications enregistrées. */
-export function envoyerFichier(f: File, reprise?: 'reprendre' | 'recommencer', periode?: { annee: number; mois: number }) {
+export function envoyerFichier(f: File, reprise?: 'reprendre' | 'recommencer', periode?: { annee: number; mois: number; confirme?: boolean }) {
   const fd = new FormData()
   fd.append('fichier', f)
-  return api<Lot>(reprise || periode ? `/imports${qs({ reprise, ...periode })}` : '/imports', { method: 'POST', body: fd })
+  const confirme = periode?.confirme ? 'true' : undefined
+  return api<Lot>(reprise || periode ? `/imports${qs({ reprise, annee: periode?.annee, mois: periode?.mois, confirme })}` : '/imports', { method: 'POST', body: fd })
 }
+
+/** Choix sur un fichier du dossier non lu ; renvoie le lot obtenu (nouveau lot si le fichier est lu). */
+export const deciderFichier = (id: number, choix: { action: string; annee?: number; mois?: number }) =>
+  api<Lot>(`/imports/${id}/fichier`, json(choix))
 
 export const lireLot = (id: number) => api<Lot>(`/imports/${id}`)
 
-/** État d'un fichier du dossier de paie : à analyser, en vérification, importé, annulé, mois à choisir, trop gros. */
-export type EtatFichier = 'a_traiter' | 'en_verification' | 'importe' | 'annule' | 'mois_introuvable' | 'trop_volumineux'
+/** État d'un fichier reçu par le dossier de paie : à analyser, en vérification, importé, annulé, mois à choisir. */
+export type EtatFichier = 'a_traiter' | 'en_verification' | 'fichier_a_regler' | 'importe' | 'annule' | 'mois_introuvable'
 
 export interface FichierDossier {
+  /** Fichier reçu (coffre) : le dépôt est vidé dès la réception. */
+  id: number
   nom: string
   taille: number
-  modifie_le: string
+  /** « Reçu le » : réception du fichier par le dossier de paie (ISO). */
+  recu_le: string
   annee: number | null
   mois: number | null
   etat: EtatFichier
@@ -189,6 +255,37 @@ export interface DossierPaie {
   fichiers: FichierDossier[]
 }
 
+/** Fichier du dossier de paie qui attend l'admin : `action` est le libellé du bouton de l'alerte. */
+export interface ImportATraiter {
+  id: number
+  fichier_nom: string
+  statut: 'pret' | 'rejete'
+  /** Mois de paie lu dans le fichier (« août 2026 ») ; null s'il n'est pas lisible. */
+  mois?: string | null
+  nb_bloquants?: number
+  code: ProblemeFichier['code'] | null
+  raison: string
+  /** Phrase du problème du fichier entier (serveur) ; null hors problème de fichier. */
+  phrase?: string | null
+  /** Second fichier du mois : lot en cours de contrôle que « Remplacer » abandonnerait. */
+  autre_lot_id?: number | null
+  action: string
+  /** Réception du fichier (ISO). */
+  recu_le?: string | null
+  /** Dernier mois intégré (« juillet 2026 ») : les rapports restent dessus ; null s'il n'y en a pas. */
+  dernier_mois?: string | null
+}
+
+/** Imports à traiter (alerte en haut des pages) ; relus chaque minute et à chaque changement de page. */
+export const useImportsATraiter = (actif: boolean, intervalle = 60_000) =>
+  useQuery({
+    queryKey: ['saisie', 'a-traiter'],
+    queryFn: () => api<ImportATraiter[]>('/imports/a-traiter'),
+    enabled: actif,
+    refetchInterval: intervalle,
+    retry: false,
+  })
+
 export const useFichiersDossier = () =>
   useQuery({
     queryKey: ['saisie', 'dossier'],
@@ -197,9 +294,9 @@ export const useFichiersDossier = () =>
     retry: queryRetry,
   })
 
-/** Analyse un fichier du dossier maintenant ; `periode` : mois choisi quand le nom du fichier n'en donne pas. */
-export const analyserFichierDossier = (nom: string, periode?: { annee: number; mois: number }) =>
-  api<Lot>(`/imports/dossier/${encodeURIComponent(nom)}${periode ? qs({ ...periode }) : ''}`, { method: 'POST' })
+/** Analyse maintenant un fichier reçu par le dossier ; `periode` : mois choisi quand le nom du fichier n'en donne pas. */
+export const analyserFichierDossier = (id: number, periode?: { annee: number; mois: number }) =>
+  api<Lot>(`/imports/recus/${id}${periode ? qs({ ...periode }) : ''}`, { method: 'POST' })
 
 export const lireApercu = (id: number) => api<Apercu>(`/imports/${id}/apercu`)
 export const lireAnomalies = (id: number, gravite?: string) =>
@@ -214,7 +311,7 @@ export const retirerLigne = (id: number, num: number) => api<Lot>(`/imports/${id
 /** Toutes les décisions de l'écran Vérification, enregistrées ensemble. */
 export interface Decisions {
   lignes: Record<number, Record<string, string | null>>
-  ajouts: { dimension: string; valeur: string; type_site: string | null; activite?: string | null }[]
+  ajouts: { dimension: string; valeur: string; type_site: string | null; activite?: string | null; departement?: string | null; departement_nouveau?: boolean }[]
   retirees: number[]
   ignores: string[]
   /** Valeurs du fichier rattachées à une valeur connue de la liste (reconnues d'office ensuite). */
@@ -223,9 +320,11 @@ export interface Decisions {
 export const appliquerDecisions = (id: number, d: Decisions) => api<Lot>(`/imports/${id}/decisions`, json(d))
 /** Points qui resteraient après ces décisions, sans rien enregistrer. */
 export const simulerDecisions = (id: number, d: Decisions) =>
-  api<{ anomalies: { ligne: number | null; colonne: string | null; code: string }[] }>(
+  api<{ anomalies: { ligne: number | null; colonne: string | null; code: string; gravite: string; valeur?: string | null }[] }>(
     `/imports/${id}/decisions`, json({ ...d, simuler: true }))
-export const validerLot = (id: number, garder: Cle[]) => api<Lot>(`/imports/${id}/valider`, json({ garder }))
+/** `version` : version affichée ; le serveur refuse (409) si le fichier a changé depuis. */
+export const validerLot = (id: number, garder: Cle[], version?: number) =>
+  api<Lot>(`/imports/${id}/valider`, json({ garder, version }))
 /** Tableaux Mensuel du mois calculés comme si le lot était enregistré ; rien n'est écrit. */
 export interface ApercuMois { annee: number; mois: number; periodes: [number, number][]; mensuel: Mensuel }
 export const apercuMois = (id: number, garder: Cle[], periode?: { annee: number; mois: number }) =>
@@ -237,6 +336,30 @@ export const reglerPublicationAuto = (actif: boolean) =>
   api<{ actif: boolean }>('/imports/publication-auto', { ...json({ actif }), method: 'PUT' })
 export const annulerLot = (id: number) => api<Lot>(`/imports/${id}/annuler`, { method: 'POST' })
 
+/** Une ligne du journal du lot : n° 0 = fichier lu, puis chaque choix (annulations comprises). */
+export interface Modification {
+  ordre: number
+  type: string
+  action: string
+  /** Valeur d'origine → valeur retenue, en clair. */
+  detail: string
+  /** Même détail en morceaux : `col` = colonne (gras), `origine` = valeur du fichier (atténuée). */
+  morceaux: [string, 'col' | 'origine' | null][]
+  annule: number | null
+  annulee: boolean
+  annulee_par: number | null
+  annulable: boolean
+  /** Compte dans la version (« fichier lu + N modifications »). */
+  active: boolean
+  auteur_nom: string
+  cree_le: string | null
+}
+export const useModifications = (id: number, actif: boolean) =>
+  useQuery({ queryKey: ['saisie', 'modifications', id], queryFn: () => api<Modification[]>(`/imports/${id}/modifications`), enabled: actif, retry: queryRetry })
+export const annulerModification = (id: number, ordre: number) =>
+  api<Lot>(`/imports/${id}/modifications/${ordre}/annuler`, { method: 'POST' })
+/** Copie conforme du fichier reçu (coffre). */
+export const telechargerOriginal = (id: number, nom: string) => telecharger(`/imports/${id}/original`, {}, nom)
 export const urlRapport = (id: number) => `${BASE}/imports/${id}/rapport.xlsx`
 
 /** Modèle xlsx vide d'un mois ; sans année ni mois : modèle de plusieurs mois (mois indiqué sur chaque ligne). */

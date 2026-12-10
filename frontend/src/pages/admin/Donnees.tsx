@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useEnregistrerColonnes } from '../../api/admin'
 import { useStructure, useTableau, type FiltresTableau, type LigneTableau } from '../../api/donnees'
 import { useAuth } from '../../auth/AuthContext'
-import AdminNav from '../../components/AdminNav'
+import EnteteAdmin from '../../components/EnteteAdmin'
 import BoutonReinitialiser from '../../components/BoutonReinitialiser'
 import ChoixSalarie from '../../components/ChoixSalarie'
 import ConfirmerColonne from '../../components/ConfirmerColonne'
@@ -91,7 +91,7 @@ export default function Donnees() {
 
   return (
     <section className="page-ecran rapport-excel donnees-excel" aria-busy={charge || undefined}>
-      <AdminNav />
+      <EnteteAdmin page="donnees" phrase="Importer, saisir et corriger les chiffres de chaque mois." />
       <div className="filtres" role="group" aria-label="Filtres">
         <label>
           Année

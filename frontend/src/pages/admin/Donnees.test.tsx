@@ -56,7 +56,7 @@ test('en-têtes de DONNEES, rubriques exclues en tête, juste après les colonne
     'ANNÉE', 'MOIS', 'MATRICULE', 'Noms', 'Poste', 'Type Contrat', 'Activité', 'Site', 'Service',
     'Absences (nb) (exclu)', 'Brut Réel', 'TOTAL CHARGES (FCFA)', 'Total des colonnes exclues',
   ])
-  expect(screen.getByRole('heading', { name: /ADMINISTRATION DES DONNÉES/ })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Données', level: 1 })).toBeInTheDocument()
   expect(screen.queryByText(/^Saisir ANNÉE/)).not.toBeInTheDocument()
   const cellules = screen.getAllByRole('cell')
   expect(cellules[10].textContent).toMatch(/^1\s000,5$/)

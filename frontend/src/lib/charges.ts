@@ -172,7 +172,7 @@ export function rangsContrat(contrats: EffectifContrat[], comparee: boolean): Ra
       e: comparee && x.n1 ? pcServeur(x.var_pct) : null,
       motif: 'poids' as Motif,
       titre: `${x.libelle}${SIGLES[x.libelle] ? ` (${SIGLES[x.libelle]})` : ''} : ${x.n} personnes, ${part(pcServeur(x.part) ?? 0)} de l'effectif${
-        comparee ? `, ${x.entrees ?? 0} entrées, ${x.sorties ?? 0} sorties` : ''
+        comparee && x.entrees != null ? `, ${x.entrees} entrées, ${x.sorties ?? 0} sorties` : ''
       }`,
     }))
     .sort((x, y) => y.a - x.a)

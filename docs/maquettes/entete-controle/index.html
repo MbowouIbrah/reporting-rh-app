@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquette — entête du contrôle de la paie</title>
+<link rel="stylesheet" href="../../../frontend/src/styles/tokens.css">
+<link rel="stylesheet" href="../../../frontend/src/styles/base.css">
+<style>
+  body { margin: 0; padding: 16px 24px 600px; background: var(--surface-sunken); font-family: var(--font-body); }
+  .commandes { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 16px; padding: 10px 12px; background: var(--paper); border: 1px solid var(--rule); font-size: var(--fs-sm); }
+  .commandes b { color: var(--navy); }
+  .commandes label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  h4.lib { margin: 18px 0 6px; color: var(--muted); font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; }
+  /* Proposition */
+  .ent { position: sticky; top: 0; z-index: 10; background: var(--surface-sunken); border-bottom: 1px solid var(--rule-strong); padding: 4px 0 8px; margin-bottom: 12px; }
+  .ent .l1, .ent .l2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+  .ent .fil { margin: 0; }
+  .ent .fil .ici { color: var(--ink); font-weight: var(--fw-bold); }
+  .ent .l2 { align-items: flex-end; margin-top: 6px; }
+  .ent h1 { display: flex; gap: 10px; align-items: center; margin: 0; font-size: var(--fs-xl); }
+  .ent .meta { margin: 2px 0 0; color: var(--muted); font-size: var(--fs-sm); }
+  .ent .droite { display: flex; gap: 8px; }
+  .ent .saisie-etapes { margin: 0; flex-wrap: nowrap; gap: 4px 8px; }
+  .ent .saisie-etapes li + li::before { width: 14px; }
+  .niv { padding: 2px 8px; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .04em; }
+  .niv.att { background: var(--warning-soft, #fdf3d8); color: var(--warning, #8a6100); }
+  .niv.ok { background: var(--success-soft); color: var(--success); }
+  /* Défilé : une seule ligne (titre, état, étapes) */
+  .ent.compact .l1 .fil, .ent.compact .meta, .ent.compact .droite { display: none; }
+  .ent.compact { display: flex; justify-content: space-between; align-items: center; }
+  .ent.compact .l2 { margin: 0; order: 0; } .ent.compact .l1 { order: 1; }
+  .ent.compact h1 { font-size: var(--fs-lg, 18px); }
+  .corps { height: 900px; padding: 16px; background: var(--paper); border: 1px dashed var(--rule-strong); color: var(--muted); font-size: var(--fs-sm); }
+  .cache { display: none !important; }
+</style>
+</head>
+<body>
+<div class="commandes" role="group" aria-label="Commandes de la maquette">
+  <b>Afficher :</b>
+  <label><input type="radio" name="v" value="actuel"> Actuel</label>
+  <label><input type="radio" name="v" value="propose" checked> Proposé</label>
+  <b>État :</b>
+  <label><input type="radio" name="e" value="att" checked> 12 anomalies à traiter</label>
+  <label><input type="radio" name="e" value="ok"> Tout est traité</label>
+  <span>— faites défiler : l'entête se réduit à une ligne.</span>
+</div>
+
+<!-- ACTUEL (copie de l'écran) -->
+<section id="actuel" class="page-ecran rapport-excel saisie-apercu cache">
+  <h4 class="lib">Actuel</h4>
+  <div class="bande-controle">
+    <div>
+      <div class="barre-parcours"><button type="button" class="barre-retour">← Renseigner des données</button></div>
+      <h2 class="bandeau-titre">CONTRÔLE DE LA PAIE — SEPTEMBRE 2026</h2>
+      <p class="note bandeau-sous">BrutFinal0926.csv · reçu le 07/12/2026 à 16:38 · 168 lignes · <a class="bouton bouton-lien" href="#">⭳ Rapport d’anomalies</a></p>
+    </div>
+    <ol class="saisie-etapes" aria-label="Étapes">
+      <li class="faite"><span class="saisie-etape-num">✓</span>Réception</li>
+      <li class="faite"><span class="saisie-etape-num">✓</span>Lecture du fichier</li>
+      <li class="active" aria-current="step"><span class="saisie-etape-num">3</span>Traitement des anomalies</li>
+      <li><span class="saisie-etape-num">4</span>Intégration</li>
+    </ol>
+  </div>
+  <div class="corps">Groupes d’anomalies et cartes (inchangés à cette étape).</div>
+</section>
+
+<!-- PROPOSÉ -->
+<section id="propose" class="page-ecran rapport-excel saisie-apercu">
+  <h4 class="lib">Proposé</h4>
+  <header class="ent" id="ent">
+    <div class="l1">
+      <nav class="fil" aria-label="Fil d’Ariane">
+        <a href="#">Administration</a><span class="sep" aria-hidden="true">›</span>
+        <a href="#" title="Revenir au tableau du mois (septembre 2026)">Renseigner des données</a><span class="sep" aria-hidden="true">›</span>
+        <span class="ici" aria-current="page">Paie de septembre 2026</span>
+      </nav>
+      <ol class="saisie-etapes" aria-label="Étapes">
+        <li class="faite"><span class="saisie-etape-num">✓</span>Lecture du fichier</li>
+        <li class="active" aria-current="step"><span class="saisie-etape-num">2</span>Traitement des anomalies</li>
+        <li><span class="saisie-etape-num">3</span>Intégration</li>
+      </ol>
+    </div>
+    <div class="l2">
+      <div>
+        <h1 class="bandeau-titre">PAIE DE SEPTEMBRE 2026 <span class="niv att" id="niv">12 À TRAITER</span></h1>
+        <p class="meta">BrutFinal0926.csv · reçu le 07/12/2026 à 16:38 · 168 lignes</p>
+      </div>
+      <div class="droite">
+        <a class="bouton bouton-secondaire" href="#">⭳ Rapport d’anomalies</a>
+        <button type="button" class="bouton bouton-secondaire">Remplacer le fichier</button>
+      </div>
+    </div>
+  </header>
+  <div class="corps">Groupes d’anomalies et cartes (inchangés à cette étape).</div>
+</section>
+
+<script>
+  const $ = (s) => document.querySelector(s)
+  document.querySelectorAll('[name=v]').forEach((r) => r.onchange = () => {
+    $('#actuel').classList.toggle('cache', r.value !== 'actuel' ? true : !r.checked)
+    $('#propose').classList.toggle('cache', r.value === 'actuel')
+  })
+  document.querySelectorAll('[name=e]').forEach((r) => r.onchange = () => {
+    const ok = r.value === 'ok'
+    $('#niv').className = 'niv ' + (ok ? 'ok' : 'att')
+    $('#niv').textContent = ok ? 'PRÊTE À INTÉGRER' : '12 À TRAITER'
+  })
+  addEventListener('scroll', () => $('#ent').classList.toggle('compact', scrollY > 120))
+</script>
+</body>
+</html>

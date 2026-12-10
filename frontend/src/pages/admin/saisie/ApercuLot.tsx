@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { apercuMois, lireAnomalies, lireApercu, validerLot, type Cle, type LigneApercu, type Lot } from '../../../api/saisie'
+import { apercuMois, lireAnomalies, lireApercu, telechargerOriginal, useModifications, validerLot, type Cle, type LigneApercu, type Lot } from '../../../api/saisie'
 import { queryRetry } from '../../../api/client'
 import Etat, { etatErreur } from '../../../components/Etat'
 import TableauxMensuel from '../../../components/TableauxMensuel'
@@ -8,12 +8,15 @@ import { Badge, Bouton } from '../../../components/Kit'
 import { matriculeAffiche, MOIS, valeurBrute } from '../../../lib/format'
 import BarreParcours from './BarreParcours'
 import Etapes from './Etapes'
+import ModificationsLot, { nbActives } from './ModificationsLot'
 import PointsAttention, { VOLET_ERREURS } from './PointsAttention'
 import Volet from './Volet'
 
 const cle = (l: LigneApercu) => `${l.annee}-${l.mois}-${l.matricule}`
 const periode = (l: { annee: number; mois: number }) => `${MOIS[l.mois - 1]} ${l.annee}`
 const s = (n: number) => (n > 1 ? 's' : '')
+/** Nom affiché des listes où le lot ajoute des valeurs. */
+const LISTES: Record<string, string> = { departement: 'Département', service: 'Service', site: 'Site', poste: 'Emploi', activite: 'Activité', type_contrat: 'Type de contrat' }
 const val = (v: string | null) => (v === null ? '(vide)' : /^-?\d/.test(v) ? valeurBrute(v) : v)
 
 interface Props {
@@ -21,10 +24,12 @@ interface Props {
   parcours: 'grille' | 'fichier'
   onRetour: () => void
   onFini: (lot: Lot, enregistrees: number) => void
+  /** Retour au traitement des anomalies (erreur bloquante revenue après une annulation). */
+  onAnomalies?: (lot: Lot) => void
 }
 
 /** Ce que l'enregistrement va changer ; pour chaque ligne déjà présente, l'utilisateur choisit de remplacer ou garder. */
-export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Props) {
+export default function ApercuLot({ lot: recu, parcours, onRetour, onFini, onAnomalies }: Props) {
   // Une correction sur place relance les contrôles : compteurs et statut suivent le lot renvoyé.
   const [lot, setLot] = useState(recu)
   const q = useQuery({ queryKey: ['saisie', 'apercu', lot.id], queryFn: () => lireApercu(lot.id), retry: queryRetry })
@@ -34,6 +39,12 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
     enabled: lot.nb_avert + lot.nb_bloquants > 0,
     retry: queryRetry,
   })
+  // Parcours fichier : journal des modifications (volet, n° de version).
+  const journal = useModifications(lot.id, parcours === 'fichier')
+  const qc = useQueryClient()
+  const [telechargement, setTelechargement] = useState<{ cours: boolean; erreur?: string }>({ cours: false })
+  // Bloquants revenus après une annulation : le bandeau le dit.
+  const [apresAnnulation, setApresAnnulation] = useState(false)
   const [gardees, setGardees] = useState<Set<string>>(new Set())
   const [envoi, setEnvoi] = useState<{ cours: boolean; erreur?: string }>({ cours: false })
   // Volet ouvert : le plus prioritaire tant que l'utilisateur n'en a pas choisi un autre.
@@ -58,6 +69,23 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
   const [voirMois, setVoirMois] = useState(false)
   const [moisChoisi, setMoisChoisi] = useState<{ annee: number; mois: number }>()
   const d = q.data
+  // Annulation : contrôles relancés côté serveur ; chiffres, points et journal relus.
+  const surAnnulation = (l: Lot) => {
+    // « réapparue » seulement si l'annulation fait revenir des bloquants (aucun juste avant)
+    setApresAnnulation(lot.nb_bloquants === 0 && l.nb_bloquants > 0)
+    setLot(l)
+    for (const k of ['apercu', 'anomalies', 'modifications']) void qc.invalidateQueries({ queryKey: ['saisie', k, l.id] })
+  }
+  const version = journal.data?.at(-1)?.ordre
+  const original = async () => {
+    setTelechargement({ cours: true })
+    try {
+      await telechargerOriginal(lot.id, lot.fichier_nom)
+      setTelechargement({ cours: false })
+    } catch (e) {
+      setTelechargement({ cours: false, erreur: e instanceof Error ? e.message : 'Téléchargement impossible.' })
+    }
+  }
 
   if (q.isLoading) return <Etat type="chargement" />
   if (q.isError || !d) return <Etat type={etatErreur(q.error)} onRetry={() => q.refetch()} />
@@ -87,7 +115,7 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
     setEnvoi({ cours: true })
     const garder = garderCles()
     try {
-      const fini = await validerLot(lot.id, garder)
+      const fini = await validerLot(lot.id, garder, parcours === 'fichier' ? version : undefined)
       onFini(fini, aEcrire)
     } catch (e) {
       setEnvoi({ cours: false, erreur: e instanceof Error ? e.message : 'Enregistrement impossible.' })
@@ -95,14 +123,33 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
   }
 
   // Ce qui est vérifié : le fichier importé, ou le mois saisi dans la grille.
-  const objet = parcours === 'fichier' ? lot.fichier_nom : [...new Set(d.lignes.map(periode))].join(', ').toUpperCase()
+  const objet = parcours === 'fichier' ? lot.mois?.toUpperCase() ?? lot.fichier_nom : [...new Set(d.lignes.map(periode))].join(', ').toUpperCase()
 
   return (
     <section className="page-ecran rapport-excel saisie-apercu saisie-verif">
-      <BarreParcours libelle={parcours === 'grille' ? 'Saisie des montants' : 'Choix du fichier'} onRetour={onRetour} desactive={envoi.cours}>
-        <Etapes parcours={parcours} actuelle={parcours === 'grille' ? 3 : 1} />
+      <BarreParcours courant="Vérification avant enregistrement" libelle={parcours === 'grille' ? 'Saisie des montants' : 'Choix du fichier'} onRetour={onRetour} desactive={envoi.cours}>
+        <Etapes parcours={parcours} actuelle={3} />
       </BarreParcours>
-      <h2 className="bandeau-titre">VÉRIFICATION AVANT ENREGISTREMENT{objet && ` — ${objet}`}</h2>
+      <h2 className="bandeau-titre">{parcours === 'fichier' ? 'INTÉGRATION' : 'VÉRIFICATION AVANT ENREGISTREMENT'}{objet && ` — ${objet}`}</h2>
+      {parcours === 'fichier' && (
+        <p className="note bandeau-sous lot-original">
+          {lot.mois && <span>{lot.fichier_nom}</span>}
+          {journal.data && version !== undefined && (
+            <span>{lot.mois && '· '}Version <b>{version}</b> (fichier lu + {nbActives(journal.data)} modification{s(nbActives(journal.data))})</span>
+          )}
+          <Bouton variante="lien" onClick={original} disabled={telechargement.cours}>
+            {telechargement.cours ? 'Téléchargement…' : 'Télécharger l’original'}
+          </Bouton>
+          {telechargement.erreur && <span className="champ-erreur" role="alert">{telechargement.erreur}</span>}
+        </p>
+      )}
+      {parcours === 'fichier' && lot.nb_bloquants > 0 && (
+        <p className="bandeau ko" role="alert">
+          {lot.nb_bloquants} erreur{s(lot.nb_bloquants)} bloquante{s(lot.nb_bloquants)}
+          {apresAnnulation ? ` réapparue${s(lot.nb_bloquants)} après l’annulation : à traiter` : ' à traiter'} avant d’intégrer.
+          {onAnomalies && <Bouton variante="secondaire" className="petit bandeau-action" onClick={() => onAnomalies(lot)}>Traiter les anomalies</Bouton>}
+        </p>
+      )}
       <div className="saisie-synthese" role="status">
         <section aria-label="Lignes" className="saisie-carte-chiffre">
           <h3>Lignes ({d.lignes.length})</h3>
@@ -119,6 +166,7 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
             <li><Badge>{d.employes.existants}</Badge> déjà connu{s(d.employes.existants)}</li>
             <li><Badge ton={d.employes.nouveaux ? 'info' : 'neutre'}>{d.employes.nouveaux}</Badge> nouvel{s(d.employes.nouveaux)} employé{s(d.employes.nouveaux)} (à créer)</li>
             <li><Badge ton={d.nb_absents ? 'erreur' : 'neutre'}>{d.nb_absents}</Badge> <span className="saisie-oubli">oubli{s(d.nb_absents)}</span> ou départ{s(d.nb_absents)} (présent{s(d.nb_absents)} le mois précédent, sans ligne ici)</li>
+            {!!d.nb_sorties && <li><Badge>{d.nb_sorties}</Badge> sortie{s(d.nb_sorties)} confirmée{s(d.nb_sorties)}</li>}
           </ul>
           {dernier && <p className="saisie-chiffre"><span>Effectif {periode(dernier)} : <strong>{effectif}</strong></span></p>}
         </section>
@@ -139,15 +187,17 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
       {voirMois && <ApercuDuMois lotId={lot.id} garder={garderCles()} choix={moisChoisi} onChoix={setMoisChoisi} />}
       <div className="panneau" hidden={voirMois}>
         <div ref={volets} className="panneau-corps volets" role="region" aria-label="Détail de l'aperçu">
-          {d.nb_absents > 0 && (
-            <Volet titre={<><span className="saisie-oubli">Oublis</span> ou départs</>} valeur={d.nb_absents} ton="ko"
-              resume="présents le mois précédent, sans ligne ici : à ajouter si oubli, sinon départ"
+          {(d.nb_absents > 0 || !!d.nb_sorties) && (
+            <Volet titre={d.nb_absents > 0 ? <><span className="saisie-oubli">Oublis</span> ou départs</> : 'Sorties confirmées'}
+              valeur={d.nb_absents > 0 ? d.nb_absents : d.nb_sorties} ton={d.nb_absents > 0 ? 'ko' : undefined}
+              resume={d.nb_absents > 0 ? 'présents le mois précédent, sans ligne ici : à ajouter si oubli, sinon départ'
+                : 'présents le mois précédent, sortie confirmée au contrôle'}
               ouvert={ouvert === 'absents'} onOuvrir={() => setChoixVolet('absents')}>
               <table className="dense">
-                <thead><tr><th scope="col">Matricule</th><th scope="col">Nom</th><th scope="col">Mois</th></tr></thead>
+                <thead><tr><th scope="col">Matricule</th><th scope="col">Nom</th><th scope="col">Mois</th>{d.mouvements && <th scope="col">Décision</th>}</tr></thead>
                 <tbody>
                   {d.absents.map((a) => (
-                    <tr key={`${a.annee}-${a.mois}-${a.matricule}`}><td>{matriculeAffiche(a.matricule) || "—"}</td><td>{a.nom}</td><td>{periode(a)}</td></tr>
+                    <tr key={`${a.annee}-${a.mois}-${a.matricule}`}><td>{matriculeAffiche(a.matricule) || "—"}</td><td>{a.nom}</td><td>{periode(a)}</td>{d.mouvements && <td>{a.sortie ? 'Sortie confirmée' : 'À décider'}</td>}</tr>
                   ))}
                 </tbody>
               </table>
@@ -236,12 +286,31 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
               </table>
             </Volet>
           )}
+          {(d.creations?.length ?? 0) > 0 && (
+            <Volet titre="Ajouts aux listes" valeur={d.creations!.length} resume="valeurs nouvelles : créées à l’intégration seulement"
+              ouvert={ouvert === 'creations'} onOuvrir={() => setChoixVolet('creations')}>
+              <table className="dense">
+                <thead><tr><th scope="col">Liste</th><th scope="col">Valeur</th><th scope="col">Précision</th></tr></thead>
+                <tbody>
+                  {d.creations!.map((c) => (
+                    <tr key={`${c.liste}|${c.valeur}`}><td>{LISTES[c.liste] ?? c.liste}</td><td>{c.valeur}</td>
+                      <td>{c.precision ? (c.liste === 'service' ? `département ${c.precision}` : c.liste === 'site' ? `type ${c.precision}` : `activité ${c.precision}`) : '—'}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </Volet>
+          )}
+          {parcours === 'fichier' && (
+            <ModificationsLot lotId={lot.id} journal={journal.data} erreur={journal.error ?? undefined} onRelire={() => journal.refetch()}
+              ouvert={ouvert === 'modifications'} onOuvrir={() => setChoixVolet('modifications')} onAnnule={surAnnulation} />
+          )}
           {anomalies.data && <PointsAttention anomalies={anomalies.data} lotId={lot.id} onLot={setLot} onAttente={setEnAttente} afficherLigne={parcours === 'fichier'} lectureSeule ouvert={ouvert} onOuvrir={setChoixVolet} pied={pied} />}
         </div>
       </div>
       <div className="saisie-pied">
         {envoi.erreur && <span className="champ-erreur" role="alert">{envoi.erreur}</span>}
         {enAttente > 0 && <span className="muted">Enregistrez ou annulez d’abord les corrections.</span>}
+        {parcours === 'fichier' && journal.isError && <span className="muted">Journal des modifications illisible : le relire dans le volet avant d’intégrer.</span>}
         <span ref={setPied} className="pied-actions" />
         <Bouton variante="secondaire" onClick={onRetour} disabled={envoi.cours}>Revenir à l’étape précédente</Bouton>
         {lot.statut === 'pret' && aEcrire > 0 && (
@@ -249,8 +318,9 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
             {voirMois ? 'Revenir aux contrôles' : 'Voir le mois'}
           </Bouton>
         )}
-        <Bouton onClick={enregistrer} disabled={envoi.cours || enAttente > 0}>
-          {lot.origine === 'dossier' && aEcrire > 0 ? 'Rendre disponible' : aEcrire > 0 ? `Enregistrer ${aEcrire} ligne${aEcrire > 1 ? 's' : ''}` : 'Terminer sans rien changer'}
+        {/* Parcours fichier : on intègre une version précise ; journal pas encore lu : on attend. */}
+        <Bouton onClick={enregistrer} disabled={envoi.cours || enAttente > 0 || (parcours === 'fichier' && (lot.nb_bloquants > 0 || !journal.isSuccess))}>
+          {parcours === 'fichier' && aEcrire > 0 ? (version !== undefined ? `Intégrer la version ${version}` : journal.isSuccess ? 'Confirmer l’intégration' : 'Intégrer la version …') : aEcrire > 0 ? `Enregistrer ${aEcrire} ligne${aEcrire > 1 ? 's' : ''}` : 'Terminer sans rien changer'}
         </Bouton>
       </div>
     </section>

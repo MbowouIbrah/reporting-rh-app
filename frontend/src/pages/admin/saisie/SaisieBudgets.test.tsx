@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import type { Pilotage } from '../../../api/pilotage'
 import SaisieBudgets from './SaisieBudgets'
@@ -24,9 +25,9 @@ function rendu(onRetour = vi.fn()) {
     return new Response(JSON.stringify({ ...VUE, periode_id: 4, reprise: null }))
   })
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={new QueryClient()}><MemoryRouter>
       <SaisieBudgets vue={VUE} periode="Février 2026" onRetour={onRetour} />
-    </QueryClientProvider>,
+    </MemoryRouter></QueryClientProvider>,
   )
   return onRetour
 }

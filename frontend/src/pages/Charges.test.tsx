@@ -132,7 +132,7 @@ test('clic sur une carte : tableau de l’axe, adresse et fil d’Ariane', async
   ouvrir(['report:read'])
   fireEvent.click(await screen.findByRole('link', { name: /Sites/ }))
   expect(await screen.findByRole('heading', { name: 'Sites' })).toBeInTheDocument()
-  expect(screen.getByRole('navigation', { name: "Fil d'Ariane" })).toHaveTextContent('Répartition des charges')
+  expect(screen.getByRole('navigation', { name: 'Fil d’Ariane' })).toHaveTextContent('Répartition des charges')
   expect(screen.getByRole('row', { name: /Douala/ })).toHaveTextContent('700 000')
   expect(screen.getByRole('row', { name: /Yaoundé/ })).toBeInTheDocument()
   expect(screen.getByRole('row', { name: /TOTAL/ })).toHaveTextContent('1 150 000')
@@ -327,4 +327,11 @@ test('axe Effectifs : écart d’effectif donné par le serveur', async () => {
   ouvrir(['report:read'], '/charges#eff')
   const total = await screen.findByRole('row', { name: /TOTAL/ })
   expect(total).toHaveTextContent('+2')
+})
+
+test('Comparer deux services : A et B nommés, « Écart avec »', async () => {
+  ouvrir(['report:read'], '/charges?service=SAV%20PL%7CCommerce%20VN&cmp_dim=service#site')
+  expect(await screen.findByText(/écart avec/)).toBeInTheDocument()
+  expect(screen.getByRole('columnheader', { name: /Sélection A/ })).toBeInTheDocument()
+  expect(screen.getByRole('columnheader', { name: /Sélection B/ })).toBeInTheDocument()
 })

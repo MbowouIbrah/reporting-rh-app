@@ -13,6 +13,8 @@ from app.imports import modeles
 from app.imports.lecture import MAX_OCTETS, norm
 from app.models.donnees import Salarie
 from app.models.referentiel import Activite, Poste, RefAlias, Service, Site, TypeContrat
+from app.repos import presence as pr
+from app.repos.scope import scope_for
 from app.security import audit
 from app.security.deps import current_principal
 from app.security.policy import Principal, authorize
@@ -91,6 +93,65 @@ def listes(p: Principal = Depends(current_principal), db: Session = Depends(get_
     authorize(p, "saisie:write")
     idx = Index(db)
     return {c: sorted(idx.libelles[c].values()) for c in DIMS}
+
+
+MOIS = r"^\d{4}-(0[1-9]|1[0-2])$"
+
+
+def _choix(v: str | None) -> set[str] | None:
+    """Filtre multiple « A|B » (comme les rapports) ; vide = tous."""
+    return {x for x in v.split("|") if x} or None if v else None
+
+
+@router.get("/presence")
+def presence(
+    du: str | None = Query(None, pattern=MOIS), au: str | None = Query(None, pattern=MOIS),
+    site: str | None = Query(None, max_length=4000),
+    service: str | None = Query(None, max_length=4000),
+    contrat: str | None = Query(None, max_length=4000),
+    matricule: str | None = Query(None, max_length=30),
+    p: Principal = Depends(current_principal), db: Session = Depends(get_db),
+):
+    """Employés concernés par la période (payés au moins un mois, ou partis pendant), avec leur
+    présence et les compteurs Tous · Actifs · À compléter · Départs · Arrivées. Période par
+    défaut : le dernier mois des données. Périmètre et filtres appliqués ici."""
+    authorize(p, "saisie:write")
+    idx = Index(db)
+    avec = pr.mois_avec_donnees(db)
+    premier, dernier = min(avec, default=None), max(avec, default=None)
+    lire = lambda t: pr.indice(int(t[:4]), int(t[5:]))  # noqa: E731
+    a = lire(du) if du else dernier
+    b = lire(au) if au else (a if du else dernier)
+    if a is not None and b is not None and a > b:
+        raise HTTPException(422, "Début de période après la fin")
+    scope = scope_for(db, p)
+    payes = pr.mois_payes(db, scope)
+    fiches = pr.visibles(db, scope, payes, idx.libelles)
+    depts = pr.departements(db)
+    filtres = {"site": _choix(site), "service": _choix(service), "type_contrat": _choix(contrat)}
+    noms, lignes = [], []
+    for s in fiches:
+        d = _dict(s, idx)
+        x = pr.calculer(payes.get(s.id, set()), avec, a, b) if a is not None else None
+        jamais = s.id not in payes
+        dans = jamais or bool(x and x.concerne)
+        noms.append({"matricule": s.matricule, "nom": s.nom, "dans_periode": dans})
+        if not dans or (matricule and s.matricule_norm != matricule.strip().casefold()):
+            continue
+        if any(v is not None and d[c] not in v for c, v in filtres.items()):
+            continue
+        lignes.append({**d, "departement": depts.get(s.service_id),
+                       "paye_fin": bool(x and x.paye_fin), "arrivees": x.arrivees if x else 0,
+                       "departs": x.departs if x else 0, "jamais_paye": jamais,
+                       "depuis": pr.texte(x.depuis if x else None),
+                       "derniere_paie": pr.texte(x.derniere_paie if x else None),
+                       "present": bool(x and x.present)})
+    compteurs = {"tous": len(lignes), "actifs": sum(r["paye_fin"] for r in lignes),
+                 "completer": sum(r["service"] is None for r in lignes),
+                 "departs": sum(r["departs"] for r in lignes),
+                 "arrivees": sum(r["arrivees"] for r in lignes)}
+    return {"du": pr.texte(a), "au": pr.texte(b), "premier": pr.texte(premier),
+            "dernier": pr.texte(dernier), "compteurs": compteurs, "employes": lignes, "noms": noms}
 
 
 @router.post("", status_code=201)

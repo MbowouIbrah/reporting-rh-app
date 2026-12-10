@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette : Reporting individuel, mois en colonnes (R8)</title>
+<style>
+  :root { --navy:#1a1f3c; --ink:#0e1126; --paper:#fff; --rule:#e7e7ea; --rule-strong:#cfd0d8; --muted:#6b6f82; --red-deep:#b40015; --red-soft:#ffe5e8; --groupe:#f3f3f6; --peche:#fdeee3; --bleu-act:#eef3fb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.35 "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #f6f6f8; }
+  main { padding: 20px 24px; }
+  h1 { font-size: 18px; margin: 0 0 4px; letter-spacing: .02em; }
+  .aide { color: var(--muted); margin: 0 0 14px; max-width: 980px; }
+  .barre { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+  .seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 8px; overflow: hidden; background: var(--paper); }
+  .seg button { all: unset; cursor: pointer; padding: 5px 12px; font-size: 12.5px; }
+  .seg button + button { border-left: 1px solid var(--rule-strong); }
+  .seg button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+  .seg button:focus-visible, .lien:focus-visible, .depli:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+  .lien { all: unset; cursor: pointer; color: var(--navy); text-decoration: underline; font-size: 12.5px; border-radius: 8px; }
+  .etiq { color: var(--muted); font-size: 12.5px; }
+  .panneau { background: var(--paper); border: 1px solid var(--rule-strong); overflow: auto; max-width: 100%; }
+  table { border-collapse: separate; border-spacing: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 3px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  thead th { background: var(--navy); color: #fff; font-weight: 600; text-align: right; position: sticky; top: 0; z-index: 2; }
+  thead th:first-child { text-align: left; left: 0; z-index: 3; }
+  thead th.annee { background: #11152b; }
+  tbody th { text-align: left; font-weight: 500; position: sticky; left: 0; background: var(--paper); z-index: 1; min-width: 230px; border-right: 1px solid var(--rule-strong); }
+  td { text-align: right; min-width: 82px; }
+  td.annee { font-weight: 600; background: #fafafc; border-left: 2px solid var(--rule-strong); }
+  td.vide { color: var(--muted); }
+  .depli { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .chev { display: inline-block; width: 1em; color: var(--navy); }
+  tr.brut th, tr.brut td { background: var(--groupe); font-weight: 600; }
+  tr.brut td.annee { background: #ececf1; }
+  tr.compo th { padding-left: 30px; font-weight: 400; color: var(--muted); font-style: italic; }
+  tr.compo td { color: var(--muted); font-style: italic; background: #fcfcfd; }
+  tr.compo.dernier th, tr.compo.dernier td { border-bottom: 1px solid var(--rule-strong); }
+  tr.total th, tr.total td { background: var(--peche); font-weight: 700; border-top: 2px solid var(--navy); border-bottom: 2px solid var(--navy); }
+  tr.section th { background: var(--paper); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding-top: 12px; font-weight: 600; }
+  tr.section td { background: var(--paper); }
+  tr.hors th, tr.hors td { color: var(--red-deep); }
+  tr.hors th::after { content: " · hors total"; font-size: 11px; font-style: italic; color: var(--muted); }
+  tr.act th, tr.act td { background: var(--bleu-act); }
+  .staff { display: block; font-size: 10.5px; color: var(--muted); font-style: normal; font-weight: 400; line-height: 1.1; }
+  .mode-staff .mt { display: none; }
+  .mode-montants .staff { display: none; }
+  .mode-staff .staff { font-size: 12px; color: inherit; }
+  .note { color: var(--muted); font-size: 12px; margin: 10px 0 0; max-width: 980px; }
+  .ok { color: #1e7a3c; }
+  .infobulle { position: fixed; pointer-events: none; background: var(--ink); color: #fff; padding: 4px 8px; font-size: 11.5px; border-radius: 4px; display: none; z-index: 10; }
+  .mode-survol td[data-s]:hover { outline: 1px solid var(--navy); outline-offset: -1px; cursor: help; }
+  .questions { margin-top: 18px; background: var(--paper); border: 1px solid var(--rule-strong); padding: 12px 16px; max-width: 980px; }
+  .questions h2 { font-size: 14px; margin: 0 0 6px; }
+  .questions li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>REPORTING INDIVIDUEL : maquette « mois en colonnes »</h1>
+  <p class="aide">Les rubriques sont en lignes et les mois en colonnes. Clique sur <b>▸ Brut réel</b> pour voir ce qu'il contient. Le choix « Staff » ci-dessous permet de comparer les trois façons d'afficher le nombre de personnes. Données de démonstration (janvier = valeurs réelles de la base d'essai).</p>
+
+  <div class="barre">
+    <span class="etiq">Staff (nombre de personnes) :</span>
+    <div class="seg" role="group" aria-label="Affichage du staff">
+      <button type="button" data-mode="montants" aria-pressed="false">Au survol</button>
+      <button type="button" data-mode="deux" aria-pressed="true">Sous chaque montant</button>
+      <button type="button" data-mode="staff" aria-pressed="false">À la place des montants</button>
+    </div>
+    <button type="button" class="lien" id="tout">Tout déplier</button>
+  </div>
+
+  <div class="panneau mode-deux" id="panneau">
+    <table id="t"></table>
+  </div>
+  <p class="note" id="note"></p>
+
+  <div class="questions">
+    <h2>À valider</h2>
+    <ol>
+      <li>Mois en colonnes (janvier à décembre puis le total de l'année) et rubriques en lignes : c'est la bonne lecture ?</li>
+      <li>Sous <b>Brut réel</b> : Salaire brut garanti, Commission, Bonus, Primes sur ventes (leur somme = le brut réel, vérifié ✓ ligne par ligne).</li>
+      <li>Primes de productivité et Primes sur résultats ne sont <b>pas</b> dans le brut réel : elles restent hors total, en rouge sous le TOTAL MENSUEL.</li>
+      <li>Staff : laquelle des trois façons garder ?</li>
+    </ol>
+  </div>
+</main>
+<div class="infobulle" id="bulle"></div>
+<script>
+const MOIS = ['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.']
+const N = 9 // mois importés (octobre à décembre pas encore là)
+// [montants par mois, staff par mois]
+const brut = [61566517,62006942,63882942,62228017,61860017,65402017,62255017,61990017,62422418]
+const commission = [946000,1012000,1180000,998000,1054000,1210000,1032000,1076000,1093000]
+const bonus = [0,0,1450000,0,0,660000,0,0,0]
+const ventes = [0,0,0,0,0,1200000,0,0,1920000]
+const sbg = brut.map((b,i) => b - commission[i] - bonus[i] - ventes[i])
+const st = (a) => a.map(x => x)
+const L = [
+  { nom:'Brut réel', m:brut, s:[140,141,141,141,141,141,144,144,145], cls:'brut', compo:[
+    { nom:'Salaire brut garanti', m:sbg, s:[140,141,141,141,141,141,144,144,145] },
+    { nom:'Commission', m:commission, s:[16,17,18,16,17,18,17,17,17] },
+    { nom:'Bonus', m:bonus, s:[0,0,38,0,0,7,0,0,0] },
+    { nom:'Primes sur ventes', m:ventes, s:[0,0,0,0,0,14,0,0,18] },
+  ]},
+  { nom:'Frais de mission', m:[1735000,1685000,1310000,1535000,1595000,1425000,1790000,1930000,1850000], s:[39,40,33,37,39,34,40,42,41] },
+  { nom:'Primes exceptionnelles', m:[290000,320000,290000,250000,100000,480000,410000,160000,160000], s:[7,10,7,8,2,12,10,5,4] },
+  { nom:'Logement site déporté', m:[1500000,1500000,1500000,1500000,1500000,1500000,1500000,1500000,1560000], s:[25,25,25,25,25,25,25,25,26] },
+  { nom:'Carburant véhicule service', m:[600000,600000,600000,600000,600000,600000,600000,600000,0], s:[14,14,14,14,14,14,14,14,0] },
+  { nom:'Crédit téléphonique', m:[885000,940000,840000,865000,900000,900000,885000,890000,0], s:[59,59,59,59,59,59,59,59,0] },
+  { nom:'Marge MAD + TVA', m:[1117002,1109622,1133202,1118622,1112322,1164702,1115922,1108002,0], s:[16,16,16,16,16,16,16,16,0] },
+]
+const HORS = [
+  { nom:'Primes de productivité', m:[640000,700000,690000,720000,610000,680000,700000,730000,720000], s:[24,26,26,27,23,25,26,27,26] },
+  { nom:'Primes sur résultats', m:[0,0,0,0,0,0,0,0,0], s:[0,0,0,0,0,0,0,0,0] },
+]
+const ACT = [
+  { nom:'Nombre de ventes', m:[419,474,394,449,504,397,452,507,null], f:'n' },
+  { nom:'Nombre de clients', m:[371,426,346,401,456,349,404,459,null], f:'n' },
+  { nom:'Indice de productivité', m:[1,1.01,1.02,1,0.99,0.98,0.98,0.98,null], f:'d', moy:true },
+  { nom:'CA individuel', m:[1416850000,1598662500,1285250000,1467062500,1648875000,1297775002,1479587500,1661400000,null], f:'n' },
+]
+const fmt = (v) => v == null ? '-' : Math.trunc(v).toLocaleString('fr-FR').replace(/ | /g, ' ')
+const fd = (v) => v == null ? '-' : v.toLocaleString('fr-FR', { maximumFractionDigits: 2 })
+const sum = (a) => a.reduce((x, y) => x + (y ?? 0), 0)
+const total = Array.from({ length: N }, (_, i) => sum(L.map(l => l.m[i])))
+let ouvert = false
+
+function cellules(l, opts = {}) {
+  let h = ''
+  for (let i = 0; i < 12; i++) {
+    if (i >= N || l.m[i] == null) { h += '<td class="vide">-</td>'; continue }
+    const v = opts.f === 'd' ? fd(l.m[i]) : fmt(l.m[i])
+    const s = l.s ? l.s[i] : null
+    h += s == null ? `<td>${v}</td>` : `<td data-s="${s}"><span class="mt">${v}</span><span class="staff">${s} staff</span></td>`
+  }
+  const tot = opts.moy ? fd(sum(l.m.slice(0, N)) / N) : (opts.f === 'd' ? fd(sum(l.m)) : fmt(sum(l.m)))
+  const ts = null // additionner le staff de 12 mois n'a pas de sens : pas de staff sur l'année
+  h += ts == null ? `<td class="annee">${tot}</td>` : `<td class="annee" data-s="${ts}"><span class="mt">${tot}</span><span class="staff">${ts} staff</span></td>`
+  return h
+}
+
+function rendu() {
+  let h = '<thead><tr><th scope="col">Rubrique</th>' + MOIS.map(m => `<th scope="col">${m}</th>`).join('') + '<th scope="col" class="annee">Total 2026</th></tr></thead><tbody>'
+  for (const l of L) {
+    if (l.compo) {
+      h += `<tr class="brut"><th scope="row"><button type="button" class="depli" aria-expanded="${ouvert}"><span class="chev" aria-hidden="true">${ouvert ? '▾' : '▸'}</span>${l.nom}</button></th>${cellules(l)}</tr>`
+      if (ouvert) l.compo.forEach((c, k) => { h += `<tr class="compo${k === l.compo.length - 1 ? ' dernier' : ''}"><th scope="row">${c.nom}</th>${cellules(c)}</tr>` })
+    } else h += `<tr><th scope="row">${l.nom}</th>${cellules(l)}</tr>`
+  }
+  h += `<tr class="total"><th scope="row">TOTAL MENSUEL</th>${cellules({ m: total })}</tr>`
+  h += '<tr class="section"><th scope="row">Hors total (non compté)</th><td colspan="13"></td></tr>'
+  for (const l of HORS) h += `<tr class="hors"><th scope="row">${l.nom}</th>${cellules(l)}</tr>`
+  h += '<tr class="section"><th scope="row">Activité du périmètre</th><td colspan="13"></td></tr>'
+  for (const l of ACT) h += `<tr class="act"><th scope="row">${l.nom}</th>${cellules(l, l)}</tr>`
+  h += '</tbody>'
+  document.getElementById('t').innerHTML = h
+  document.querySelector('.depli').onclick = () => { ouvert = !ouvert; rendu() }
+  document.getElementById('tout').textContent = ouvert ? 'Tout replier' : 'Tout déplier'
+  const ok = brut.every((b, i) => b === sbg[i] + commission[i] + bonus[i] + ventes[i])
+  document.getElementById('note').innerHTML = 'Le TOTAL MENSUEL additionne les rubriques au-dessus (le détail du brut réel n\'est pas recompté). ' + (ok ? '<span class="ok">Contrôle : brut réel = somme de son détail ✓</span>' : '')
+}
+document.getElementById('tout').onclick = () => { ouvert = !ouvert; rendu() }
+const panneau = document.getElementById('panneau'), bulle = document.getElementById('bulle')
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x === b))
+  const m = b.dataset.mode
+  panneau.className = 'panneau ' + (m === 'montants' ? 'mode-montants mode-survol' : m === 'staff' ? 'mode-staff' : 'mode-deux')
+})
+panneau.addEventListener('mousemove', (e) => {
+  const td = e.target.closest('td[data-s]')
+  if (!td || !panneau.classList.contains('mode-survol')) { bulle.style.display = 'none'; return }
+  bulle.textContent = td.dataset.s + ' personne(s) concernée(s)'
+  bulle.style.display = 'block'; bulle.style.left = e.clientX + 12 + 'px'; bulle.style.top = e.clientY + 12 + 'px'
+})
+panneau.addEventListener('mouseleave', () => { bulle.style.display = 'none' })
+rendu()
+</script>
+</body>
+</html>

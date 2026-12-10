@@ -1,35 +1,51 @@
 import { expect, type Page, test } from '@playwright/test'
-import { ADMIN, choisirPeriode, connecter, corrigerCellule, deplier, fichiers, importer, lireJson, ouvrirVolet, reinitialiserFiltres } from './outils'
+import { ADMIN, appliquerCarte, choisirPeriode, connecter, corrigerCellule, deplier, fichiers, groupesControle, importer, lireJson, ouvrirCarte, ouvrirVolet, reinitialiserFiltres } from './outils'
 
 // Import de juillet 2026 (avec erreurs) puis d'août 2026 (propre), dans l'ordre : l'état se transmet d'un test à l'autre.
 test.describe.serial('import de fichiers', () => {
   let f: ReturnType<typeof fichiers>
   test.beforeAll(() => { f = fichiers() })
 
-  // Les deux employés dont le site et le service ont changé en juillet : changement confirmé
+  /** Mouvements du personnel : changements d'affectation, entrées et sorties confirmés, carte par carte. */
   async function confirmerChangements(page: Page) {
-    await ouvrirVolet(page, /Changements d’affectation/)
-    for (const mat of [f.manifeste.cibles.site_inconnu, f.manifeste.cibles.service_faute]) {
-      await page.getByRole('row', { name: new RegExp(`Détail de la ligne [0-9]+ ${mat}`) }).getByRole('button').first().click()
-      await page.getByLabel('Mutation ou erreur ?').selectOption({ label: 'Changement à partir de ce mois' })
+    await ouvrirVolet(page, /Mouvements du personnel/)
+    const cartes = page.getByRole('article', { name: /Changement d’affectation|Nouveau salarié|Salarié absent du fichier/ })
+    for (let n = await cartes.count(); n > 0; n--) {
+      const carte = cartes.first()
+      await ouvrirCarte(carte)
+      await carte.getByRole('radio', { name: /Confirmer (la mutation|la sortie|l’entrée)/ }).first().check()
+      await carte.getByRole('button', { name: /^Appliquer/ }).click()
+      await expect(cartes).toHaveCount(n - 1)
     }
   }
 
   test('juillet : fichier refusé, erreurs listées, rapport téléchargeable, enregistrement impossible', async ({ page }) => {
     await connecter(page, ADMIN)
     await importer(page, f.juilletErreurs)
-    await expect(page.getByRole('heading', { name: /FICHIER REFUSÉ — juillet_2026_erreurs\.xlsx/ })).toBeVisible()
-    await expect(page.getByRole('alert')).toContainText('Fichier refusé : 6 erreurs à corriger')
+    await expect(page.getByRole('heading', { name: /^Contrôle de la paie — juillet 2026$/i })).toBeVisible()
+    await expect(groupesControle(page).getByRole('status').first()).toHaveText('Paie bloquée : encore 6 points à régler.')
+    await expect(page.getByRole('button', { name: 'Intégrer la paie de juillet 2026' })).toBeDisabled()
 
-    const erreurs = page.getByRole('region', { name: 'Erreurs du fichier' })
-    await expect(erreurs.getByRole('button', { name: /Erreurs à corriger/ })).toContainText('6')
-    for (const attendu of ['douze mille', 'Bonamoussadi', 'Pneumatiques', 'Juilet', f.manifeste.cibles.doublon]) {
-      await expect(erreurs.getByRole('row', { name: new RegExp(attendu) }).first()).toBeVisible()
+    // Les erreurs sont rangées par groupe : chacune se trouve dans l'un d'eux.
+    const groupes = groupesControle(page)
+    const attendus = ['douze mille', 'Bonamoussadi', 'Pneumatiques', 'Juilet', f.manifeste.cibles.doublon]
+    const vus = new Set<string>()
+    const boutons = groupes.locator('button.controle-groupe')
+    for (let i = 0, n = await boutons.count(); i < n; i++) {
+      if (!(await boutons.nth(i).isEnabled())) continue
+      await boutons.nth(i).click()
+      const cartes = page.getByRole('article')
+      for (let k = 0, m = await cartes.count(); k < m; k++) {
+        await ouvrirCarte(cartes.nth(k))
+        const texte = (await cartes.nth(k).textContent()) ?? ''
+        for (const a of attendus) if (new RegExp(a).test(texte)) vus.add(a)
+      }
     }
+    expect([...vus].sort()).toEqual([...attendus].sort())
 
     const [dl] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('link', { name: /Télécharger le rapport d.erreurs/ }).click(),
+      page.getByRole('link', { name: /Rapport d.anomalies/ }).click(),
     ])
     expect(dl.suggestedFilename()).toMatch(/\.xlsx$/)
     const chemin = await dl.path()
@@ -53,70 +69,81 @@ test.describe.serial('import de fichiers', () => {
     const c = f.manifeste.cibles
     await connecter(page, ADMIN)
     await importer(page, f.juilletErreurs)
-    await expect(page.getByRole('alert')).toContainText('6 erreurs à corriger')
+    await expect(groupesControle(page).getByRole('status').first()).toHaveText('Paie bloquée : encore 6 points à régler.')
 
     // Montant illisible : cellule à saisir
     await deplier(page, 6)
     await corrigerCellule(page, 6, 'Crédit téléphonique', '12000')
     // Site inconnu : ajouté à la liste, avec son type
     await deplier(page, 9)
-    await page.getByLabel(/Site « Bonamoussadi » absent de la liste des sites/).selectOption({ label: 'Ajouter « Bonamoussadi » à la liste des sites' })
-    await page.getByLabel('Type du nouveau site').selectOption({ label: 'Agence' })
+    await appliquerCarte(page, /Site « Bonamoussadi » absent de la liste/, /Créer ce site/,
+      (c) => c.getByRole('combobox', { name: 'Créer ce site, de type' }).selectOption({ label: 'Agence' }).then(() => {}))
     // Service mal orthographié : remplacé par le service proche
     await deplier(page, 12)
-    await page.getByLabel(/Service « Pneumatiques » absent de la liste des services/).selectOption({ label: 'Remplacer par « Pneumatique »' })
+    await appliquerCarte(page, /Service « Pneumatiques » absent de la liste/, /Remplacer par « Pneumatique »/)
     // Ligne sans matricule ni nom : on les retape
     await deplier(page, 15)
     await corrigerCellule(page, 15, 'MATRICULE', c.sans_matricule)
     await corrigerCellule(page, 15, 'Noms', f.manifeste.noms.sans_matricule)
     // Doublon : on garde la première ligne
-    await deplier(page, 18, false)
-    await page.getByLabel('Employé sur plusieurs lignes du même mois : quelle ligne garder ?').selectOption({ label: 'Garder la ligne 18, supprimer la ligne 19' })
+    await deplier(page, 18)
+    await appliquerCarte(page, /Salarié sur plusieurs lignes/, 'Garder la ligne 18, retirer la ligne 19 de l’import')
     // Mois mal écrit
     await deplier(page, 25)
     await corrigerCellule(page, 25, 'MOIS', 'Juillet')
 
-    // Les sept corrections sont bien prises en compte avant d'enregistrer
-    await expect(page.getByRole('button', { name: /^Annuler \((?:[7-9]|\d\d) modifications\)$/ })).toBeVisible()
-    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
-
-    // Plus d'erreur bloquante : restent les points à confirmer
-    await expect(page.getByRole('heading', { name: /POINTS À CONFIRMER/ })).toBeVisible()
-    await expect(page.getByRole('alert')).toContainText('4 points à confirmer')
-    // Site et service ont changé par rapport à juin : changement d'affectation confirmé
-    await ouvrirVolet(page, /Changements d’affectation/)
-    for (const ligne of [9, 12]) {
-      await deplier(page, ligne)
-      await page.getByLabel('Mutation ou erreur ?').selectOption({ label: 'Changement à partir de ce mois' })
-    }
-    await ouvrirVolet(page, /Montants et listes de valeurs/)
+    // Les corrections vérifiées par le serveur : plus de bloquante, « Intégrer » devient possible
+    await expect(groupesControle(page).getByRole('status').first()).not.toHaveText(/Paie bloquée/, { timeout: 60_000 })
+    const integrer = page.getByRole('button', { name: 'Intégrer la paie de juillet 2026' })
+    await expect(integrer).toBeEnabled({ timeout: 60_000 })
+    // Restent des points à vérifier : changements d'affectation, mois isolé, montant négatif
+    await confirmerChangements(page)
+    await ouvrirVolet(page, /Contrôles de cohérence des montants/)
     await deplier(page, 22)
-    await page.getByLabel('Mois différent du reste du fichier : que faire ?').selectOption({ label: 'Corriger en Juillet, comme les autres lignes' })
+    await appliquerCarte(page, /Mois différent du reste du fichier/, 'Corriger en Juillet, comme les autres lignes', undefined, 22)
     await deplier(page, 28)
-    await page.getByLabel('Montant négatif : régularisation ou erreur de signe ?').selectOption({ label: 'Régularisation confirmée' })
-    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
+    await appliquerCarte(page, /Montant négatif/, 'Confirmer la régularisation', undefined, 28)
+    // « Intégrer » enregistre tout (vérification de tout le fichier), puis ouvre l'intégration. Si la
+    // vérification fait apparaître de nouveaux points à traiter, on les confirme et on clique une seconde
+    // fois : deux essais au plus, le second doit intégrer.
+    const fin = page.getByRole('heading', { name: 'INTÉGRATION — JUILLET 2026' })
+    const cliquerIntegrer = async () => {
+      await expect(integrer).toBeEnabled({ timeout: 60_000 })
+      const enregistrement = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/decisions')
+        && !(r.request().postData() ?? '').includes('"simuler"'), { timeout: 120_000 })
+      await integrer.click()
+      expect((await enregistrement).status()).toBe(200)
+    }
+    await cliquerIntegrer()
+    await expect(fin.or(page.getByText(/Vos corrections ont fait apparaître/))).toBeVisible({ timeout: 30_000 })
+    if (!(await fin.isVisible())) {
+      await confirmerChangements(page)
+      await cliquerIntegrer()
+    }
+    await expect(fin).toBeVisible({ timeout: 30_000 })
 
-    // Vérification avant enregistrement : toutes les lignes de juin à ajouter, aucun départ, aucun nouvel employé
-    await expect(page.getByRole('heading', { name: /VÉRIFICATION AVANT ENREGISTREMENT — juillet_2026_erreurs\.xlsx/ })).toBeVisible()
+    // Intégration : toutes les lignes de juin à ajouter, aucun départ, aucun nouvel employé
+    await expect(page.getByRole('heading', { name: 'INTÉGRATION — JUILLET 2026' })).toBeVisible()
     await expect(page.getByRole('heading', { name: `Lignes (${f.manifeste.lignes_base})` })).toBeVisible()
     await expect(page.getByRole('heading', { name: `Employés (${f.manifeste.lignes_base})` })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Contrôles' })).toContainText('0 erreur bloquante')
-    await page.getByRole('button', { name: `Enregistrer ${f.manifeste.lignes_base} lignes` }).click()
+    await page.getByRole('button', { name: /^Intégrer la version \d+$/ }).click()
 
-    await expect(page).toHaveURL(/admin$/, { timeout: 30_000 })
-    await expect(page.getByText(`Enregistré : ${f.manifeste.lignes_base} lignes`)).toBeVisible({ timeout: 30_000 })
+    await expect(page).toHaveURL(/admin\/donnees$/, { timeout: 30_000 })
+    await expect(page.getByText(new RegExp(`^Enregistré : ${f.manifeste.lignes_base} lignes`))).toBeVisible({ timeout: 30_000 })
   })
 
-  test('juillet : visible dans le rapport mensuel, valeurs corrigées retrouvées', async ({ page }) => {
+  test('juillet : visible dans Répartition des charges, valeurs corrigées retrouvées', async ({ page }) => {
     await connecter(page, ADMIN)
     const m = await lireJson(page.request, 'rapports/mensuel?annee=2026&mois=7')
     expect(m.synthese.effectif.fin).toBe(f.manifeste.lignes_base)
     expect(m.controles.filter((x: { bloquant: boolean }) => x.bloquant)).toEqual([])
 
-    await page.goto('mensuel')
+    // Le Reporting mensuel a laissé place à Répartition des charges
+    await page.goto('charges')
     await reinitialiserFiltres(page)
     await choisirPeriode(page, 'Juillet')
-    await expect(page.getByRole('heading', { name: '1. Reporting global' })).toBeVisible()
+    await expect(page.locator('#contenu')).toBeVisible()
     await expect(page.getByRole('alert')).toHaveCount(0)
 
     // Chaque correction retrouvée dans la feuille de données de juillet
@@ -141,16 +168,18 @@ test.describe.serial('import de fichiers', () => {
     await connecter(page, ADMIN)
     await importer(page, f.aout)
     // Le site et le service créés en juillet pour deux employés s'y retrouvent : c'est un changement par rapport à juin
-    await expect(page.getByRole('heading', { name: /POINTS À CONFIRMER — aout_2026\.xlsx/ })).toBeVisible()
-    await expect(page.getByRole('alert')).toContainText('2 points à confirmer')
+    await expect(page.getByRole('heading', { name: 'CONTRÔLE DE LA PAIE — AOÛT 2026' })).toBeVisible()
+    await expect(groupesControle(page).getByRole('status').first()).toHaveText(/^Paie prête/)
     await confirmerChangements(page)
-    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
-    await expect(page.getByRole('heading', { name: /VÉRIFICATION AVANT ENREGISTREMENT — aout_2026\.xlsx/ })).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('button', { name: 'Intégrer la paie d’août 2026' }).click()
+    await expect(page.getByRole('heading', { name: 'INTÉGRATION — AOÛT 2026' })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByRole('heading', { name: `Lignes (${f.manifeste.lignes_aout})` })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Employés' })).toContainText('1 nouvel employé')
-    await expect(page.getByRole('region', { name: 'Employés' })).toContainText('2 oublis ou départs')
+    // Sorties confirmées au contrôle : comptées à part, plus d'oubli possible.
+    await expect(page.getByRole('region', { name: 'Employés' })).toContainText('0 oubli ou départ')
+    await expect(page.getByRole('region', { name: 'Employés' })).toContainText('2 sorties confirmées')
     await expect(page.getByRole('region', { name: 'Contrôles' })).toContainText('0 erreur bloquante')
-    await page.getByRole('button', { name: /Oublis ou départs/ }).click()
+    await page.getByRole('button', { name: /Sorties confirmées/ }).click()
     for (const m of f.manifeste.departs_aout) await expect(page.getByRole('region', { name: "Détail de l'aperçu" })).toContainText(m)
     await page.getByRole('button', { name: /Nouveaux employés/ }).click()
     await expect(page.getByRole('region', { name: "Détail de l'aperçu" })).toContainText(f.manifeste.nouveau.matricule)
@@ -166,16 +195,17 @@ test.describe.serial('import de fichiers', () => {
     await page.getByRole('button', { name: 'Revenir aux contrôles' }).click()
     await expect(mois).toHaveCount(0)
 
-    await page.getByRole('button', { name: `Enregistrer ${f.manifeste.lignes_aout} lignes` }).click()
-    await expect(page).toHaveURL(/admin$/, { timeout: 30_000 })
-    await expect(page.getByText(`Enregistré : ${f.manifeste.lignes_aout} lignes`)).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: /^Intégrer la version \d+$/ }).click()
+    await expect(page).toHaveURL(/admin\/donnees$/, { timeout: 30_000 })
+    await expect(page.getByText(new RegExp(`^Enregistré : ${f.manifeste.lignes_aout} lignes`))).toBeVisible({ timeout: 30_000 })
 
     const m = await lireJson(page.request, 'rapports/mensuel?annee=2026&mois=8')
     expect(m.synthese.effectif.fin).toBe(f.manifeste.lignes_aout)
-    await page.goto('mensuel')
+    // Le Reporting mensuel a laissé place à Répartition des charges
+    await page.goto('charges')
     await reinitialiserFiltres(page)
     await choisirPeriode(page, 'Août')
-    await expect(page.getByRole('heading', { name: '1. Reporting global' })).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('#contenu')).toBeVisible({ timeout: 15_000 })
     await expect(page.getByRole('alert')).toHaveCount(0)
   })
 
@@ -192,10 +222,10 @@ test.describe.serial('import de fichiers', () => {
     const rev = f.manifeste.revisions_aout
     await connecter(page, ADMIN)
     await importer(page, f.aoutRevise)
-    await expect(page.getByRole('heading', { name: /POINTS À CONFIRMER — aout_2026_revise\.xlsx/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'CONTRÔLE DE LA PAIE — AOÛT 2026' })).toBeVisible()
     await confirmerChangements(page)
-    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
-    await expect(page.getByRole('heading', { name: /VÉRIFICATION AVANT ENREGISTREMENT — aout_2026_revise\.xlsx/ })).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('button', { name: 'Intégrer la paie d’août 2026' }).click()
+    await expect(page.getByRole('heading', { name: 'INTÉGRATION — AOÛT 2026' })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByRole('region', { name: 'Lignes' })).toContainText(`${rev.length} à mettre à jour`)
     await ouvrirVolet(page, /Lignes à mettre à jour/)
     const detail = page.getByRole('region', { name: "Détail de l'aperçu" })
@@ -206,9 +236,9 @@ test.describe.serial('import de fichiers', () => {
 
     // Le premier employé garde ses montants enregistrés, les autres sont remplacés
     await detail.getByRole('row', { name: new RegExp(rev[0].matricule) }).getByLabel('Garder').check()
-    await page.getByRole('button', { name: `Enregistrer ${rev.length - 1} lignes` }).click()
-    await expect(page).toHaveURL(/admin$/, { timeout: 30_000 })
-    await expect(page.getByText(`Enregistré : ${rev.length - 1} lignes`)).toBeVisible({ timeout: 30_000 })
+    await page.getByRole('button', { name: /^Intégrer la version \d+$/ }).click()
+    await expect(page).toHaveURL(/admin\/donnees$/, { timeout: 30_000 })
+    await expect(page.getByText(new RegExp(`^Enregistré : ${rev.length - 1} lignes`))).toBeVisible({ timeout: 30_000 })
 
     const aout = await lireJson<{ lignes: { matricule: string; montants: Record<string, string> }[] }>(page.request, 'donnees?annee=2026&mois=8')
     const frais = (mat: string) => Number(aout.lignes.find((l) => l.matricule === mat)!.montants['Frais de mission'] ?? 0)

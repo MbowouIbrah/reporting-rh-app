@@ -96,16 +96,24 @@ def test_mutation_propose_la_valeur_enregistree_puis_acceptee(make_client):
     lot = up(c, [ligne(MOIS="Février", Service="Pneumatique")]).json()
     mut = [a for a in c.get(f"{API}/imports/{lot['id']}/anomalies").json() if a["code"] == "MUTATION"]
     assert [(a["ligne"], a["colonne"]) for a in mut] == [(2, "Service")]
-    assert mut[0]["proposition"] == {"valeur": "SAV PL", "periode": "janvier 2026"}
+    assert mut[0]["proposition"] == {"valeur": "SAV PL", "periode": "janvier 2026", "mois": "février 2026"}
     sim = c.post(f"{API}/imports/{lot['id']}/decisions", json={"ignores": ["2|Service"], "simuler": True})
     assert not any(a["code"] == "MUTATION" for a in sim.json()["anomalies"])
+    # Autre valeur choisie dans la liste, point accepté dans le même envoi : on croit l'utilisateur, pas de
+    # nouvelle mutation (SAV PL → valeur choisie) sur la cellule.
+    sim = c.post(f"{API}/imports/{lot['id']}/decisions",
+                 json={"lignes": {"2": {"Service": "Commerce Pièces"}}, "ignores": ["2|Service"], "simuler": True})
+    assert not any(a["code"] == "MUTATION" for a in sim.json()["anomalies"])
+    sim = c.post(f"{API}/imports/{lot['id']}/decisions",
+                 json={"lignes": {"2": {"Service": "Commerce Pièces"}}, "simuler": True})
+    assert any(a["code"] == "MUTATION" for a in sim.json()["anomalies"])
 
 
 def test_mutation_dans_le_fichier_propose_le_mois_precedent_du_fichier(make_client):
     c = make_client(ADMIN)
     lot = up(c, [ligne(), ligne(MOIS="Février", Service="Pneumatique")]).json()
     mut = [a for a in c.get(f"{API}/imports/{lot['id']}/anomalies").json() if a["code"] == "MUTATION"]
-    assert [(a["ligne"], a["proposition"]) for a in mut] == [(3, {"valeur": "SAV PL", "periode": "janvier 2026"})]
+    assert [(a["ligne"], a["proposition"]) for a in mut] == [(3, {"valeur": "SAV PL", "periode": "janvier 2026", "mois": "février 2026"})]
 
 
 def test_valeur_manquante_sans_historique_pas_de_proposition(make_client):
@@ -297,6 +305,17 @@ def test_composante_corrigee_le_brut_reel_suit(make_client):
     assert r.status_code == 200, r.text
     assert not any(a["code"] == "BRUT_REEL_ECART" for a in c.get(f"{API}/imports/{lot['id']}/anomalies").json())
     assert c.get(f"{API}/imports/{lot['id']}/lignes/2").json()["brut"]["Brut Réel"] == "1200"
+
+
+def test_brut_reel_qui_suit_garde_son_point_ignore(make_client, db):
+    from app.models.imports import LotImport
+    c = make_client(ADMIN)
+    lot = up(c, [ligne(**{"Salaire brut garantie": 1000, "Bonus": 2000, "Brut Réel": 3000})]).json()
+    u = f"{API}/imports/{lot['id']}/decisions"
+    c.post(u, json={"ignores": ["2|Brut Réel"]})
+    assert c.post(u, json={"lignes": {"2": {"Bonus": "200"}}}).status_code == 200
+    db.expire_all()
+    assert "2|Brut Réel" in db.get(LotImport, lot["id"]).feuille["ignores"]
 
 
 def test_brut_reel_deja_faux_n_est_pas_recalcule(make_client):

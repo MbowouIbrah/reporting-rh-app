@@ -377,7 +377,7 @@ function Grille({ vue, groupe, periode, demandeNiveau, enAttente, onNiveau, onMo
         ) : (
           <>
             Case vide : somme des employés. Si les deux diffèrent, la saisie la plus récente est retenue. Entrée descend d’une case ; un bloc copié dans Excel se colle directement.{' '}
-            <Link to="/admin">Détail par employé</Link>
+            <Link to="/admin/donnees">Détail par employé</Link>
           </>
         )}
       </p>

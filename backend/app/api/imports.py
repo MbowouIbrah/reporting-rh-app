@@ -1,17 +1,23 @@
 import io
 from collections import Counter
+from datetime import datetime
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from openpyxl import Workbook
-from pydantic import BaseModel
-from sqlalchemy import select
+from pydantic import BaseModel, Field
+from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from app.api.rapports import _mensuel
+from app.core import heure
 from app.db.session import get_db
-from app.imports import dossier, service
+from app.exports.formules import neutraliser
+from app.imports import coffre, dossier, service
 from app.imports.lecture import MAX_OCTETS
+from app.imports.regles import BLOQUANT
+from app.models.donnees import Salarie
 from app.models.imports import ImportAnomalie, LotImport, StagingLigne
 from app.security.deps import current_principal
 from app.security.policy import Principal, authorize
@@ -23,34 +29,62 @@ router = APIRouter(prefix="/imports", tags=["imports"])
 async def creer_lot(
     fichier: UploadFile, reprise: str | None = Query(None, pattern="^(reprendre|recommencer)$"),
     annee: int | None = Query(None, ge=2000, le=2100), mois: int | None = Query(None, ge=1, le=12),
+    confirme: bool = Query(False, description="Mois confirmé après un problème de fichier"),
     p: Principal = Depends(current_principal), db: Session = Depends(get_db)
 ):
     authorize(p, "import:write")
     contenu = await fichier.read(MAX_OCTETS + 1)
-    lot = service.analyser(db, p.user_id, fichier.filename or "import.xlsx", contenu, reprise,
-                           annee, mois)
+    nom = fichier.filename or "import.xlsx"
+    # Original au coffre dans la même transaction que le lot : validé avec lui, annulé avec un envoi
+    # refusé (erreur levée avant toute validation).
+    if len(contenu) <= MAX_OCTETS:
+        coffre.ranger(db, nom, contenu, "manuel", p.user_id)
+    lot = service.analyser(db, p.user_id, nom, contenu, reprise, annee, mois,
+                           confirme=confirme and bool(annee and mois))
+    db.commit()
     return service.lot_dict(lot)
 
 
 @router.get("/dossier")
 def fichiers_du_dossier(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    """Fichiers du dossier de paie et leur état. Le chemin du dossier n'est jamais renvoyé."""
+    """Fichiers reçus par le dossier de paie et leur état. Le chemin du dossier n'est jamais
+    renvoyé."""
     authorize(p, "import:write")
     return {"actif": dossier.lister_possible(), "fichiers": dossier.lister(db)}
 
 
-@router.post("/dossier/{nom}", status_code=201)
-def analyser_fichier_du_dossier(
-    nom: str, annee: int | None = Query(None, ge=2000, le=2100),
+@router.post("/recus/{source_id}", status_code=201)
+def analyser_fichier_recu(
+    source_id: int, annee: int | None = Query(None, ge=2000, le=2100),
     mois: int | None = Query(None, ge=1, le=12),
     p: Principal = Depends(current_principal), db: Session = Depends(get_db)
 ):
-    """Analyse un fichier du dossier maintenant (mois choisi si son nom n'en donne pas)."""
+    """Analyse maintenant un fichier reçu par le dossier (mois choisi si son nom n'en donne pas)."""
     authorize(p, "import:write")
-    lot = dossier.traiter(db, nom, annee, mois, auto=False, user_id=p.user_id)
-    if lot is None:
-        raise HTTPException(409, "Fichier en cours d'écriture : réessayer dans un instant")
+    lot = dossier.traiter_recu(db, source_id, annee, mois, auto=False, user_id=p.user_id)
     return service.lot_dict(lot)
+
+
+@router.get("/a-traiter")
+def imports_a_traiter(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Fichiers reçus par le dossier de paie qui attendent l'admin (alerte en haut des pages)."""
+    authorize(p, "import:write")
+    return service.a_traiter(db)
+
+
+class DecisionFichierIn(BaseModel):
+    action: str = Field(pattern="^(lire|ecarter|garder|remplacer)$")
+    annee: int | None = Field(None, ge=2000, le=2100)
+    mois: int | None = Field(None, ge=1, le=12)
+
+
+@router.post("/{lot_id}/fichier")
+def decider_fichier(lot_id: int, d: DecisionFichierIn, p: Principal = Depends(current_principal),
+                    db: Session = Depends(get_db)):
+    """Choix sur un fichier du dossier non lu (mois, second fichier, format) : renvoie le lot obtenu
+    (nouveau lot si le fichier est lu)."""
+    authorize(p, "import:write")
+    return service.lot_dict(dossier.decider(db, p.user_id, lot_id, d.action, d.annee, d.mois))
 
 
 class PublicationAutoIn(BaseModel):
@@ -104,14 +138,27 @@ def anomalies(
     q = select(ImportAnomalie).where(ImportAnomalie.lot_id == lot_id)
     if gravite:
         q = q.where(ImportAnomalie.gravite == gravite)
-    q = q.order_by(ImportAnomalie.gravite, ImportAnomalie.num_ligne, ImportAnomalie.id)
+    # Bloquants d'abord : la liste peut être coupée (limit), ils ne doivent jamais manquer.
+    q = q.order_by(case((ImportAnomalie.gravite == BLOQUANT, 0), else_=1), ImportAnomalie.num_ligne,
+                   ImportAnomalie.id)
     anos = list(db.scalars(q.offset(offset).limit(limit)))
     qui = service.employes_des_lignes(db, lot_id, {a.num_ligne for a in anos if a.num_ligne})
     personne = {"matricule": None, "nom": None}
+    # Absent (point sans ligne) : le salarié est dans la colonne, son nom est celui enregistré.
+    absents = {a.colonne.casefold() for a in anos
+               if a.code in ("ABSENT", "OUBLI_SIGNALE") and a.colonne}
+    enregistres = {s.matricule_norm: {"matricule": s.matricule, "nom": s.nom} for s in db.scalars(
+        select(Salarie).where(Salarie.matricule_norm.in_(absents)))} if absents else {}
     prop = service.propositions(db, lot_id, anos)
+
+    def employe(a):
+        if a.num_ligne is None and a.colonne and a.colonne.casefold() in enregistres:
+            return enregistres[a.colonne.casefold()]
+        return qui.get(a.num_ligne, personne)
+
     return [
         {"ligne": a.num_ligne, "colonne": a.colonne, "code": a.code, "gravite": a.gravite,
-         "valeur": a.valeur, "message": a.message, **qui.get(a.num_ligne, personne),
+         "valeur": a.valeur, "message": a.message, **employe(a),
          "proposition": prop.get(a.id)}
         for a in anos
     ]
@@ -142,7 +189,7 @@ def corriger(lot_id: int, num: int, corps: CorrectionIn, p: Principal = Depends(
 
 class DecisionsIn(BaseModel):
     lignes: dict[int, dict[str, str | None]] = {}  # numéro de ligne -> colonne -> valeur saisie
-    ajouts: list[dict] = []  # {dimension, valeur, type_site, activite}
+    ajouts: list[dict] = []  # {dimension, valeur, type_site, activite, departement (service)}
     retirees: list[int] = []
     ignores: list[str] = []  # "ligne|colonne" : avertissement accepté, cellule laissée vide
     alias: list[dict] = []  # {dimension, valeur, cible} : valeur rattachée à une connue
@@ -188,6 +235,25 @@ def retirer_ligne(lot_id: int, num: int, p: Principal = Depends(current_principa
     return service.lot_dict(service.publier_si_auto(db, lot))
 
 
+@router.get("/{lot_id}/modifications")
+def modifications(lot_id: int, p: Principal = Depends(current_principal),
+                  db: Session = Depends(get_db)):
+    """Journal du lot : lecture (n° 0) puis chaque choix, annulations comprises."""
+    authorize(p, "import:read")
+    _lot(db, lot_id)
+    return service.modifications(db, lot_id)
+
+
+@router.post("/{lot_id}/modifications/{ordre}/annuler")
+def annuler_modification(lot_id: int, ordre: int, p: Principal = Depends(current_principal),
+                         db: Session = Depends(get_db)):
+    """Annule une modification (une ligne « annulation » est ajoutée) ; contrôles relancés."""
+    authorize(p, "import:write")
+    _lot(db, lot_id)
+    lot = service.annuler_modification(db, p.user_id, lot_id, ordre)
+    return service.lot_dict(service.publier_si_auto(db, lot))
+
+
 @router.get("/{lot_id}/rapport.xlsx")
 def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     authorize(p, "import:read")
@@ -209,19 +275,53 @@ def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session 
     ws.freeze_panes = "A2"
     ws2 = wb.create_sheet("SYNTHESE")
     for k, v in (lot.stats or {}).items():
+        if k == "mouvements":  # par mois : absents sur l'effectif du mois précédent
+            for mois, e in v.items():
+                ws2.append([f"absents en {mois}", f"{e['absents']} sur {e['effectif']}"])
+            continue
         ws2.append([k, str(v)])
     ws2.append(["bloquantes", lot.nb_bloquants])
     ws2.append(["avertissements", lot.nb_avert])
     for code, c in Counter(a.code for a in anos).most_common():
         ws2.append([f"  {code}", c])
+    ws3 = wb.create_sheet("Modifications")  # mêmes colonnes que le volet de l'écran d'intégration
+    ws3.append(["N°", "Date", "Par", "Action", "Détail", "État"])
+    for m in service.modifications(db, lot_id):
+        quand = heure.locale(datetime.fromisoformat(m["cree_le"])) if m["cree_le"] else None
+        ws3.append([m["ordre"], quand, m["auteur_nom"], m["action"], m["detail"],
+                    f"Annulée par le n° {m['annulee_par']}" if m["annulee"] else ""])
+        if quand:
+            ws3.cell(ws3.max_row, 2).number_format = "dd/mm/yyyy hh:mm"
+    ws3.freeze_panes = "A2"
     buf = io.BytesIO()
-    wb.save(buf)
+    neutraliser(wb).save(buf)
     buf.seek(0)
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="rapport_lot_{lot_id}.xlsx"'},
     )
+
+
+@router.get("/{lot_id}/original")
+def original(lot_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Copie conforme du fichier reçu, lue au coffre ; refusée si l'empreinte ne correspond plus."""
+    authorize(p, "import:read")
+    lot = _lot(db, lot_id)
+    if coffre.trouver(db, lot.sha256) is None:
+        raise HTTPException(404, "Original introuvable")
+    octets = coffre.contenu(db, lot.sha256)
+    if octets is None:
+        raise HTTPException(409, "L'original ne correspond plus à son empreinte : "
+                                 "téléchargement refusé")
+    # Nom de ce lot (le coffre garde celui de la première réception du même contenu) ; type neutre :
+    # le fichier est toujours téléchargé, jamais interprété par le navigateur.
+    nom = lot.fichier_nom or f"lot_{lot_id}"
+    ascii_ = "".join(c if c.isascii() and c.isprintable() and c not in '"\\/' else "_" for c in nom)
+    return Response(octets, media_type="application/octet-stream",
+                    headers={"Content-Disposition": f"attachment; filename=\"{ascii_}\"; "
+                                                    f"filename*=UTF-8''{quote(nom, safe='')}",
+                             "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/{lot_id}/apercu")
@@ -239,6 +339,7 @@ class Cle(BaseModel):
 
 class ValidationIn(BaseModel):
     garder: list[Cle] = []  # lignes déjà en base à conserver telles quelles
+    version: int | None = None  # version affichée à l'utilisateur : refus si le lot a changé depuis
 
 
 @router.post("/{lot_id}/apercu-mois")
@@ -277,7 +378,8 @@ def valider(lot_id: int, corps: ValidationIn | None = None,
             p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     authorize(p, "import:write")
     garder = {(c.annee, c.mois, c.matricule.strip()) for c in corps.garder} if corps else None
-    return service.lot_dict(service.valider_lot(db, p.user_id, lot_id, garder))
+    return service.lot_dict(service.valider_lot(db, p.user_id, lot_id, garder,
+                                                version_attendue=corps.version if corps else None))
 
 
 @router.post("/{lot_id}/annuler")

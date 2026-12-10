@@ -26,9 +26,11 @@ for (const [w, h] of [[1440, 900], [1366, 640]]) {
     test.setTimeout(90_000)
     await page.setViewportSize({ width: w, height: h })
     await connecter(page, ADMIN)
-    for (const ecran of ['mensuel', 'annuel', 'graphes']) {
+    // Mensuel et Annuel ont laissé place à Répartition des charges (sans sections) : seul Graphes reste en sections
+    for (const ecran of ['graphes']) {
       await page.goto(ecran)
-      await expect.poll(() => page.locator('.snap-section').count(), { timeout: 20_000 }).toBeGreaterThan(1)
+      // Premier affichage après les imports de la recette : compilation de Vite et calculs annuels, jusqu'à ~30 s
+      await expect.poll(() => page.locator('.snap-section').count(), { timeout: 45_000 }).toBeGreaterThan(1)
       await page.waitForLoadState('networkidle')
       const e = await etat(page)
       expect(e.cadresDefilants, ecran).toBe(0)
@@ -57,7 +59,7 @@ test('molette : la section haute défile d’abord, puis on passe à la suivante
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 1366, height: 640 })
   await connecter(page, ADMIN)
-  await page.goto('mensuel')
+  await page.goto('graphes')
   await expect.poll(() => page.locator('.snap-section').count(), { timeout: 20_000 }).toBeGreaterThan(1)
   await page.waitForLoadState('networkidle')
   // Première section qui dépasse l'écran
@@ -96,38 +98,36 @@ test('molette : la section haute défile d’abord, puis on passe à la suivante
   expect(cible).not.toBe(ici)
 })
 
-test('individuel : activité en colonnes du tableau, Mois et Total mensuel figés', async ({ page }) => {
+test('individuel : rubriques à gauche, Total, période comparée et Var. figés au défilement horizontal', async ({ page }) => {
   test.setTimeout(90_000)
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize({ width: 1024, height: 768 })
   await connecter(page, ADMIN)
   await page.goto('individuel')
-  await expect(page.locator('table.individuel')).toBeVisible({ timeout: 20_000 })
+  const defile = page.locator('.indiv-defile').first()
+  await expect(defile).toBeVisible({ timeout: 20_000 })
+  // Année entière : plusieurs mois en colonnes, plus large que l'écran
+  await page.getByRole('button', { name: /^Période/ }).click()
+  const calendrier = page.getByRole('dialog', { name: 'Période' })
+  await calendrier.getByRole('button', { name: '2026', exact: true }).click()
+  await calendrier.getByRole('button', { name: 'OK' }).click()
+  await expect.poll(() => defile.locator('thead th').count(), { timeout: 20_000 }).toBeGreaterThan(6)
   await page.waitForLoadState('networkidle')
-  await expect(page.locator('details', { hasText: 'Activité' })).toHaveCount(0)
-  const act = page.locator('table.individuel thead th.activite')
-  test.skip((await act.count()) === 0, 'pas d’activité dans cette base')
-  await expect(act.first()).toHaveText('Nombre de ventes')
-  // En-têtes sur deux lignes au plus
-  const lignes = await page.locator('table.individuel thead th').evaluateAll((ths) => ths.map((th) => {
-    const r = document.createRange()
-    r.selectNodeContents(th)
-    return new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size
-  }))
-  expect(Math.max(...lignes)).toBeLessThanOrEqual(2)
-  const corps = page.locator('.individuel-excel .panneau-corps').first()
-  // Total MS et Total Staff figés en bas du cadre, même tableau défilé en haut
-  await corps.evaluate((c) => { c.scrollTop = 0 })
-  const pied = await page.evaluate(() => {
-    const c = document.querySelector<HTMLElement>('.individuel-excel .panneau-corps')!
-    const t = document.querySelector('table.individuel tbody.pied-fige')!
-    return { bas: t.getBoundingClientRect().bottom, cadre: c.getBoundingClientRect().bottom, deborde: c.scrollHeight > c.clientHeight + 1 }
-  })
-  if (pied.deborde) expect(pied.bas).toBeLessThanOrEqual(pied.cadre + 1)
-  await expect(page.locator('table.individuel tbody.pied-fige tr.total').first()).toBeInViewport()
-  await corps.evaluate((c) => { c.scrollLeft = c.scrollWidth })
-  await expect(page.locator('table.individuel thead th.fige-d1')).toBeInViewport()
-  await expect(page.locator('table.individuel thead th.fige-g')).toBeInViewport()
-  await page.screenshot({ path: 'test-results/individuel-activite.png', clip: { x: 0, y: 150, width: 1440, height: 260 } })
+  test.skip(!(await defile.evaluate((d) => d.scrollWidth > d.clientWidth + 1)), 'tableau entier à cette largeur')
+  const cadre = (await defile.boundingBox())!
+  const dedans = async (sel: string, cote: string) => {
+    const b = (await defile.locator(sel).boundingBox())!
+    expect(b.x, `${sel} (${cote})`).toBeGreaterThanOrEqual(cadre.x - 1)
+    expect(b.x + b.width, `${sel} (${cote})`).toBeLessThanOrEqual(cadre.x + cadre.width + 1)
+  }
+  for (const [cote, pos] of [['début', 0], ['fin', 1e6]] as const) {
+    await defile.evaluate((d, x) => { d.scrollLeft = x }, pos)
+    for (const sel of ['thead th:first-child', 'thead th.tot', 'thead th.cmp', 'thead th.var']) await dedans(sel, cote)
+  }
+  // Colonnes figées opaques : un mois défilé dessous ne se voit pas au travers
+  const fonds = await defile.locator('tbody tr:first-child :is(th, .tot, .cmp, .var)').evaluateAll((els) =>
+    els.map((e) => getComputedStyle(e).backgroundColor))
+  expect(fonds.filter((c) => c === 'rgba(0, 0, 0, 0)' || c === 'transparent')).toEqual([])
+  await page.screenshot({ path: 'test-results/individuel-fige.png' })
 })
 
 test('rail : points fixes, le bouton remonte en haut sur la dernière section', async ({ page }) => {

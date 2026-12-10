@@ -15,8 +15,11 @@ export default function ChoixSalarie({
   salaries,
   valeur,
   onChange,
+  hors,
 }: {
   salaries: Salarie[]
+  /** Employé hors de la période (administration) : proposé seulement à la recherche, en fin de liste, « · hors période ». */
+  hors?: (matricule: string) => boolean
   /** Matricule choisi ; vide pour « Tous ». */
   valeur: string
   onChange: (matricule: string) => void
@@ -30,9 +33,11 @@ export default function ChoixSalarie({
   const choisi = salaries.find((s) => s.matricule === valeur) ?? (valeur ? { matricule: valeur, nom: valeur } : TOUS)
   const options = useMemo(() => {
     const t = plier(saisie.trim())
-    const trouves = t ? salaries.filter((s) => plier(s.nom).includes(t) || plier(s.matricule).includes(t)) : salaries
-    return t ? trouves : [TOUS, ...trouves]
-  }, [salaries, saisie])
+    const dans = hors ? salaries.filter((s) => !hors(s.matricule)) : salaries
+    const ok = (s: Salarie) => plier(s.nom).includes(t) || plier(s.matricule).includes(t)
+    if (!t) return [TOUS, ...dans]
+    return [...dans.filter(ok), ...(hors ? salaries.filter((s) => hors(s.matricule) && ok(s)) : [])]
+  }, [salaries, saisie, hors])
 
   const ouvrir = () => {
     if (ouvert) return
@@ -108,7 +113,9 @@ export default function ChoixSalarie({
               onClick={() => choisir(s)}
             >
               <span>{s.nom}</span>
-              {matriculeAffiche(s.matricule) && <span className="choix-mat">{matriculeAffiche(s.matricule)}</span>}
+              {matriculeAffiche(s.matricule) && (
+                <span className="choix-mat">{matriculeAffiche(s.matricule)}{hors?.(s.matricule) ? ' · hors période' : ''}</span>
+              )}
             </li>
           ))}
         </ul>

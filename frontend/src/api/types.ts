@@ -77,6 +77,8 @@ export interface Me {
   doit_changer_mdp: boolean
   /** « dossier » : les fichiers de paie arrivent par le dossier, plus de dépôt manuel. */
   import_mode: 'depot' | 'dossier'
+  /** Fuseau des heures affichées (réglage serveur FUSEAU). */
+  fuseau?: string
 }
 
 export interface Periode {
@@ -330,6 +332,10 @@ export interface Annuel {
   primes_cumul: Cell
   frais_mission_ytd: Dec | null
   logement_ytd: Dec | null
+  /** Suivi mensuel : logement de la période et de la période comparée. */
+  logement_cumul?: Cell
+  /** Taux de marge de la période comparée ; absent sans le droit « marge ». */
+  taux_marge_cmp?: Val
   effectif_moyen: Cell
   /** Dernier mois saisi de la période : base de l'effectif de fin. */
   mois_fin: number | null
@@ -341,16 +347,22 @@ export interface Annuel {
   cmp_au?: string
   effectif_fin: Cell
   front_back?: FrontBack | null
-  effectif_fin_contrat: Record<string, Cell & { part: Val }>
+  /** 34-f : répartition front / back de la période comparée, et son évolution en %. */
+  front_back1?: FrontBack | null
+  front_back_var?: { front: Val; back: Val } | null
+  effectif_fin_contrat: Record<string, Cell & { part: Val; part1?: Val }>
   effectif_moyen_mad: Cell
   part_mad: { m: Val; m1: Val }
   mad_fin: Cell
   mad_deportes_fin: Cell & { part: Val }
-  ms_contrat: Record<string, Cell & { part: Val }>
+  ms_contrat: Record<string, Cell & { part: Val; part1?: Val }>
   ca_avec_marge?: Val
   ca_par_effectif?: Cell
   /** R9 : masse salariale cumulée en front et en back office, et leurs parts. */
-  ms_front_back?: { front: Val; back: Val; front_pct: Val; back_pct: Val } | null
+  ms_front_back?: {
+    front: Val; back: Val; front_pct: Val; back_pct: Val
+    front1?: Val; back1?: Val; front_pct1?: Val; back_pct1?: Val; front_var_pct?: Val; back_var_pct?: Val
+  } | null
   effectif_moyen_front?: Val
   /** R9 (C2) : CA et marge par employé front office ; absents sans le droit « marge ». */
   ca_par_front?: Val
@@ -397,10 +409,35 @@ export interface Individuel {
   activite_total?: ActiviteIndividuelle
 }
 
+/** Synthèse servie par /rapports/individuel/tous ; `m` période choisie, `m1` comparée. */
+export interface SyntheseIndividuel {
+  /** Par rubrique : total des montants, et moyenne des personnes concernées par mois. */
+  rubriques: Record<string, { montant: Cell; personnes: Cell }>
+  total: Cell
+  effectif: Cell
+  /** Part du brut réel dans les charges (ratio) ; null si le brut réel est hors total. */
+  brut_part: Val
+  /** Somme des rubriques hors total ; null s'il n'y en a pas. */
+  hors: Val
+  activite: Partial<Record<keyof ActiviteIndividuelle, Cell>>
+}
+
 export interface IndividuelTous {
   annee: number
   matricule: string | null
   nom: string | null
+  /** Période (« AAAA-MM ») et période comparée, quand la page passe par `du` / `au`. */
+  du?: string
+  au?: string
+  cmp_du?: string
+  cmp_au?: string
+  /** Salariés distincts payés sur la période (et sur la période comparée). */
+  nb_salaries?: number
+  nb_salaries_cmp?: number
+  /** Employé retenu : dernière situation connue. */
+  identite?: { poste: string | null; site: string | null; contrat: string | null; date_embauche: string | null; anciennete_mois?: number | null }
+  /** Totaux, moyennes et variations de la période (serveur) : l'écran ne fait que les afficher. */
+  synthese?: SyntheseIndividuel
   rubriques: string[]
   /** Colonnes exclues du total de ligne (hachurées, hors TOTAL MENSUEL). */
   exclues?: string[]
@@ -408,7 +445,13 @@ export interface IndividuelTous {
   sources?: Record<string, string[]>
   /** Total de l'année des indicateurs d'activité (serveur). */
   activite_total?: ActiviteIndividuelle
-  mois: {
+  activite_total_cmp?: ActiviteIndividuelle
+  mois: MoisIndividuel[]
+  /** Mêmes champs, mois de la période comparée. */
+  mois_cmp?: MoisIndividuel[]
+}
+
+export interface MoisIndividuel {
     mois: number
     annee?: number
     present: boolean
@@ -420,5 +463,4 @@ export interface IndividuelTous {
     deporte?: boolean
     /** Activité du périmètre ; CA et marge individuels absents sans la permission marge:read. */
     activite?: ActiviteIndividuelle
-  }[]
 }

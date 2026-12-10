@@ -1,12 +1,12 @@
 import { expect, type APIRequestContext, type Browser, type Page, test } from '@playwright/test'
-import { ADMIN, compte, connecter, courriel, lireJson, motDePasse } from './outils'
+import { ADMIN, compte, connecter, courriel, lireJson, motDePasse, ONGLETS, TOUS_SERVICES, verifierServices } from './outils'
 
 // Gestion des utilisateurs : pas d'écran, tout passe par l'API d'administration ; on contrôle ensuite ce que
 // voit chaque nouveau compte dans l'application.
 const MDP = motDePasse()
 const CHOISI = motDePasse()
-const BASE_ONGLETS = ['Résumé', 'Graphes', 'Annuel', 'Mensuel', 'Individuel']
-const TOUS = ['Administration', 'Commerce Pièces', 'Commerce VN', 'Pneumatique', 'SAV Engins', 'SAV PL', 'Sites Déportés']
+const BASE_ONGLETS = ONGLETS
+const TOUS = TOUS_SERVICES
 
 const EMAIL = {
   admin: courriel('admin.recette'),
@@ -16,7 +16,7 @@ const EMAIL = {
   perimetreNominatif: courriel('lecteur.perimetre.nominatif'),
 }
 
-type Portee = { tout?: boolean; perimetres?: number[]; services?: string[]; sites?: string[] }
+type Portee = { tout?: boolean; perimetres?: number[]; departements?: string[]; services?: string[]; sites?: string[] }
 type Droits = { fonction?: string; permissions?: string[]; portee?: Portee }
 type User = { id: number; email: string; nom: string; fonction: string; actif: boolean; doit_changer_mdp: boolean; permissions: string[]; portee: Required<Portee> }
 type Audit = { id: number; action: string; entite: string; entite_id: string; utilisateur_id: number | null; avant: any; apres: any }
@@ -29,12 +29,11 @@ const creer = (r: APIRequestContext, email: string, nom: string, droits: Droits,
 const TOUTES = ['comptes', 'import', 'journal', 'marge', 'nominatif', 'referentiel', 'saisie']
 const ADMIN_DROITS: Droits = { fonction: 'Administrateur RH', permissions: TOUTES, portee: { tout: true } }
 const GLOBAL: Portee = { tout: true }
-const portee = (p: Portee): Required<Portee> => ({ tout: false, perimetres: [], services: [], sites: [], ...p })
+const portee = (p: Portee): Required<Portee> => ({ tout: false, perimetres: [], departements: [], services: [], sites: [], ...p })
 const modifier = (r: APIRequestContext, id: number, data: object) => r.put(`api/v1/users/${id}`, { data })
 const journal = (r: APIRequestContext, query: string) => lireJson<Audit[]>(r, `audit?${query}`)
 
 const onglets = (page: Page) => page.getByRole('navigation', { name: 'Rapports' }).getByRole('link')
-const optionsService = (page: Page) => page.getByRole('combobox', { name: 'Service' }).locator('option')
 
 /** Session d'un autre compte, indépendante de celle de l'administrateur de la recette. */
 async function session(browser: Browser, baseURL: string | undefined, email: string, mdp = MDP) {
@@ -47,14 +46,15 @@ async function session(browser: Browser, baseURL: string | undefined, email: str
 async function voir(page: Page, attendus: { onglets: string[]; services: string[]; marge: boolean }) {
   await expect(onglets(page)).toHaveText(attendus.onglets)
   await expect(page.locator('.tuile .micro', { hasText: /^Marge(partiel)?$/ })).toHaveCount(attendus.marge ? 1 : 0)
-  await page.getByRole('link', { name: 'Mensuel', exact: true }).click()
-  await expect(optionsService(page)).toHaveText(['Tous', ...attendus.services])
+  await verifierServices(page, attendus.services)
 }
 
 let perimetrePneu: Perimetre
 let perimetreSites: Perimetre
 
 test.describe.serial('gestion des utilisateurs', () => {
+  // Plusieurs sessions par test, chacune ouvre Répartition des charges : 30 s ne suffisent pas
+  test.describe.configure({ timeout: 90_000 })
   test.beforeEach(async ({ page }) => {
     await connecter(page, ADMIN)
   })
@@ -92,7 +92,7 @@ test.describe.serial('gestion des utilisateurs', () => {
 
     // Toutes les données sans « Voir les noms » : pas d'individuel ; la marge reste, elle est accordée
     const anonyme = await session(browser, baseURL, EMAIL.anonyme)
-    await voir(anonyme.page, { onglets: BASE_ONGLETS.slice(0, 4), services: TOUS, marge: true })
+    await voir(anonyme.page, { onglets: BASE_ONGLETS.slice(0, 3), services: TOUS, marge: true })
     expect((await anonyme.page.request.get('api/v1/rapports/salaries?annee=2026')).status()).toBe(403)
     expect((await anonyme.page.request.get('api/v1/users')).status()).toBe(403)
     await anonyme.context.close()
@@ -114,8 +114,8 @@ test.describe.serial('gestion des utilisateurs', () => {
     expect((await rep.json()) as User).toMatchObject({ permissions: [], portee: portee({ perimetres: [perimetrePneu.id] }) })
 
     const { context, page: p } = await session(browser, baseURL, EMAIL.perimetre)
-    await voir(p, { onglets: BASE_ONGLETS.slice(0, 4), services: ['Pneumatique'], marge: false })
-    await expect(p.getByRole('heading', { name: '1. Reporting global' })).toBeVisible()
+    await voir(p, { onglets: BASE_ONGLETS.slice(0, 3), services: ['Pneumatique'], marge: false })
+    await expect(p.locator('#contenu')).toBeVisible()
     await p.goto('individuel')
     // Page non accordée : redirection vers le résumé (pas de 403 affiché)
     await expect(p).toHaveURL(/resume$/)
@@ -153,7 +153,7 @@ test.describe.serial('gestion des utilisateurs', () => {
     const rep1 = await modifier(page.request, u.id, { portee: { perimetres: [perimetreSites.id] } })
     expect(rep1.status()).toBe(200)
     let s = await session(browser, baseURL, EMAIL.perimetre)
-    await voir(s.page, { onglets: BASE_ONGLETS.slice(0, 4), services: ['Sites Déportés'], marge: false })
+    await voir(s.page, { onglets: BASE_ONGLETS.slice(0, 3), services: ['Sites Déportés'], marge: false })
     await s.context.close()
 
     // Service accordé sans périmètre ; la fonction est un libellé, elle ne change aucun droit
@@ -161,7 +161,7 @@ test.describe.serial('gestion des utilisateurs', () => {
     expect(repS.status()).toBe(200)
     expect((await repS.json()) as User).toMatchObject({ fonction: 'Directeur commercial VN', permissions: [], portee: portee({ services: ['Commerce VN'] }) })
     s = await session(browser, baseURL, EMAIL.perimetre)
-    await voir(s.page, { onglets: BASE_ONGLETS.slice(0, 4), services: ['Commerce VN'], marge: false })
+    await voir(s.page, { onglets: BASE_ONGLETS.slice(0, 3), services: ['Commerce VN'], marge: false })
     await s.context.close()
 
     const rep2 = await modifier(page.request, u.id, { permissions: ['marge', 'nominatif'], portee: GLOBAL })

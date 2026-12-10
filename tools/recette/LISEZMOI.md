@@ -6,6 +6,7 @@ Mêmes données à chaque passage : on réinitialise avant chaque test de profil
 
 1. Arrêter l'API.
 2. Depuis `backend/` : `.venv/Scripts/python ../tools/recette/reinit.py` (environ 1 min).
+   Une base de recette créée avant le 10/12/2026 (migrations regroupées en une seule, `0001`) ne démarre plus : la recréer par cette commande.
 3. Relancer l'API sur la base de recette :
    `DATABASE_URL=sqlite:///recette.db ENV=test COOKIE_SECURE=false SECRET_KEY=<clé aléatoire> .venv/Scripts/python -m uvicorn app.main:app --port 8100`
    (clé aléatoire : `python -c "import secrets; print(secrets.token_urlsafe(48))"`)
@@ -52,3 +53,21 @@ Ces parcours remplissent juillet et août et ajoutent comptes et employés de te
 
 À savoir pour la démo : les filtres sont partagés entre les pages. Un service choisi sur Répartition des charges reste actif
 sur Individuel (« Matricule introuvable » si l'employé n'en fait pas partie) : « Réinitialiser les filtres ».
+
+## Parcours complet : dépôt, vérification, publication
+
+Depuis `frontend/` : `node ../tools/recette/parcours-complet.mjs [--sans-fenetre]` (ports 8012 et 5175, base `backend/recette-parcours.db`).
+Génère deux fichiers de paie (`fichiers_paie.py` : septembre propre, octobre avec 7 défauts connus, manifeste des attendus), les dépose dans
+un dossier surveillé, relève les chiffres avant, parcourt chaque écran sans publier, corrige et publie par l'interface, puis compare.
+Sortie dans `C:/tmp/parcours-complet` : `rapport.md`, `rapport.json`, `captures/`, `api.log`. Code de sortie 1 si un écart chiffré est trouvé.
+Sécurité : les e-mails ne peuvent viser que `ibmbowou-ext@cfao.com` (`MAIL_DESTINATAIRES_AUTORISES`) ; sans SMTP, aucun envoi.
+Passage réel sur le réseau CFAO : `PARCOURS_SMTP=1 SMTP_HOST=smtp.cfao.corp SMTP_PORT=25 SMTP_TLS=false SMTP_FROM=helpdeskcm@cfao.com node ../tools/recette/parcours-complet.mjs`.
+
+## Recette visuelle du contrôle de la paie
+
+1. Base jusqu'en août 2026 : depuis `backend/`, `.venv/Scripts/python ../tools/recette/reinit.py --base recette-visuelle.db --fin 2026-08`.
+2. Fichiers : `.venv/Scripts/python -X utf8 ../tools/recette/fichier_anomalies.py <RECETTE_SORTIE>/genere --base recette-visuelle.db` (septembre avec des défauts dans les six groupes, `second/` : septembre propre renvoyé pendant le contrôle, `manifeste.json`).
+3. API sur cette base en mode dossier (`IMPORT_DIR=<RECETTE_SORTIE>/depot`) et front (port `RECETTE_WEB`, défaut 5183).
+4. Depuis `frontend/` : `node ../tools/recette/controle-visuel.mjs [--sans-fenetre]`. Le script dépose le fichier, résout chaque groupe par l'interface, redépose le fichier corrigé en cours de travail, intègre. Captures, journal et écarts dans `<RECETTE_SORTIE>/captures` (défaut : dossier temporaire du système, `rh-recette-visuelle`).
+
+Compte : ligne `admin` de `comptes.local.csv`, ou `RECETTE_EMAIL` et `RECETTE_MDP`.
