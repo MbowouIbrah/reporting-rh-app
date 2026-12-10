@@ -49,7 +49,7 @@ async def creer_lot(
 def fichiers_du_dossier(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Fichiers reçus par le dossier de paie et leur état. Le chemin du dossier n'est jamais
     renvoyé."""
-    authorize(p, "import:write")
+    authorize(p, "import:read")
     return {"actif": dossier.lister_possible(), "fichiers": dossier.lister(db)}
 
 
@@ -68,7 +68,7 @@ def analyser_fichier_recu(
 @router.get("/a-traiter")
 def imports_a_traiter(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Fichiers reçus par le dossier de paie qui attendent l'admin (alerte en haut des pages)."""
-    authorize(p, "import:write")
+    authorize(p, "import:read")
     return service.a_traiter(db)
 
 
@@ -349,7 +349,7 @@ def apercu_mois(lot_id: int, corps: ValidationIn | None = None,
                 p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Reporting mensuel tel qu'il sera une fois le lot rendu disponible : validation jouée
     dans un point de sauvegarde puis annulée. Mêmes calculs que l'écran Mensuel, rien d'écrit."""
-    authorize(p, "import:write")
+    authorize(p, "import:read")
     lot = _lot(db, lot_id)
     if lot.statut != "pret":
         raise HTTPException(409, f"Lot au statut « {lot.statut} » : aperçu impossible")

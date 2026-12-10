@@ -30,16 +30,20 @@ CATALOGUE: tuple[Permission, ...] = (
                frozenset({"import:read", "import:write"}), True),
     Permission("saisie", "Corriger les données, saisir budgets et CA",
                "Corrections, budgets, CA et marge, clôture des périodes.",
-               frozenset({"saisie:write", "periode:write", "report:write"}), True),
+               frozenset({"saisie:read", "saisie:write", "periode:write", "report:write"}), True),
     Permission("referentiel", "Gérer les sites, services, règles et périmètres",
                "Services, sites, rubriques, règles de calcul, périmètres.",
-               frozenset({"referentiel:write", "perimetre:write"}), True),
+               frozenset({"referentiel:read", "referentiel:write", "perimetre:write"}), True),
     Permission("comptes", "Gérer les comptes et les droits",
                "Création des comptes, données visibles et permissions.",
                frozenset({"users:read", "users:write"}), True),
     Permission("journal", "Consulter le journal",
                "Historique des connexions et des modifications.",
                frozenset({"audit:read"}), True),
+    Permission("consultation", "Tout consulter sans modifier",
+               "Pages d'administration en lecture : fichiers reçus, anomalies, données saisies, "
+               "paramétrage. Aucune modification possible.",
+               frozenset({"import:read", "saisie:read", "referentiel:read"}), True),
 )
 PERMISSIONS = {p.code: p for p in CATALOGUE}
 ACCORDABLES = tuple(p.code for p in CATALOGUE if p.code != LECTURE)
@@ -49,6 +53,8 @@ GESTION_COMPTES = "comptes"
 # Modèles de départ (reprise des anciens rôles) : fonction, toutes les données, permissions.
 MODELES: dict[str, tuple[str, bool, frozenset[str]]] = {
     "admin": ("Administrateur RH", True, frozenset(ACCORDABLES)),
+    "super": ("Super administrateur", True,
+              frozenset({"consultation", "nominatif", "marge", "comptes", "journal"})),
     "global": ("Lecteur global", True, frozenset({"nominatif", "marge"})),
     "perimetre": ("Lecteur de périmètre", False, frozenset()),
 }

@@ -277,7 +277,7 @@ def synthese(
     db: Session = Depends(get_db),
 ):
     saisie, ref, users = (
-        is_allowed(p, x) for x in ("saisie:write", "referentiel:write", "users:write")
+        is_allowed(p, x) for x in ("saisie:read", "referentiel:read", "users:read")
     )
     if not (saisie or ref or users):
         raise HTTPException(403, "Accès refusé")

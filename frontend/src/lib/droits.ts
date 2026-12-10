@@ -17,6 +17,7 @@ export const CATALOGUE: PermissionCat[] = [
   { code: 'referentiel', libelle: 'Gérer les sites, services, règles et périmètres', explication: 'Ajouter ou modifier sites, services et règles.', porteeTout: true },
   { code: GESTION_COMPTES, libelle: 'Gérer les comptes et les droits', explication: 'Créer des comptes et leur donner des droits.', porteeTout: true },
   { code: 'journal', libelle: 'Consulter le journal', explication: 'Voir qui s’est connecté et qui a modifié quoi.', porteeTout: true },
+  { code: 'consultation', libelle: 'Tout consulter sans modifier', explication: 'Ouvrir toutes les pages d’administration sans rien pouvoir modifier.', porteeTout: true },
 ]
 export const ACCORDABLES = CATALOGUE.filter((p) => p.code !== LECTURE).map((p) => p.code)
 export const exigeTout = (code: string) => CATALOGUE.some((p) => p.code === code && p.porteeTout)
@@ -24,6 +25,7 @@ export const exigeTout = (code: string) => CATALOGUE.some((p) => p.code === code
 /** Modèles de pré-remplissage d'un nouveau compte (reprise des anciens rôles). */
 export const MODELES = [
   { code: 'admin', fonction: 'Administrateur RH', tout: true, permissions: ACCORDABLES },
+  { code: 'super', fonction: 'Super administrateur', tout: true, permissions: ['consultation', 'nominatif', 'marge', GESTION_COMPTES, 'journal'] },
   { code: 'global', fonction: 'Lecteur global', tout: true, permissions: ['nominatif', 'marge'] },
   { code: 'perimetre', fonction: 'Lecteur de périmètre', tout: false, permissions: [] as string[] },
 ]

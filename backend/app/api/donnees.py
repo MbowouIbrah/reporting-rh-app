@@ -89,7 +89,7 @@ def _lignes(db: Session, annee: int, mois: int, avec_marge: bool = True) -> list
 @router.get("")
 def donnees_du_mois(annee: int = Query(ge=2000, le=2100), mois: int = Query(ge=1, le=12),
                     p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    authorize(p, "saisie:write")
+    authorize(p, "saisie:read")
     marge = is_allowed(p, "marge:read")
     return {"annee": annee, "mois": mois,
             "rubriques": [_rubrique_dict(r) for r in _rubriques(db, marge)],
@@ -104,7 +104,7 @@ def _colonnes_activite(db: Session, avec_marge: bool) -> list[dict]:
 def structure(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Colonnes et listes de filtres de la feuille DONNEES, sans les lignes : l'écran pose
     l'en-tête complet avant que les lignes n'arrivent."""
-    authorize(p, "saisie:write")
+    authorize(p, "saisie:read")
     colonnes = list(charger_refs(db).rubriques)
     exclues = rubriques_exclues(db)
     return {"colonnes": colonnes, "exclues": [c for c in colonnes if c in exclues],
@@ -142,7 +142,7 @@ def modele_mensuel(annee: int | None = Query(None, ge=2000, le=2100),
                    matricules: list[str] | None = Query(None),
                    p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Sans matricules : modèle vide. Sans annee ni mois : modèle de plusieurs mois."""
-    authorize(p, "saisie:write")
+    authorize(p, "saisie:read")
     if (annee is None) != (mois is None) or (matricules and annee is None):
         raise HTTPException(422, "Préciser l'année et le mois ensemble.")
     marge = is_allowed(p, "marge:read")
@@ -180,7 +180,7 @@ def modele_mensuel(annee: int | None = Query(None, ge=2000, le=2100),
 @router.get("/derniere-periode")
 def derniere_periode(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Dernier mois saisi et son nombre de lignes : l'écran Renseigner propose le mois suivant."""
-    authorize(p, "saisie:write")
+    authorize(p, "saisie:read")
     row = db.execute(select(Periode.annee, Periode.mois, func.count(SituationMensuelle.id))
                      .join(SituationMensuelle, SituationMensuelle.periode_id == Periode.id)
                      .group_by(Periode.annee, Periode.mois)

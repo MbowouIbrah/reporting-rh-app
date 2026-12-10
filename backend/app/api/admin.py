@@ -256,6 +256,12 @@ def update_user(
         u.password_hash = hash_password(body.password)
         u.doit_changer_mdp = True
     _poser_droits(u, body.permissions, body.portee)
+    if u.id == p.user_id:
+        # Sans ce garde, un compte qui gère les comptes s'accorderait ce qu'on lui a refusé.
+        apres = _user_dict(u)
+        if (apres["permissions"], apres["portee"]) != (avant["permissions"], avant["portee"]):
+            raise HTTPException(
+                409, "Vos propres droits se modifient depuis un autre compte qui gère les comptes")
     if etait_admin and not _est_admin_actif(u):
         if u.id == p.user_id:
             raise HTTPException(409, "Impossible de se retirer à soi-même la gestion des comptes")

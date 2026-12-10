@@ -314,7 +314,7 @@ def _verifier_correspondance(
 
 @router.get("/parametrage/correspondance-paie")
 def lire_correspondance(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    authorize(p, "referentiel:write")
+    authorize(p, "referentiel:read")
     return [_corresp(c, lib) for c, lib in db.execute(
         select(CorrespondancePaie, Rubrique.libelle)
         .outerjoin(Rubrique, Rubrique.id == CorrespondancePaie.rubrique_id)
@@ -437,14 +437,14 @@ def colonnes_du_fichier(db: Session) -> dict:
 @router.get("/parametrage/correspondance-paie/colonnes")
 def lire_colonnes_paie(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Page Correspondance de la paie : À traiter / Additionnées / Ignorées, totaux du mois."""
-    authorize(p, "referentiel:write")
+    authorize(p, "referentiel:read")
     return colonnes_du_fichier(db)
 
 
 @router.get("/parametrage/correspondance-paie/a-traiter")
 def lire_a_traiter(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Avis « N colonnes du fichier de paie ne vont dans aucune rubrique »."""
-    authorize(p, "referentiel:write")
+    authorize(p, "referentiel:read")
     d = colonnes_du_fichier(db)
     return {"annee": d["annee"], "mois": d["mois"], "nombre": len(d["a_traiter"]),
             "colonnes": d["a_traiter"]}

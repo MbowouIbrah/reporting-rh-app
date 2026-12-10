@@ -83,14 +83,15 @@ def _appliquer(s: Salarie, f: FicheIn, idx: Index) -> list[str]:
 
 @router.get("")
 def liste(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    authorize(p, "saisie:write")
+    authorize(p, "saisie:read")
+    authorize(p, "nominatif:read")
     idx = Index(db)
     return [_dict(s, idx) for s in db.scalars(select(Salarie).order_by(Salarie.matricule))]
 
 
 @router.get("/listes")
 def listes(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    authorize(p, "saisie:write")
+    authorize(p, "saisie:read")
     idx = Index(db)
     return {c: sorted(idx.libelles[c].values()) for c in DIMS}
 
@@ -193,7 +194,7 @@ def modifier(sid: int, f: FicheIn, p: Principal = Depends(current_principal),
 
 @router.get("/modele.xlsx")
 def modele(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    authorize(p, "saisie:write")
+    authorize(p, "saisie:read")
     idx = Index(db)
     refs = {lib: sorted(idx.libelles[c].values()) for c, (_, _, _, lib) in DIMS.items()}
     exemple = [["MAT001", "Nom Prénom", None, None, None, None, None, "Oui"]]
