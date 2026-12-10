@@ -11,3 +11,4 @@ bcrypt>=4.2
 openpyxl>=3.1
 python-multipart>=0.0.9
 watchdog==7.1.0
+tzdata>=2024.1  # fuseaux pour zoneinfo (image slim sans base système)

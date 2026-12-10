@@ -322,7 +322,9 @@ export const appliquerDecisions = (id: number, d: Decisions) => api<Lot>(`/impor
 export const simulerDecisions = (id: number, d: Decisions) =>
   api<{ anomalies: { ligne: number | null; colonne: string | null; code: string; gravite: string; valeur?: string | null }[] }>(
     `/imports/${id}/decisions`, json({ ...d, simuler: true }))
-export const validerLot = (id: number, garder: Cle[]) => api<Lot>(`/imports/${id}/valider`, json({ garder }))
+/** `version` : version affichée ; le serveur refuse (409) si le fichier a changé depuis. */
+export const validerLot = (id: number, garder: Cle[], version?: number) =>
+  api<Lot>(`/imports/${id}/valider`, json({ garder, version }))
 /** Tableaux Mensuel du mois calculés comme si le lot était enregistré ; rien n'est écrit. */
 export interface ApercuMois { annee: number; mois: number; periodes: [number, number][]; mensuel: Mensuel }
 export const apercuMois = (id: number, garder: Cle[], periode?: { annee: number; mois: number }) =>
@@ -341,14 +343,17 @@ export interface Modification {
   action: string
   /** Valeur d'origine → valeur retenue, en clair. */
   detail: string
+  /** Même détail en morceaux : `col` = colonne (gras), `origine` = valeur du fichier (atténuée). */
+  morceaux: [string, 'col' | 'origine' | null][]
   annule: number | null
   annulee: boolean
   annulee_par: number | null
   annulable: boolean
+  /** Compte dans la version (« fichier lu + N modifications »). */
+  active: boolean
   auteur_nom: string
   cree_le: string | null
 }
-export const TYPES_ANNULABLES = ['correction', 'ligne_retiree', 'ignore', 'ajout']
 export const useModifications = (id: number, actif: boolean) =>
   useQuery({ queryKey: ['saisie', 'modifications', id], queryFn: () => api<Modification[]>(`/imports/${id}/modifications`), enabled: actif, retry: queryRetry })
 export const annulerModification = (id: number, ordre: number) =>

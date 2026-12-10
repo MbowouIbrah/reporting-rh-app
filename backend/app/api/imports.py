@@ -1,7 +1,6 @@
 import io
-import mimetypes
 from collections import Counter
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import datetime
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
@@ -12,7 +11,9 @@ from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
 from app.api.rapports import _mensuel
+from app.core import heure
 from app.db.session import get_db
+from app.exports.formules import neutraliser
 from app.imports import coffre, dossier, service
 from app.imports.lecture import MAX_OCTETS
 from app.imports.regles import BLOQUANT
@@ -20,8 +21,6 @@ from app.models.donnees import Salarie
 from app.models.imports import ImportAnomalie, LotImport, StagingLigne
 from app.security.deps import current_principal
 from app.security.policy import Principal, authorize
-
-HEURE_LOCALE = timezone(timedelta(hours=1))  # Cameroun (UTC+1, sans heure d'été)
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -288,18 +287,14 @@ def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session 
     ws3 = wb.create_sheet("Modifications")  # mêmes colonnes que le volet de l'écran d'intégration
     ws3.append(["N°", "Date", "Par", "Action", "Détail", "État"])
     for m in service.modifications(db, lot_id):
-        quand = None
-        if m["cree_le"]:
-            d = datetime.fromisoformat(m["cree_le"])
-            d = d if d.tzinfo else d.replace(tzinfo=UTC)  # SQLite : date sans fuseau, en UTC
-            quand = d.astimezone(HEURE_LOCALE).replace(tzinfo=None)
+        quand = heure.locale(datetime.fromisoformat(m["cree_le"])) if m["cree_le"] else None
         ws3.append([m["ordre"], quand, m["auteur_nom"], m["action"], m["detail"],
                     f"Annulée par le n° {m['annulee_par']}" if m["annulee"] else ""])
         if quand:
             ws3.cell(ws3.max_row, 2).number_format = "dd/mm/yyyy hh:mm"
     ws3.freeze_panes = "A2"
     buf = io.BytesIO()
-    wb.save(buf)
+    neutraliser(wb).save(buf)
     buf.seek(0)
     return StreamingResponse(
         buf,
@@ -313,15 +308,20 @@ def original(lot_id: int, p: Principal = Depends(current_principal), db: Session
     """Copie conforme du fichier reçu, lue au coffre ; refusée si l'empreinte ne correspond plus."""
     authorize(p, "import:read")
     lot = _lot(db, lot_id)
-    f = coffre.trouver(db, lot.sha256)
-    if f is None:
+    if coffre.trouver(db, lot.sha256) is None:
         raise HTTPException(404, "Original introuvable")
     octets = coffre.contenu(db, lot.sha256)
     if octets is None:
         raise HTTPException(409, "L'original ne correspond plus à son empreinte : "
                                  "téléchargement refusé")
-    return Response(octets, media_type=mimetypes.guess_type(f.nom)[0] or "application/octet-stream",
-                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(f.nom)}"})
+    # Nom de ce lot (le coffre garde celui de la première réception du même contenu) ; type neutre :
+    # le fichier est toujours téléchargé, jamais interprété par le navigateur.
+    nom = lot.fichier_nom or f"lot_{lot_id}"
+    ascii_ = "".join(c if c.isascii() and c.isprintable() and c not in '"\\/' else "_" for c in nom)
+    return Response(octets, media_type="application/octet-stream",
+                    headers={"Content-Disposition": f"attachment; filename=\"{ascii_}\"; "
+                                                    f"filename*=UTF-8''{quote(nom, safe='')}",
+                             "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/{lot_id}/apercu")
@@ -339,6 +339,7 @@ class Cle(BaseModel):
 
 class ValidationIn(BaseModel):
     garder: list[Cle] = []  # lignes déjà en base à conserver telles quelles
+    version: int | None = None  # version affichée à l'utilisateur : refus si le lot a changé depuis
 
 
 @router.post("/{lot_id}/apercu-mois")
@@ -377,7 +378,8 @@ def valider(lot_id: int, corps: ValidationIn | None = None,
             p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     authorize(p, "import:write")
     garder = {(c.annee, c.mois, c.matricule.strip()) for c in corps.garder} if corps else None
-    return service.lot_dict(service.valider_lot(db, p.user_id, lot_id, garder))
+    return service.lot_dict(service.valider_lot(db, p.user_id, lot_id, garder,
+                                                version_attendue=corps.version if corps else None))
 
 
 @router.post("/{lot_id}/annuler")

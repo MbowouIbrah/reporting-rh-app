@@ -1,14 +1,16 @@
 """Traçabilité à l'écran : libellés et détail du journal, original du coffre, version à l'intégration,
 feuille « Modifications » du rapport."""
+from datetime import UTC, datetime
 from io import BytesIO
 from urllib.parse import quote
 
 from openpyxl import load_workbook
 from sqlalchemy import select
 
+from app.core import heure
 from app.imports import coffre
-from app.imports.journal import detail
-from app.models.auth import AuditEvent
+from app.imports.journal import detail, morceaux
+from app.models.auth import AuditEvent, Utilisateur
 from tests.test_import_api import ADMIN, API, DRH, EQUIP, VN, octets, up
 from tests.test_import_regles import ligne
 
@@ -29,14 +31,30 @@ def test_detail_de_chaque_type():
     assert detail("ignore", {"cellules": [f"{n}|X" for n in range(2, 9)]}).endswith("ligne 6 · X ; et 2 autres")
     assert detail("ignore", {"cellules": ["9|X"]}) == "1 point : ligne 9 · X"
     assert detail("ajout", {"dimension": "site", "valeur": "Kribi port", "extra": "agence"}) == (
-        "Site « Kribi port » (agence)")
-    assert detail("ajout", {"dimension": "contrat", "valeur": "CDD", "extra": None}) == "Contrat « CDD »"
+        "Site « Kribi port » créé (agence)")
+    assert detail("ajout", {"dimension": "contrat", "valeur": "CDD", "extra": None}) == "Contrat « CDD » créé"
     assert detail("rattachement", {"dimension": "service", "valeur": "Compta", "cible": "Comptabilité"}) == (
         "Service « Compta » → Comptabilité")
     assert detail("mois_confirme", {"annee": 2026, "mois": 11}) == "Novembre 2026"
     assert detail("decision_fichier", {"choix": "lire", "annee": 2026, "mois": 2}) == "Lu pour février 2026"
     assert detail("decision_fichier", {"choix": "ecarter"}) == "Fichier écarté"
     assert detail("annulation", {"type": "correction"}, 3, "correction") == "du n° 3 (valeur corrigée)"
+
+
+def test_morceaux_mis_en_forme():
+    """Colonne en gras, valeur du fichier en retrait : mêmes textes que le détail simple."""
+    assert morceaux("correction", {"ligne": 57, "cellules": {"Salaire": [4, 450000]}, "avant": {"Salaire": "45O"},
+                                   "saisi": {"Salaire": "450 000"}}) == [
+        ("Ligne 57 · ", None), ("Salaire", "col"), (" : ", None), ("« 45O »", "origine"), (" → 450 000", None)]
+    assert morceaux("ligne_retiree", {"ligne": 4, "avant": {"Noms": "TOTAL"}}) == [
+        ("Ligne 4", None), (" · ", None), ("TOTAL", "origine")]
+    assert ("Prime", "col") in morceaux("ignore", {"cellules": ["102|Prime"]})
+
+
+def test_heure_locale_du_fuseau_regle():
+    assert heure.locale(datetime(2026, 1, 1, 23, 30)) == datetime(2026, 1, 2, 0, 30)  # sans fuseau : UTC
+    assert heure.locale(datetime(2026, 7, 1, 8, 0, tzinfo=UTC)) == datetime(2026, 7, 1, 9, 0)
+    assert heure.locale(None) is None
 
 
 def _lot_corrige(c):
@@ -57,25 +75,34 @@ def test_journal_libelles_auteur_et_etat(make_client):
     assert [(m["ordre"], m["action"]) for m in j] == [
         (0, "Fichier lu"), (1, "Valeur ajoutée à une liste"), (2, "Annulation"), (3, "Valeur corrigée")]
     assert j[0]["donnees"]["lignes"] == 1 and j[0]["detail"].startswith("1 lignes, ")
-    assert j[1]["detail"] == "Site « Kribi » (agence)"
+    assert j[1]["detail"] == "Site « Kribi » créé (agence)"
     assert (j[1]["annulee"], j[1]["annulee_par"], j[1]["annulable"]) == (True, 2, False)
     assert j[2]["detail"] == "du n° 1 (valeur ajoutée à une liste)"
     assert j[3]["detail"] == "Ligne 2 · Site : « Kribi » → Douala"
     assert (j[3]["annulable"], j[0]["annulable"], j[2]["annulable"]) == (True, False, False)
     assert {m["auteur_nom"] for m in j} == {"Administrateur RH"}
+    assert [m["active"] for m in j] == [False, False, False, True]  # version 3 = fichier lu + 1 modification
+    assert c.post(f"{u}/valider").status_code == 200
+    assert not any(m["annulable"] for m in c.get(f"{u}/modifications").json())  # lot intégré : figé
 
 
 def test_original_copie_conforme_et_droits(make_client, monkeypatch):
     c = make_client(ADMIN)
     lignes = [ligne(Site="Kribi")]
-    lot = up(c, lignes, nom="Paie novembre é.xlsx").json()
+    lot = up(c, lignes, nom="Paie nov/é.xlsx").json()
     r = c.get(f"{API}/imports/{lot['id']}/original")
     assert r.status_code == 200 and r.content == octets(lignes)
-    assert quote("Paie novembre é.xlsx") in r.headers["content-disposition"]
-    assert r.headers["content-type"].startswith("application/vnd.openxmlformats")
+    dispo = r.headers["content-disposition"]
+    assert f"filename*=UTF-8''{quote(lot['fichier_nom'], safe='')}" in dispo and "/" not in dispo
+    assert dispo.isascii()
+    assert r.headers["content-type"] == "application/octet-stream"  # jamais interprété par le navigateur
+    assert r.headers["x-content-type-options"] == "nosniff"
     for who in (DRH, EQUIP, VN):
         assert make_client(who).get(f"{API}/imports/{lot['id']}/original").status_code == 403
     assert c.get(f"{API}/imports/999999/original").status_code == 404
+    with monkeypatch.context() as m:
+        m.setattr(coffre, "trouver", lambda db, sha: None)  # lot connu, original absent du coffre
+        assert c.get(f"{API}/imports/{lot['id']}/original").status_code == 404
     monkeypatch.setattr(coffre, "contenu", lambda db, sha: None)  # empreinte qui ne correspond plus
     assert c.get(f"{API}/imports/{lot['id']}/original").status_code == 409
 
@@ -89,10 +116,21 @@ def test_version_gardee_a_l_integration(make_client, db):
     assert e.apres["version"] == 3
 
 
-def test_rapport_feuille_modifications(make_client):
+def test_integration_refusee_si_la_version_a_change(make_client):
+    c = make_client(ADMIN)
+    _lot, u = _lot_corrige(c)
+    r = c.post(f"{u}/valider", json={"version": 2})  # écran resté sur la version 2
+    assert r.status_code == 409 and "modifié entre-temps" in r.json()["detail"]
+    assert c.post(f"{u}/valider", json={"version": 3}).json()["statut"] == "valide"
+
+
+def test_rapport_feuille_modifications(make_client, db):
     c = make_client(ADMIN)
     lot, u = _lot_corrige(c)
+    db.query(Utilisateur).filter(Utilisateur.nom == "Administrateur RH").update({"nom": "=1+1"})
+    db.commit()
     ws = load_workbook(BytesIO(c.get(f"{u}/rapport.xlsx").content))["Modifications"]
+    assert (ws["C3"].value, ws["C3"].data_type) == ("=1+1", "s")  # un nom n'est jamais lu comme une formule
     rows = list(ws.iter_rows(values_only=True))
     assert rows[0] == ("N°", "Date", "Par", "Action", "Détail", "État")
     assert [(r[0], r[3], r[5]) for r in rows[1:]] == [

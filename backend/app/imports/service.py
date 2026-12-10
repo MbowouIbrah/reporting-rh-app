@@ -839,20 +839,27 @@ def modifications(db: Session, lot_id: int) -> list[dict]:
     réception automatique). La lecture (n° 0) est résumée (nombre de lignes et de colonnes)."""
     lot = _get_lot(db, lot_id)
     modifs = _journal(db, lot)
+    # Même règle que _lot_modifiable : rien n'est annulable sur un lot intégré, annulé ou non lu.
+    modifiable = lot.statut in ("pret", "rejete") and not (lot.stats or {}).get("fichier") and bool(lot.feuille)
     par = {m.annule: m.ordre for m in modifs if m.type == "annulation" and m.annule is not None}
     types = {m.ordre: m.type for m in modifs}
     ids = {m.auteur for m in modifs if m.auteur is not None}
     noms = {i: n for i, n in db.execute(select(Utilisateur.id, Utilisateur.nom).where(Utilisateur.id.in_(ids)))}
-    return [{"ordre": m.ordre, "type": m.type,
-             "donnees": ({"lignes": len(m.donnees.get("lignes", [])), "colonnes": len(m.donnees.get("entetes", []))}
-                         if m.type == "lecture" else m.donnees),
-             "action": journal.ACTIONS.get(m.type, m.type),
-             "detail": journal.detail(m.type, m.donnees, m.annule, types.get(m.annule)),
-             "annule": m.annule, "annulee": m.ordre in par, "annulee_par": par.get(m.ordre),
-             "annulable": m.type in journal.ANNULABLES and m.ordre not in par,
-             "auteur": m.auteur,
-             "auteur_nom": "Réception auto" if m.auteur is None else noms.get(m.auteur, f"Utilisateur n° {m.auteur}"),
-             "cree_le": m.cree_le.isoformat() if m.cree_le else None} for m in modifs]
+    def ligne(m: ImportModification) -> dict:
+        mx = journal.morceaux(m.type, m.donnees, m.annule, types.get(m.annule))
+        return {"ordre": m.ordre, "type": m.type,
+                "donnees": ({"lignes": len(m.donnees.get("lignes", [])), "colonnes": len(m.donnees.get("entetes", []))}
+                            if m.type == "lecture" else m.donnees),
+                "action": journal.ACTIONS.get(m.type, m.type),
+                "detail": "".join(t for t, _ in mx), "morceaux": [list(x) for x in mx],
+                "annule": m.annule, "annulee": m.ordre in par, "annulee_par": par.get(m.ordre),
+                "annulable": modifiable and m.type in journal.ANNULABLES and m.ordre not in par,
+                # compte dans la version (« fichier lu + N modifications »), même règle que _nb_modifications
+                "active": m.type in journal.ANNULABLES and m.ordre not in par,
+                "auteur": m.auteur,
+                "auteur_nom": "Réception auto" if m.auteur is None else noms.get(m.auteur, f"Utilisateur n° {m.auteur}"),
+                "cree_le": m.cree_le.isoformat() if m.cree_le else None}
+    return [ligne(m) for m in modifs]
 
 
 def version(db: Session, lot: LotImport) -> int | None:
@@ -1593,12 +1600,16 @@ def _departements_des_services(db: Session, lot: LotImport) -> dict[str, int]:
 
 
 def valider_lot(db: Session, user_id: int | None, lot_id: int, garder: set[Cle] | None = None,
-                commit: bool = True) -> LotImport:
+                commit: bool = True, version_attendue: int | None = None) -> LotImport:
     """Valide le lot. `garder` : clés dont la ligne déjà en base est conservée (ligne du lot ignorée).
-    `commit=False` : écritures seulement envoyées (aperçu du mois, annulé ensuite)."""
+    `commit=False` : écritures seulement envoyées (aperçu du mois, annulé ensuite). `version_attendue` :
+    version vue par l'utilisateur ; refus si le journal a bougé depuis."""
     lot = _get_lot(db, lot_id, verrou=True)
     if lot.statut != "pret":
         raise HTTPException(409, f"Lot au statut « {lot.statut} » : validation impossible")
+    if version_attendue is not None and version(db, lot) != version_attendue:
+        raise HTTPException(409, "Le fichier a été modifié entre-temps : vérifier la nouvelle version "
+                                 "avant de l'intégrer.")
     if db.scalar(select(LotImport.id).where(LotImport.sha256 == lot.sha256,
                                             LotImport.statut == "valide")):
         raise HTTPException(409, "Fichier déjà importé")

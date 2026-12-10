@@ -1121,6 +1121,7 @@ table.points td.cellule-ok.cellule-cible::after { border-color: #147a41; }
 .lot-original .bouton-lien { padding: 0; }
 .modif-annulee td, .modif-annulee th { color: var(--muted); }
 .modif-annulee .modif-detail { text-decoration: line-through; }
+.modif-origine { color: var(--muted); }
 table.dense td.modif-detail { white-space: normal; }
 .modif-confirme { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
 table.dense td.modif-etat { white-space: nowrap; text-align: right; }

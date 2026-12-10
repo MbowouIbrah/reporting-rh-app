@@ -102,23 +102,28 @@ test('sans valeur nouvelle : pas de volet « Ajouts aux listes »', async () => 
   expect(screen.queryByRole('button', { name: /Ajouts aux listes/ })).toBeNull()
 })
 
-const modif = (ordre: number, plus: Record<string, unknown> = {}) => ({
-  ordre, type: 'correction', action: 'Valeur corrigée', detail: `Ligne ${ordre + 1} · Site : « Kribi » → Douala`, annule: null,
-  annulee: false, annulee_par: null, annulable: true, auteur_nom: 'A. Ndiaye', cree_le: '2026-12-10T08:41:00+00:00', ...plus,
-})
+const modif = (ordre: number, plus: Record<string, unknown> = {}) => {
+  const m = {
+    ordre, type: 'correction', action: 'Valeur corrigée', detail: '', annule: null,
+    morceaux: [[`Ligne ${ordre + 1} · `, null], ['Site', 'col'], [' : ', null], ['« Kribi »', 'origine'], [' → Douala', null]],
+    annulee: false, annulee_par: null, annulable: true, active: true, auteur_nom: 'A. Ndiaye', cree_le: '2026-12-10T08:41:00+00:00', ...plus,
+  }
+  return { ...m, morceaux: m.detail ? [[m.detail, null]] : m.morceaux }
+}
 const JOURNAL = [
-  modif(0, { type: 'lecture', action: 'Fichier lu', detail: '1 lignes, 26 colonnes', annulable: false, auteur_nom: 'Réception auto' }),
+  modif(0, { type: 'lecture', action: 'Fichier lu', detail: '1 lignes, 26 colonnes', annulable: false, active: false, auteur_nom: 'Réception auto' }),
   modif(1),
-  modif(2, { type: 'rattachement', action: 'Valeur rattachée', detail: 'Service « Compta » → Comptabilité', annulable: false }),
+  modif(2, { type: 'rattachement', action: 'Valeur rattachée', detail: 'Service « Compta » → Comptabilité', annulable: false, active: false }),
 ]
 
-function rendreJournal(l: Lot, apres: { lot: Lot; journal: unknown[] }) {
+function rendreJournal(l: Lot, apres: { lot: Lot; journal: unknown[] }, journalKo = false) {
   let annule = false
   const onAnomalies = vi.fn()
   const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (u) => {
     const url = String(u)
     if (url.includes('/annuler')) { annule = true; return json(200, apres.lot) }
-    if (url.includes('/modifications')) return json(200, annule ? apres.journal : JOURNAL)
+    if (url.includes('/modifications')) return journalKo ? json(500, { detail: 'panne' }) : json(200, annule ? apres.journal : JOURNAL)
+    if (url.includes('/valider')) return json(200, { ...l, statut: 'valide' })
     if (url.includes('/anomalies')) return json(200, [])
     if (url.includes('/original')) return new Response('octets', { status: 200 })
     return json(200, apercu(annule ? apres.lot : l))
@@ -141,22 +146,39 @@ test('volet « Modifications du fichier » : journal, version, original, bouton 
   const lignes = screen.getAllByRole('row').map((r) => r.textContent)
   expect(lignes).toEqual(expect.arrayContaining([
     expect.stringMatching(/^0.*Réception autoFichier lu1 lignes, 26 colonnes$/),
-    expect.stringMatching(/^1.*A\. NdiayeValeur corrigéeLigne 2 · Site : « Kribi » → DoualaAnnuler$/),
+    expect.stringMatching(/^110\/12 09:41A\. NdiayeValeur corrigéeLigne 2 · Site : « Kribi » → DoualaAnnuler$/), // heure de Douala
     expect.stringMatching(/se défait dans Paramétrage$/),
   ]))
+  expect(screen.getByText('Site', { selector: 'strong' })).toBeTruthy()
+  expect(screen.getByText('« Kribi »')).toHaveClass('modif-origine')
   URL.createObjectURL = vi.fn(() => 'blob:x')
   URL.revokeObjectURL = vi.fn()
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
   fireEvent.click(screen.getByRole('button', { name: 'Télécharger l’original' }))
   await waitFor(() => expect(fetch.mock.calls.some(([u]) => String(u).includes('/imports/5/original'))).toBe(true))
+  fireEvent.click(screen.getByRole('button', { name: 'Intégrer la version 2' }))
+  await waitFor(() => {
+    const envoi = fetch.mock.calls.find(([u]) => String(u).includes('/valider'))
+    expect(JSON.parse(String(envoi?.[1]?.body))).toMatchObject({ version: 2 })  // version vue, contrôlée par le serveur
+  })
+})
+
+test('journal illisible : état d’erreur avec « Réessayer » dans le volet, intégration en attente', async () => {
+  rendreJournal(lot({ mois: 'novembre 2026' }), { lot: lot(), journal: [] }, true)
+  const bouton = await screen.findByRole('button', { name: 'Intégrer la version …' })
+  expect(bouton).toBeDisabled()
+  const volet = screen.getByRole('button', { name: /Modifications du fichier/ })
+  if (volet.getAttribute('aria-expanded') !== 'true') fireEvent.click(volet)
+  expect(await screen.findByRole('button', { name: /Réessayer/ })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Télécharger l’original' })).toBeTruthy()
 })
 
 test('annuler une modification : confirmation, puis erreur bloquante revenue → bandeau et intégration bloquée', async () => {
   const l = lot({ mois: 'novembre 2026' })
   const bloque = lot({ mois: 'novembre 2026', statut: 'rejete', nb_bloquants: 1 })
   const { onAnomalies, init } = rendreJournal(l, { lot: bloque, journal: [
-    JOURNAL[0], modif(1, { annulee: true, annulee_par: 3, annulable: false }), JOURNAL[2],
-    modif(3, { type: 'annulation', action: 'Annulation', detail: 'du n° 1 (valeur corrigée)', annule: 1, annulable: false }),
+    JOURNAL[0], modif(1, { annulee: true, annulee_par: 3, annulable: false, active: false }), JOURNAL[2],
+    modif(3, { type: 'annulation', action: 'Annulation', detail: 'du n° 1 (valeur corrigée)', annule: 1, annulable: false, active: false }),
   ] })
   const volet = await screen.findByRole('button', { name: /Modifications du fichier/ })
   if (volet.getAttribute('aria-expanded') !== 'true') fireEvent.click(volet)
@@ -168,7 +190,7 @@ test('annuler une modification : confirmation, puis erreur bloquante revenue →
   expect(await screen.findByText('Annulée par le n° 3')).toBeTruthy()
   expect(init()).toMatchObject({ method: 'POST' })
   expect(screen.getByText('Annulée par le n° 3').closest('tr')).toHaveClass('modif-annulee')
-  const bandeau = await screen.findByText(/1 erreur bloquante à traiter avant d’intégrer/)
+  const bandeau = await screen.findByText(/1 erreur bloquante réapparue après l’annulation : à traiter avant d’intégrer/)
   expect(screen.getByRole('button', { name: 'Intégrer la version 3' })).toBeDisabled()
   fireEvent.click(screen.getByRole('button', { name: 'Traiter les anomalies' }))
   expect(onAnomalies).toHaveBeenCalledWith(expect.objectContaining({ id: 5, nb_bloquants: 1 }))

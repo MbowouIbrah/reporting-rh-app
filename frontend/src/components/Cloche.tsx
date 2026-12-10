@@ -2,10 +2,10 @@ import { Bell } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMarquerLue, useNotifications, useToutLu, type Notification } from '../api/notifications'
+import { dateHeure } from '../lib/format'
 import { Bouton } from './Kit'
 
-const date = (iso: string) =>
-  new Date(iso).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const date = (iso: string) => dateHeure(iso, true)
 
 /** Cloche de l'en-tête : nombre de notifications non lues et liste déroulante. */
 export default function Cloche() {

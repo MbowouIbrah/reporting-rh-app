@@ -1,17 +1,26 @@
 import { useState } from 'react'
-import { annulerModification, TYPES_ANNULABLES, type Lot, type Modification } from '../../../api/saisie'
+import { annulerModification, type Lot, type Modification } from '../../../api/saisie'
+import Etat, { etatErreur } from '../../../components/Etat'
 import { Bouton } from '../../../components/Kit'
+import { dateHeure } from '../../../lib/format'
 import Volet from './Volet'
 
-const DATE = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-const quand = (iso: string | null) => (iso ? DATE.format(new Date(iso)).replace(',', '') : '')
+/** Modifications actives (règle du serveur) : celles qui comptent dans la version. */
+export const nbActives = (j: Modification[]) => j.filter((m) => m.active).length
 
-/** Modifications actives : celles qui changent le résultat et ne sont pas annulées. */
-export const nbActives = (j: Modification[]) => j.filter((m) => TYPES_ANNULABLES.includes(m.type) && !m.annulee).length
+/** Détail mis en forme : colonne en gras, valeur du fichier atténuée. */
+const Detail = ({ m }: { m: Modification }) => (
+  <>{m.morceaux.map(([t, style], i) => (style === 'col' ? <strong key={i}>{t}</strong>
+    : style === 'origine' ? <span key={i} className="modif-origine">{t}</span> : t))}</>
+)
 
 interface Props {
   lotId: number
-  journal: Modification[]
+  /** Journal lu ; absent tant qu'il charge ou s'il n'a pas pu être lu (voir `erreur`). */
+  journal: Modification[] | undefined
+  /** Lecture du journal en échec : état d'erreur avec « Réessayer ». */
+  erreur?: unknown
+  onRelire?: () => void
   ouvert: boolean
   onOuvrir: () => void
   /** Lot renvoyé après une annulation (contrôles relancés). */
@@ -19,7 +28,7 @@ interface Props {
 }
 
 /** Volet « Modifications du fichier » : journal du lot, du plus ancien au plus récent ; « Annuler » ajoute une ligne. */
-export default function ModificationsLot({ lotId, journal, ouvert, onOuvrir, onAnnule }: Props) {
+export default function ModificationsLot({ lotId, journal, erreur, onRelire, ouvert, onOuvrir, onAnnule }: Props) {
   const [confirme, setConfirme] = useState<number>()
   const [envoi, setEnvoi] = useState<{ cours: boolean; erreur?: string }>({ cours: false })
 
@@ -53,9 +62,11 @@ export default function ModificationsLot({ lotId, journal, ouvert, onOuvrir, onA
   }
 
   return (
-    <Volet titre="Modifications du fichier" valeur={nbActives(journal)}
+    <Volet titre="Modifications du fichier" valeur={journal ? nbActives(journal) : '…'}
       resume="ce qui a changé depuis la lecture, du plus ancien au plus récent" ouvert={ouvert} onOuvrir={onOuvrir}>
       {envoi.erreur && <p className="champ-erreur" role="alert">{envoi.erreur}</p>}
+      {!journal ? (erreur ? <Etat type={etatErreur(erreur)} onRetry={onRelire} /> : <Etat type="chargement" />)
+        : journal.length === 0 ? <p className="note">Aucune modification enregistrée pour ce fichier.</p> : (
       <table className="dense">
         <thead>
           <tr><th scope="col" className="num">N°</th><th scope="col">Date</th><th scope="col">Par</th><th scope="col">Action</th>
@@ -65,15 +76,16 @@ export default function ModificationsLot({ lotId, journal, ouvert, onOuvrir, onA
           {journal.map((m) => (
             <tr key={m.ordre} className={m.annulee ? 'modif-annulee' : undefined}>
               <td className="num">{m.ordre}</td>
-              <td>{quand(m.cree_le)}</td>
+              <td>{dateHeure(m.cree_le)}</td>
               <td>{m.auteur_nom}</td>
               <th scope="row">{m.action}</th>
-              <td className="modif-detail">{m.detail}</td>
+              <td className="modif-detail"><Detail m={m} /></td>
               <td className="modif-etat">{etat(m)}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      )}
     </Volet>
   )
 }

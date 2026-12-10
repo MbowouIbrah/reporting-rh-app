@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     IMPORT_SCRUTATION_SECONDES: int = 0  # 0 = avis du système ; > 0 = relecture (partage réseau)
     # Dépôt manuel d'un fichier (depot) ou dossier surveillé (dossier : dépôt manuel masqué du menu)
     IMPORT_MODE: Literal["depot", "dossier"] = "depot"
+    # Fuseau des heures affichées (écran, rapports, messages) ; la base garde l'UTC.
+    FUSEAU: str = "Africa/Douala"
 
     @computed_field  # type: ignore[prop-decorator]
     @property

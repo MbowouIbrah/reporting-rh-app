@@ -186,10 +186,24 @@ export const largeurEntete = (t: string) => {
   return Math.round(meilleur * 9.6 + 14)
 }
 
-/** Réception d'un fichier : « 04/09 à 07:55 », ou « 04/09/2026 à 07:55 » avec l'année ; '' sans date. */
-export function recuLe(iso: string | null | undefined, annee = false): string {
+/** Fuseau des heures affichées : celui du serveur (réglage FUSEAU), quel que soit le poste. */
+export const FUSEAU = 'Africa/Douala'
+
+/** Parties d'une date dans le fuseau FUSEAU (jour, mois, année, heure, minute sur 2 ou 4 chiffres). */
+function parties(d: Date): Record<'day' | 'month' | 'year' | 'hour' | 'minute', string> {
+  const p = new Intl.DateTimeFormat('fr-FR', { timeZone: FUSEAU, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(d)
+  const v = (t: string) => p.find((x) => x.type === t)?.value ?? ''
+  return { day: v('day'), month: v('month'), year: v('year'), hour: v('hour'), minute: v('minute') }
+}
+
+/** Date et heure : « 04/09 07:55 », « 04/09/2026 07:55 » avec l'année, `sep` entre date et heure ; '' sans date. */
+export function dateHeure(iso: string | null | undefined, annee = false, sep = ' '): string {
   const d = iso ? new Date(iso) : null
   if (!d || Number.isNaN(d.getTime())) return ''
-  const z = (n: number) => String(n).padStart(2, '0')
-  return `${z(d.getDate())}/${z(d.getMonth() + 1)}${annee ? `/${d.getFullYear()}` : ''} à ${z(d.getHours())}:${z(d.getMinutes())}`
+  const p = parties(d)
+  return `${p.day}/${p.month}${annee ? `/${p.year}` : ''}${sep}${p.hour}:${p.minute}`
 }
+
+/** Réception d'un fichier : « 04/09 à 07:55 », ou « 04/09/2026 à 07:55 » avec l'année ; '' sans date. */
+export const recuLe = (iso: string | null | undefined, annee = false): string => dateHeure(iso, annee, ' à ')

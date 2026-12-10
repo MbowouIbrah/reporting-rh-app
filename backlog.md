@@ -33,5 +33,6 @@ Règle : toute demande hors périmètre du cycle en cours est consignée ici et 
 | B-027 | 2026-12-10 | Étude source immuable | Durée de conservation des originaux de paie (`fichier_source`) : règle du client à obtenir ; la base refuse toute suppression, une purge demandera une procédure dédiée (déclencheur levé le temps de l'opération, tracée) | À cadrer | À faire |
 | B-028 | 2026-12-10 | Étude source immuable | Tranche 2 : version 0 du fichier, journal des modifications `import_modification`, rejeu ; tranche 3 : numéro de version à l'intégration, « valeur d'origine → retenue » dans le rapport, téléchargement de l'original | 2 | À faire |
 | B-029 | 2026-12-10 | Étude source immuable | Taille des sauvegardes : quelques Mo par fichier de paie et par mois gardés en base ; surveiller la croissance et la durée des sauvegardes | Exploitation | À faire |
+| B-030 | 2026-12-10 | Revue traçabilité | Motif dans le détail du journal (« hors bornes » pour un point ignoré, « ligne de total » pour une ligne retirée, comme la maquette `historique-lot`) : le journal n'enregistre pas encore le code de l'anomalie au moment du choix ; l'ajouter à `ignore` et `ligne_retiree` | 3 | À faire |
 
 - Filtre et regroupement par département dans les rapports (E7, `docs/etude-departements.md` § 4.7).

@@ -5,12 +5,13 @@ fichier pour un mois, l'écarter, remplacer le fichier en cours…). Le détail 
 (`Probleme.dict()`) : stocké dans le lot pour un fichier du dossier, renvoyé en 409 pour un envoi manuel."""
 
 from dataclasses import dataclass, field
-from datetime import UTC, date
+from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core import heure
 from app.imports.lecture import Feuille
 from app.imports.regles import EMBAUCHE_COLONNE, lire_date, nombre
 from app.models.donnees import Montant, Periode, Salarie, SituationMensuelle
@@ -80,8 +81,7 @@ def illisible(message: str) -> Probleme:
 
 
 def second_fichier(nom: str, periode: Mois, autre: LotImport, modifications: int) -> Probleme:
-    # Heure locale du serveur (la base garde l'UTC ; SQLite la rend sans fuseau).
-    cree = autre.cree_le.replace(tzinfo=autre.cree_le.tzinfo or UTC).astimezone() if autre.cree_le else None
+    cree = heure.locale(autre.cree_le)  # la base garde l'UTC
     recu = cree.strftime("%d/%m à %H:%M") if cree else ""
     fait = f" : {modifications} modification(s) déjà faite(s)" if modifications else ""
     perte = f" (les {modifications} modification(s) faites sont perdues)" if modifications else ""
