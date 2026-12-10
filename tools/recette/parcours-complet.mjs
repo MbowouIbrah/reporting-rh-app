@@ -76,7 +76,8 @@ function ecart(detail) {
 }
 function titre(n, texte) {
   etape = n
-  console.log(`\n${n}. ${texte}`)
+  // « [n/N] » : lu par la fenêtre de progression des tests (étapes 0 à 7).
+  console.log(`\n[${n + 1}/8] ${n}. ${texte}`)
 }
 async function capture(page, nom) {
   await page.screenshot({ path: `${SORTIE}/captures/${String(etape).padStart(2, '0')}-${nom}.png` }).catch(() => {})
@@ -130,6 +131,11 @@ async function api(chemin, { tolere = [] } = {}) {
 }
 
 const empreinte = (x) => createHash('sha1').update(JSON.stringify(x)).digest('hex').slice(0, 12)
+/** Empreintes par chemin (deux niveaux) d'une réponse JSON. */
+const parties = (m) => Object.fromEntries(Object.entries(m ?? {}).flatMap(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v)
+  ? Object.entries(v).map(([k2, v2]) => [`${k}.${k2}`, empreinte(v2)]) : [[k, empreinte(v)]])))
+/** Parties qui diffèrent entre deux relevés. */
+const partiesChangees = (a, b) => [...new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])].filter((k) => a?.[k] !== b?.[k])
 
 /** Chiffres de synthèse d'un mois lu par l'API (null si le mois n'est pas publié). */
 async function releveApi(annee, mois) {
@@ -142,6 +148,8 @@ async function releveApi(annee, mois) {
     salaire: s.salaire.m, commissions: s.commissions.m, primes_total: s.primes_total.m,
     ca: s.ca, marge: s.marge, bloquants: (m.controles ?? []).filter((c) => c.bloquant).length,
     empreinte: empreinte(m),
+    // Empreinte de chaque partie de la réponse : dit ce qui a changé quand l'empreinte globale diffère.
+    parties: parties(m),
   }
 }
 
@@ -150,11 +158,13 @@ async function releveComplet() {
   const mois = {}
   for (const { n } of MOIS_RELEVES) mois[n] = await releveApi(2026, n)
   const annuel = {}
+  const annuelParties = {}
   for (const { n } of MOIS_RELEVES) {
     const a = await api(`rapports/annuel?annee=2026&mois=${n}`)
     annuel[n] = a ? empreinte(a) : null
+    annuelParties[n] = a ? parties(a) : null
   }
-  return { periodes: periodes.filter((p) => p.annee === 2026).map((p) => p.mois), mois, annuel }
+  return { periodes: periodes.filter((p) => p.annee === 2026).map((p) => p.mois), mois, annuel, annuelParties }
 }
 
 // ------------------------------------------------------------------ 0. préparation
@@ -458,87 +468,113 @@ async function listeDossier(page) {
   return sortie
 }
 
-/** Libellé de chaque problème que l'écran montre pour le lot en cours d'ouverture. */
+// ------------------------------------------------------------------ écran « Contrôle de la paie »
+// Aides calquées sur frontend/e2e-recette/outils.ts : groupes à gauche, cartes repliables à droite.
+
+const re = (t) => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+const groupesControle = (page) => page.getByRole('navigation', { name: 'Groupes à vérifier' })
+const boutonsGroupes = (page) => groupesControle(page).locator('button.controle-groupe')
+const etatControle = async (page) => norm(await groupesControle(page).getByRole('status').first().innerText().catch(() => ''))
+
+/** Attend qu'une condition soit vraie (sondage), sinon lève une erreur nommée. */
+async function attendreQue(cond, ms, quoi) {
+  const t0 = Date.now()
+  while (Date.now() - t0 < ms) {
+    if (await cond().catch(() => false)) return
+    await attente(250)
+  }
+  throw new Error(`délai dépassé : ${quoi}`)
+}
+
+/** Libellé de chaque problème que l'écran montre pour le lot ouvert : état, groupes et résumé des cartes. */
 async function problemesAffiches(page) {
-  const reg = page.getByRole('region', { name: 'Erreurs du fichier' })
-  await reg.waitFor({ timeout: 30000 }).catch(() => {})
+  await groupesControle(page).waitFor({ timeout: 60000 }).catch(() => {})
   await attente(1500)
-  const titreEcran = norm(await page.locator('h2.bandeau-titre').first().innerText().catch(() => ''))
-  const alerte = norm(await page.getByRole('alert').first().innerText().catch(() => ''))
+  const titreEcran = norm(await page.getByRole('heading', { level: 1 }).first().innerText().catch(() => ''))
+  const alerte = await etatControle(page)
   const volets = []
-  const boutons = reg.locator('button[aria-expanded]')
-  const nb = await boutons.count()
-  for (let i = 0; i < nb && i < 12; i++) volets.push(norm(await boutons.nth(i).innerText().catch(() => '')))
-  const rangs = reg.locator('tbody tr')
-  const nr = await rangs.count()
   const lignes = []
-  for (let i = 0; i < nr && i < 60; i++) {
-    const t = norm(await rangs.nth(i).innerText().catch(() => ''))
-    if (t) lignes.push(t.slice(0, 220))
+  const boutons = boutonsGroupes(page)
+  for (let i = 0, n = await boutons.count(); i < n && i < 12; i++) {
+    const b = boutons.nth(i)
+    volets.push(norm(await b.innerText().catch(() => '')))
+    if (!(await b.isEnabled().catch(() => false))) continue
+    await b.click().catch(() => {})
+    await attente(400)
+    const resumes = page.locator('.pb-liste .pb-resume')
+    for (let k = 0, m = await resumes.count(); k < m && lignes.length < 60; k++) {
+      const t = norm(await resumes.nth(k).innerText().catch(() => ''))
+      if (t) lignes.push(t.slice(0, 220))
+    }
   }
   return { titre: titreEcran, alerte, volets, lignes }
 }
 
+/** Ouvre le contrôle d'un fichier reçu : « Voir » (en vérification) ou « Corriger » (fichier à régler). */
 async function voirLot(page, nom) {
-  const b = page.getByRole('button', { name: `Voir ${nom}`, exact: true })
+  const b = page.getByRole('button', { name: new RegExp(`^(Voir|Corriger) ${re(nom).source}$`) }).first()
   await b.waitFor({ timeout: 20000 })
   await b.click()
+  await groupesControle(page).waitFor({ timeout: 60000 })
+  await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {})
 }
 
-// ------------------------------------------------------------------ corrections par l'interface
+/** Extrait du fichier qui montre la ligne N (« Ligne N du fichier », ou « Lignes … N … du fichier »). */
+const nomExtrait = (ligne) => new RegExp(`^Lignes? (?:.* )?${ligne}(?:,? .*)? du fichier$`)
+const extrait = (page, ligne) => page.getByRole('table', { name: nomExtrait(ligne) }).first()
 
-const regionErreurs = (page) => page.getByRole('region', { name: 'Erreurs du fichier' })
-const re = (t) => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-const boutonLigne = (page, n) => page.getByRole('button', { name: `Détail de la ligne ${n}`, exact: true })
-
-/**
- * Ouvre le volet qui porte le point (ligne, colonne), déplie la ligne et rend la zone de détail
- * (une seule à la fois dans l'écran : un volet ouvert, une ligne dépliée).
- */
-async function ouvrirPoint(page, ligne, colonne, motif) {
-  const reg = regionErreurs(page)
-  const volets = reg.locator('button.volet-bouton')
-  const nb = await volets.count()
-  for (let i = 0; i < nb; i++) {
-    const v = volets.nth(i)
-    if ((await v.getAttribute('aria-expanded')) !== 'true') {
-      await v.click()
-      await page.waitForTimeout(500)
-    }
-    let rangs = reg.locator('tr').filter({ has: boutonLigne(page, ligne) })
-    if (colonne) rangs = rangs.filter({ hasText: colonne })
-    if (motif) rangs = rangs.filter({ hasText: motif })
-    if (!(await rangs.count())) continue
-    const rang = rangs.first()
-    const b = rang.getByRole('button', { name: `Détail de la ligne ${ligne}`, exact: true })
-    if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click()
-    const detail = rang.locator('xpath=following-sibling::tr[1]')
-    await detail.locator('.actions-point, .ligne-fichier').first().waitFor({ timeout: 15000 })
-    await page.waitForTimeout(300)
-    return detail
+/** Déplie une carte (repliée par défaut, sauf la première du groupe). */
+async function ouvrirCarte(article) {
+  const resume = article.locator('button.pb-resume')
+  // Juste après un geste, la liste des cartes se met à jour : un clic peut être perdu, on reclique.
+  for (let essai = 0; essai < 3; essai++) {
+    if ((await resume.getAttribute('aria-expanded')) === 'true') break
+    await resume.click()
+    const ok = await attendreQue(async () => (await resume.getAttribute('aria-expanded')) === 'true', 5000, 'carte dépliée')
+      .then(() => true, () => false)
+    if (ok) break
   }
-  return null
+  if ((await resume.getAttribute('aria-expanded').catch(() => null)) !== 'true') {
+    const p = article.page()
+    await p.screenshot({ path: `${SORTIE}/captures/echec-carte-depliee.png`, fullPage: true }).catch(() => {})
+    const etat = await resume.evaluateAll((bs) => bs.map((b) => `${b.getAttribute('aria-expanded')}|${b.disabled}|${b.textContent.slice(0, 80)}`)).catch((e) => String(e))
+    console.log(`  diag carte : ${await resume.count()} résumé(s) : ${JSON.stringify(etat)}`)
+  }
+  await attendreQue(async () => (await resume.getAttribute('aria-expanded')) === 'true', 5000, 'carte dépliée')
+  await attendreQue(async () => (await article.getByText('Chargement de la ligne…').count()) === 0, 15000, 'ligne chargée')
 }
 
-/** Choisit, dans la zone de détail, l'option de la liste de décisions dont le libellé correspond. */
-async function choisirDans(page, zone, regex) {
-  const sel = zone.locator('select').filter({ has: page.locator('option', { hasText: regex }) }).first()
-  if (!(await sel.count())) return null
-  const opt = sel.locator('option').filter({ hasText: regex }).first()
-  const libelle = norm(await opt.textContent())
-  const valeur = await opt.getAttribute('value')
-  await sel.selectOption(valeur !== null ? { value: valeur } : { index: 1 }, { timeout: 8000 })
-  await page.waitForTimeout(500)
-  return libelle
+/** Affiche la carte qui montre la ligne N : groupe par groupe, carte par carte. Rend faux si introuvable. */
+async function deplier(page, ligne) {
+  const tableau = extrait(page, ligne)
+  if (await tableau.isVisible().catch(() => false)) return true
+  const resume = new RegExp(`lignes? : (?:.*\\D)?${ligne}(?!\\d)`)
+  const chercher = async () => {
+    const cartes = page.getByRole('article').filter({ has: page.locator('button.pb-resume', { hasText: resume }) })
+    for (let k = 0, m = await cartes.count(); k < m && !(await tableau.isVisible()); k++) await ouvrirCarte(cartes.nth(k))
+  }
+  await chercher()
+  const groupes = boutonsGroupes(page)
+  for (let i = 0, n = await groupes.count(); i < n && !(await tableau.isVisible()); i++) {
+    const g = groupes.nth(i)
+    if (!(await g.isEnabled())) continue
+    if ((await g.getAttribute('aria-current')) !== 'true') await g.click()
+    await attendreQue(async () => (await g.getAttribute('aria-current')) === 'true', 10000, 'groupe ouvert')
+    await chercher()
+  }
+  return tableau.isVisible()
 }
 
-async function corrigerCellule(page, zone, ligne, colonne, valeur) {
-  const t = zone.getByRole('table', { name: `Ligne ${ligne} du fichier` })
-  await t.waitFor({ timeout: 10000 })
-  const entetes = (await t.locator('thead th').allTextContents()).map(norm)
-  const rang = entetes.indexOf(colonne)
-  if (rang < 0) throw new Error(`colonne « ${colonne} » absente de la ligne affichée`)
-  await t.locator('tbody tr').first().locator('td').nth(rang).click()
+/** Corrige une cellule du fichier dans l'extrait de la carte qui montre la ligne. */
+async function corrigerCellule(page, ligne, colonne, valeur) {
+  if (!(await deplier(page, ligne))) throw new Error(`ligne ${ligne} introuvable dans les cartes`)
+  const tableau = extrait(page, ligne)
+  const titre = { MATRICULE: 'Matricule', Noms: 'Nom', Poste: 'Emploi' }[colonne]
+  const entetes = (await tableau.locator('thead th').allTextContents()).map(norm)
+  const rang = [colonne, titre].map((t) => (t ? entetes.indexOf(t) : -1)).find((r) => r >= 0)
+  if (rang == null) throw new Error(`colonne « ${colonne} » absente de la ligne ${ligne} affichée`)
+  const rangee = tableau.locator('tbody tr').filter({ has: page.locator('th', { hasText: new RegExp(`^${ligne}(?!\\d)`) }) })
+  await ((await rangee.count()) ? rangee : tableau.locator('tbody tr')).first().locator('td, th').nth(rang).click()
   const nom = `${colonne}, ligne ${ligne}`
   const champ = page.getByRole('textbox', { name: nom }).or(page.getByRole('combobox', { name: nom }))
   await champ.fill(valeur, { timeout: 5000 })
@@ -547,13 +583,53 @@ async function corrigerCellule(page, zone, ligne, colonne, valeur) {
   return `cellule « ${colonne} » ligne ${ligne} saisie à ${valeur}`
 }
 
+/**
+ * Choisit une solution dans la carte qui montre la ligne, remplit son complément, puis « Appliquer ».
+ * Sur une carte de plusieurs lignes, seule cette ligne est cochée. Rend le libellé de la solution.
+ */
+async function appliquerCarte(page, ligne, solution, complement) {
+  if (!(await deplier(page, ligne))) throw new Error(`ligne ${ligne} introuvable dans les cartes`)
+  const article = page.getByRole('article').filter({ has: page.getByRole('table', { name: nomExtrait(ligne) }) }).first()
+  await ouvrirCarte(article)
+  const options = article.locator('label.opt').filter({ has: page.locator('span.lib', { hasText: solution }) })
+  if (!(await options.count())) {
+    const proposes = (await article.locator('label.opt span.lib').allTextContents()).map(norm)
+    throw new Error(`aucune solution ${solution} (proposées : ${proposes.join(' | ') || 'aucune'})`)
+  }
+  const option = options.first()
+  const libelle = norm(await option.locator('span.lib').innerText())
+  await option.locator('input[type=radio]').check()
+  let suite = ''
+  if (complement) suite = (await complement(option)) ?? ''
+  const cases = article.getByRole('checkbox', { name: /^Ligne \d+/ })
+  for (let i = 0, n = await cases.count(); i < n; i++) {
+    const nom = (await cases.nth(i).getAttribute('aria-label')) ?? ''
+    await cases.nth(i).setChecked(new RegExp(`^Ligne ${ligne}(?!\\d)`).test(nom))
+  }
+  const bouton = article.getByRole('button', { name: /^Appliquer/ })
+  if (!(await bouton.isEnabled())) throw new Error(`« Appliquer » inactif après « ${libelle} »`)
+  await bouton.click()
+  await attente(400)
+  return suite ? `${libelle} : ${suite}` : libelle
+}
+
+/** Choisit, dans la liste d'une solution, l'option dont le libellé correspond (sinon la première). */
+async function choisirListe(option, motif) {
+  const sel = option.locator('select').first()
+  const libelles = (await sel.locator('option').allTextContents()).map(norm)
+  const choix = libelles.find((l) => motif && motif.test(l)) ?? libelles.find((l) => l && !/^Choisir|^Aucun/.test(l) && !/Nouveau département/.test(l))
+  if (!choix) throw new Error('liste de complément vide')
+  await sel.selectOption({ label: choix })
+  return choix
+}
+
 const CODE_DEFAUT = {
   montant_non_numerique: /^NON_NUMERIQUE$/,
   site_inconnu: /^REFERENTIEL_INCONNU$/,
   service_mal_orthographie: /^REFERENTIEL_INCONNU$/,
   service_nouveau: /^REFERENTIEL_INCONNU$/,
   matricule_en_double: /^DOUBLON$/,
-  matricule_manquant: /^VALEUR_MANQUANTE$/,
+  matricule_manquant: /^(VALEUR_MANQUANTE|SANS_MATRICULE)$/,
   montant_negatif: /^MONTANT_NEGATIF$/,
 }
 
@@ -570,179 +646,137 @@ async function corrigerDefaut(page, d, a) {
   const colonne = a?.colonne ?? d.colonne
   const trace = { type: d.type, matricule: d.matricule, ligne, colonne, geste: '', ok: false, note: '' }
   try {
-    const zone = await ouvrirPoint(page, ligne, colonne)
-    if (!zone) throw new Error(`ligne ${ligne} introuvable dans les volets`)
     switch (d.type) {
       case 'montant_non_numerique':
       case 'matricule_manquant':
-        trace.geste = await corrigerCellule(page, zone, ligne, colonne, String(d.valeur_correcte))
+        trace.geste = await corrigerCellule(page, ligne, colonne, String(d.valeur_correcte)).catch(async (e) => {
+          if (!/absente de la ligne/.test(e.message)) throw e
+          // Colonne hors de la vue réduite : la carte propose de saisir la valeur.
+          return appliquerCarte(page, ligne, /^(Saisir une autre valeur|Saisir un autre matricule|Le remplacer par)/, async (o) => {
+            const champ = o.locator('input[type=text], select').first()
+            if ((await champ.evaluate((n) => n.tagName)) === 'SELECT') await champ.selectOption({ label: String(d.valeur_correcte) })
+            else await champ.fill(String(d.valeur_correcte))
+            return `saisi ${d.valeur_correcte}`
+          })
+        })
         break
       case 'site_inconnu':
-      case 'service_mal_orthographie': {
-        const o = await choisirDans(page, zone, re(`Remplacer par « ${d.valeur_correcte} »`))
-        if (!o) throw new Error(`aucune proposition « Remplacer par « ${d.valeur_correcte} » »`)
-        trace.geste = o
+      case 'service_mal_orthographie':
+        trace.geste = await appliquerCarte(page, ligne, re(`Remplacer par « ${d.valeur_correcte} »`))
         break
-      }
-      case 'matricule_en_double': {
-        const o = await choisirDans(page, zone, re(`Garder la ligne ${ligne}`))
-        if (!o) throw new Error(`aucun choix « Garder la ligne ${ligne} »`)
-        trace.geste = o
+      case 'matricule_en_double':
+        trace.geste = await appliquerCarte(page, ligne, new RegExp(`^Garder la ligne ${ligne},`))
         break
-      }
-      case 'montant_negatif': {
-        const o = await choisirDans(page, zone, /Corriger en/)
-        if (!o) throw new Error('aucune proposition « Corriger en … »')
-        trace.geste = o
+      case 'montant_negatif':
+        trace.geste = await appliquerCarte(page, ligne, /^Remplacer par/)
         break
-      }
-      case 'service_nouveau': {
-        const o = await choisirDans(page, zone, re(`Ajouter « ${d.valeur_saisie} »`))
-        if (!o) throw new Error(`aucune proposition « Ajouter « ${d.valeur_saisie} » à la liste »`)
-        trace.geste = o
-        const dep = await choisirDans(page, zone, re(d.departement || 'Equipment'))
-        trace.note = dep ? `rattaché : ${dep}` : 'pas de geste prévu pour rattacher le service au département « Equipment » (aucun choix de département proposé)'
+      case 'service_nouveau':
+        trace.geste = await appliquerCarte(page, ligne, /^Créer ce service/,
+          async (o) => `rattaché à ${await choisirListe(o, re(d.departement || 'Equipment'))}`)
+        if (!new RegExp(d.departement || 'Equipment').test(trace.geste)) trace.note = `département « ${d.departement || 'Equipment'} » non proposé`
         break
-      }
       default:
         throw new Error(`type de défaut inconnu : ${d.type}`)
     }
     trace.ok = true
   } catch (e) {
     trace.note = e.message.split('\n')[0]
-    trace.ok = false
   }
   return trace
 }
 
 /** Quand le geste attendu n'existe pas : l'action la plus proche, notée telle quelle. */
 async function repli(page, d, trace) {
-  const zone = await ouvrirPoint(page, trace.ligne, trace.colonne).catch(() => null)
-  const essais = [/Supprimer la ligne/, /Ignorer la valeur/, /Laisser vide/, /Continuer sans matricule/, /Garder la ligne/]
-  if (zone) {
-    for (const e of essais) {
-      const o = await choisirDans(page, zone, e).catch(() => null)
-      if (o) return { ...trace, geste: `pas de geste prévu pour « ${d.type} » : repli « ${o} »`, ok: false, repli: o }
-    }
+  for (const e of [/^Retirer cette ligne/, /^Laisser vide/, /^Garder la ligne/, /^Confirmer/]) {
+    const o = await appliquerCarte(page, trace.ligne, e).catch(() => null)
+    if (o) return { ...trace, geste: `pas de geste prévu pour « ${d.type} » : repli « ${o} »`, ok: false, repli: o }
   }
   return { ...trace, geste: `pas de geste prévu pour « ${d.type} » : aucun repli proposé`, repli: null }
 }
 
-/** Activité donnée à un poste sans activité : règle simple sur l'intitulé (choix noté dans le rapport). */
+/** Activité donnée à un emploi sans activité : règle simple sur l'intitulé (choix noté dans le rapport). */
 const activiteDuPoste = (poste) => (/commercial|vend|conseill|accueil|r[ée]ception|magasin|caiss|comptoir|client|showroom/i.test(poste) ? 'Front office' : 'Back Office')
 
-/** Un poste sans activité : « Choisir l'activité du poste », puis Front office ou Back Office. */
+/** Un emploi sans activité : « Lui donner l'activité », puis Front office ou Back Office (une carte par emploi). */
 async function corrigerPoste(page, a) {
   const trace = { type: 'poste_sans_activite', matricule: a.matricule, ligne: a.ligne, colonne: a.colonne, geste: '', ok: false, note: '' }
   try {
-    const zone = await ouvrirPoint(page, a.ligne, a.colonne || 'Poste', 'activité')
-    if (!zone) throw new Error(`ligne ${a.ligne} introuvable dans les volets`)
-    const o = await choisirDans(page, zone, /Choisir l.activité du poste/)
-    if (!o) throw new Error('aucune proposition « Choisir l’activité du poste »')
     const act = activiteDuPoste(a.valeur || '')
-    const lab = zone.locator('label.decision').filter({ has: page.locator('span', { hasText: /^Activité du poste$/ }) }).locator('select').first()
-    await lab.waitFor({ timeout: 5000 })
-    await lab.selectOption({ value: act }, { timeout: 8000 })
-    await page.waitForTimeout(300)
-    trace.geste = `${o} : ${act}`
+    trace.geste = await appliquerCarte(page, a.ligne, /^Lui donner l.activité/, async (o) => choisirListe(o, re(act)))
     trace.ok = true
   } catch (e) {
-    trace.note = e.message.replace(/\x1b\[\d+m/g, '').split('\n').slice(0, 16).join(' / ')
-    try {
-      const z = await ouvrirPoint(page, a.ligne, a.colonne || 'Poste', 'activité')
-      if (z) writeFileSync('C:/tmp/debug-poste.html', await z.evaluate((n) => n.outerHTML))
-    } catch {}
+    trace.note = e.message.replace(/\x1b\[\d+m/g, '').split('\n')[0]
   }
   return trace
 }
 
-const PRIORITE = [/Changement à partir de ce mois/, /confirmé|Confirmer/i, /Conserver/, /Continuer/, /Laisser vide/, /Garder/]
+/** Solution retenue pour un point encore ouvert : celle qui garde la valeur du fichier. */
+const PRIORITE = [/^Confirmer la mutation/, /^Confirmer l.entrée/, /^Confirmer la sortie/, /^Confirmer/, /^Conserver/, /^Laisser vide/, /^Garder la ligne/]
 
-/** Choisit, pour chaque question encore sans réponse, la décision qui garde la valeur du fichier (ligne par ligne, volet par volet). */
+/** Règle, groupe par groupe, chaque carte encore ouverte (sans complément à remplir) ; rend le nombre de choix faits. */
 async function confirmerPoints(page, journal) {
-  const reg = regionErreurs(page)
   let faits = 0
-  const volets = reg.locator('button.volet-bouton')
-  const nb = await volets.count()
-  for (let i = 0; i < nb; i++) {
-    const v = volets.nth(i)
-    if ((await v.getAttribute('aria-expanded')) !== 'true') {
-      await v.click()
-      await page.waitForTimeout(500)
-    }
-    const rangs = reg.locator('tr').filter({ has: page.getByRole('button', { name: /^Détail de la ligne \d+$/ }) })
-    const n = await rangs.count()
-    for (let j = 0; j < n && j < 80; j++) {
-      const rang = rangs.nth(j)
-      if (/Réglé ·/.test(await rang.innerText().catch(() => ''))) continue
-      const b = rang.getByRole('button', { name: /^Détail de la ligne \d+$/ })
-      if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click({ timeout: 5000 }).catch(() => {})
-      const detail = rang.locator('xpath=following-sibling::tr[1]')
-      await detail.locator('.actions-point').first().waitFor({ timeout: 8000 }).catch(() => {})
-      const s = detail.locator('.actions-point select').first()
-      if (!(await s.count())) continue
-      if ((await s.inputValue().catch(() => 'x')) !== '') continue
-      const options = (await s.locator('option:not([disabled])').allTextContents()).map(norm)
-      const choix = PRIORITE.map((p) => options.find((o) => p.test(o))).find(Boolean) ?? options.find((o) => o && !/^Choisir|^Annuler/.test(o))
-      if (!choix) continue
-      await s.selectOption({ label: choix }).catch(() => {})
-      journal.push(choix)
+  const groupes = boutonsGroupes(page)
+  for (let i = 0, n = await groupes.count(); i < n; i++) {
+    const g = groupes.nth(i)
+    if (!(await g.isEnabled().catch(() => false))) continue
+    if ((await g.getAttribute('aria-current')) !== 'true') await g.click()
+    await attente(400)
+    const cartes = page.locator('.pb-liste').getByRole('article')
+    let passees = 0
+    for (let tour = 0; tour < 200; tour++) {
+      const nb = await cartes.count()
+      if (nb <= passees) break
+      const carte = cartes.nth(passees)
+      const titreCarte = norm(await carte.getAttribute('aria-label'))
+      await ouvrirCarte(carte)
+      const libelles = (await carte.locator('label.opt span.lib').allTextContents()).map(norm)
+      const choix = PRIORITE.map((p) => libelles.find((l) => p.test(l))).find(Boolean)
+      const bouton = carte.getByRole('button', { name: /^Appliquer/ })
+      if (!choix) { journal.push(`${titreCarte} : laissé (aucune solution qui garde le fichier : ${libelles.join(' | ')})`); passees++; continue }
+      await carte.locator('label.opt').filter({ has: page.locator('span.lib', { hasText: re(choix) }) }).first().locator('input[type=radio]').check()
+      if (!(await bouton.isEnabled())) { journal.push(`${titreCarte} : laissé (« ${choix} » demande un complément)`); passees++; continue }
+      await bouton.click()
+      await attendreQue(async () => (await cartes.count()) < nb, 15000, `carte « ${titreCarte} » réglée`).catch(() => { passees++ })
+      journal.push(`${titreCarte} : ${choix}`)
       faits += 1
-      await page.waitForTimeout(400)
     }
   }
   return faits
 }
 
-/** Clique « Enregistrer » (pied de l'écran) quand il est actif, puis attend la fin de l'enregistrement. */
-async function cliquerEnregistrer(page) {
-  const b = page.getByRole('button', { name: 'Enregistrer', exact: true })
-  if (!(await b.count())) return { ok: false, raison: 'bouton Enregistrer absent (aucune modification en attente)' }
-  const t0 = Date.now()
-  while (Date.now() - t0 < 30000 && !(await b.first().isEnabled().catch(() => false))) await page.waitForTimeout(500)
-  if (!(await b.first().isEnabled().catch(() => false))) {
-    const msg = norm(await page.locator('.corrections-pied').first().innerText().catch(() => ''))
-    return { ok: false, raison: `bouton Enregistrer inactif : ${msg}` }
+/**
+ * Mène le lot ouvert jusqu'à l'intégration : « Intégrer la paie de <mois> » (enregistre les corrections),
+ * points apparus après vérification, puis « Intégrer la version N » sur l'écran d'intégration.
+ */
+async function integrerLot(page, nom, journal) {
+  const integrer = page.getByRole('button', { name: /^Intégrer la paie d/ })
+  const ecranIntegration = page.getByRole('heading', { name: /^INTÉGRATION —/ })
+  const avis = page.getByText(/Vos corrections ont fait apparaître/)
+  for (let essai = 0; essai < 3; essai++) {
+    await confirmerPoints(page, journal)
+    try {
+      await attendreQue(() => integrer.isEnabled(), 60000, '« Intégrer la paie » actif')
+    } catch {
+      return { ok: false, raison: `« Intégrer la paie » inactif : ${await etatControle(page)}` }
+    }
+    await capture(page, `controle-${nom.replace(/\W+/g, '-')}`)
+    await integrer.click()
+    await attendreQue(async () => (await ecranIntegration.isVisible()) || (await avis.isVisible()), 120000, 'intégration ouverte')
+      .catch(() => {})
+    if (await ecranIntegration.isVisible()) break
   }
-  await b.first().click()
-  await page.waitForTimeout(1000)
-  const t1 = Date.now()
-  // l'enregistrement est en cours tant qu'un bouton « Enregistrement… » est affiché
-  while (Date.now() - t1 < 90000 && (await page.getByRole('button', { name: /^Enregistrement/ }).count())) await page.waitForTimeout(1000)
-  await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {})
-  return { ok: true }
-}
-
-/** Mène un lot jusqu'à l'enregistrement : points à confirmer, vérification, bouton « Enregistrer N lignes ». */
-async function enregistrerLot(page, nom, journal) {
-  let refus = 0
-  for (let i = 0; i < 12; i++) {
-    await page.waitForTimeout(1500)
-    const final = page.getByRole('button', { name: /^(Enregistrer \d+ lignes?|Rendre disponible|Terminer sans rien changer)$/ })
-    if (await final.count()) {
-      const libelle = norm(await final.first().textContent())
-      await capture(page, `verification-${nom.replace(/\W+/g, '-')}`)
-      await final.first().click()
-      await page.waitForURL(/admin$/, { timeout: 90000 })
-      const msg = page.getByText(/Enregistré :/).first()
-      await msg.waitFor({ timeout: 90000 })
-      return { ok: true, bouton: libelle, message: norm(await msg.innerText()) }
-    }
-    const h = norm(await page.locator('h2.bandeau-titre').first().innerText().catch(() => ''))
-    const alerte = norm(await page.getByRole('alert').first().innerText().catch(() => ''))
-    if (/POINTS À CONFIRMER/.test(h)) {
-      const k = await confirmerPoints(page, journal)
-      await capture(page, `points-${nom.replace(/\W+/g, '-')}`)
-      const r = await cliquerEnregistrer(page)
-      if (!r.ok) return { ok: false, raison: `${r.raison} (${k} choix faits) : ${alerte}` }
-      continue
-    }
-    if (/FICHIER REFUSÉ/.test(h)) {
-      refus++
-      if (refus >= 3) return { ok: false, raison: `erreurs bloquantes restantes : ${alerte}` }
-    }
-  }
-  return { ok: false, raison: 'enregistrement non atteint après 12 tours' }
+  if (!(await ecranIntegration.isVisible())) return { ok: false, raison: `écran d’intégration non atteint : ${await etatControle(page)}` }
+  const final = page.getByRole('button', { name: /^(Intégrer la version \d+|Confirmer l’intégration|Terminer sans rien changer)$/ })
+  await final.first().waitFor({ timeout: 30000 })
+  await attendreQue(() => final.first().isEnabled(), 30000, 'bouton d’intégration actif').catch(() => {})
+  const libelle = norm(await final.first().textContent())
+  await capture(page, `integration-${nom.replace(/\W+/g, '-')}`)
+  await final.first().click()
+  await page.waitForURL(/admin\/donnees$/, { timeout: 90000 })
+  const msg = page.getByText(/Enregistré :/).first()
+  await msg.waitFor({ timeout: 90000 })
+  return { ok: true, bouton: libelle, message: norm(await msg.innerText()) }
 }
 
 // ------------------------------------------------------------------ programme
@@ -792,6 +826,8 @@ async function corps() {
     }
 
     const postesSans = (a) => (a?.liste ?? []).filter((x) => x.code === 'POSTE_SANS_ACTIVITE')
+    // Une carte par emploi (toutes ses lignes) : un seul geste par intitulé.
+    const unParEmploi = (l) => l.filter((x, i) => l.findIndex((y) => y.valeur === x.valeur) === i)
     // Écran Saisie : lots et libellé de chaque problème
     await ouvrirSaisie(page)
     await capture(page, 'saisie-liste')
@@ -834,11 +870,9 @@ async function corps() {
     // Septembre : aucun défaut injecté, mais les postes sans activité sont bloquants.
     await ouvrirSaisie(page)
     await voirLot(page, 'BrutFinal0926.csv')
-    await regionErreurs(page).waitFor()
-    await regionErreurs(page).locator('button.volet-bouton').first().waitFor({ timeout: 60000 })
     await page.waitForTimeout(1500)
     const traces26 = []
-    for (const a of postesSans(a26)) {
+    for (const a of unParEmploi(postesSans(a26))) {
       const t = await corrigerPoste(page, a)
       traces26.push(t)
       gestes.push(t)
@@ -846,10 +880,8 @@ async function corps() {
       console.log(`  ${t.ok ? 'geste' : 'KO'} septembre poste « ${a.valeur} » : ${t.geste || t.note}`)
     }
     await capture(page, 'septembre-corrections')
-    const enreg26 = await cliquerEnregistrer(page)
-    if (!enreg26.ok) constater('Saisie', 'Enregistrement des corrections', `septembre : ${enreg26.raison}`)
     const journal26 = []
-    const pub26 = await enregistrerLot(page, 'BrutFinal0926.csv', journal26)
+    const pub26 = await integrerLot(page, 'BrutFinal0926.csv', journal26)
     if (!pub26.ok) pub26.restants = await restantsBloquants(a26)
     rapport.publication_septembre = { ...pub26, choix: journal26, gestes: traces26 }
     cocher('Septembre publié par l’interface', pub26.ok, pub26.ok ? pub26.message : `${pub26.raison}${pub26.restants?.length ? ` | restent : ${pub26.restants.slice(0, 6).join(' ; ')}` : ''}`)
@@ -858,8 +890,6 @@ async function corps() {
     // Octobre : les sept défauts injectés, puis les postes sans activité.
     await ouvrirSaisie(page)
     await voirLot(page, 'BrutFinal1026.csv')
-    await regionErreurs(page).waitFor()
-    await regionErreurs(page).locator('button.volet-bouton').first().waitFor({ timeout: 60000 })
     await page.waitForTimeout(1500)
     const traces = []
     for (const d of f10.defauts) {
@@ -882,7 +912,7 @@ async function corps() {
     if (dejaReglesEnSeptembre.length) {
       constater('Saisie', 'Lot analysé avant la publication d’un autre mois', `${dejaReglesEnSeptembre.length} poste(s) réglé(s) avec septembre restent signalés « sans activité » dans le lot d’octobre (analysé au dépôt) : ${dejaReglesEnSeptembre.map((x) => x.valeur).join(', ')}. Pas de geste prévu pour relancer l’analyse d’un lot déjà en vérification ; ces points ne sont pas touchés.`)
     }
-    for (const a of postesSans(a10).filter((x) => !postes26.has(x.valeur))) {
+    for (const a of unParEmploi(postesSans(a10).filter((x) => !postes26.has(x.valeur)))) {
       const t = await corrigerPoste(page, a)
       traces.push(t)
       gestes.push(t)
@@ -890,10 +920,8 @@ async function corps() {
       console.log(`  ${t.ok ? 'geste' : 'KO'} octobre poste « ${a.valeur} » : ${t.geste || t.note}`)
     }
     await capture(page, 'octobre-corrections')
-    const enreg10 = await cliquerEnregistrer(page)
-    if (!enreg10.ok) constater('Saisie', 'Enregistrement des corrections', `octobre : ${enreg10.raison}`)
     const journal10 = []
-    const pub10 = await enregistrerLot(page, 'BrutFinal1026.csv', journal10)
+    const pub10 = await integrerLot(page, 'BrutFinal1026.csv', journal10)
     if (!pub10.ok) pub10.restants = await restantsBloquants(a10)
     rapport.publication_octobre = { ...pub10, choix: journal10, gestes: traces }
     cocher('Octobre publié par l’interface', pub10.ok, pub10.ok ? pub10.message : `${pub10.raison}${pub10.restants?.length ? ` | restent : ${pub10.restants.slice(0, 6).join(' ; ')}` : ''}`)
@@ -922,7 +950,16 @@ async function corps() {
       : verif(apres.mois[m].effectif === attendu, `${nom} : effectif API = attendu`, `API ${apres.mois[m].effectif}, attendu ${attendu}`))
     effectifMois(9, f26.effectif_attendu, 'Septembre')
     effectifMois(10, effectifAttenduOct, 'Octobre')
-    verif(JSON.stringify(apres.mois[8]) === JSON.stringify(avant.mois[8]) && apres.annuel[8] === avant.annuel[8], 'Août inchangé après publication', `empreinte ${avant.mois[8]?.empreinte} -> ${apres.mois[8]?.empreinte}`)
+    // Le référentiel (services, activités) est commun à tous les mois : une valeur ajoutée
+    // en septembre apparaît aussi (à zéro) dans les blocs d'août. Ces parties sont hors comparaison.
+    const PARTIES_REFERENTIEL = ['b_service_activite', 'serie_n', 'par_service']
+    const sansRef = (x) => Object.fromEntries(Object.entries(x ?? {}).filter(([k]) => !PARTIES_REFERENTIEL.includes(k)))
+    const augM = partiesChangees(avant.mois[8]?.parties, apres.mois[8]?.parties)
+    const augA = partiesChangees(avant.annuelParties[8], apres.annuelParties[8])
+    const augHorsRef = [...partiesChangees(sansRef(avant.mois[8]?.parties), sansRef(apres.mois[8]?.parties)),
+      ...partiesChangees(sansRef(avant.annuelParties[8]), sansRef(apres.annuelParties[8]))]
+    verif(avant.mois[8]?.effectif === apres.mois[8]?.effectif && augHorsRef.length === 0, 'Août inchangé après publication (hors référentiel)', `mensuel modifié : ${augM.join(', ') || 'rien'} ; annuel modifié : ${augA.join(', ') || 'rien'}`)
+    if (augM.length + augA.length > augHorsRef.length) constater('Août', 'référentiel', `parties d'août recalculées par le référentiel commun : ${[...new Set([...augM, ...augA])].join(', ')}`)
     for (const { n, nom } of MOIS_RELEVES) {
       for (const [ecran, e] of Object.entries(chiffresC[n]?.ecrans ?? {})) {
         for (const x of e.chiffres.filter((c) => c.figure === 'Effectif fin de mois')) {

@@ -345,48 +345,62 @@ async function parcoursAdmin(page) {
     } else cocher('N2-2 Bouton « Graphes modifiables (Excel) »', false, 'absent')
   }
 
-  // Administration : données, renseigner
-  if (await ouvrir(page, 'Administration des données', menu(page, 'Administration'), 'ADMINISTRATION DES DONNÉES')) {
-    await controler(page, 'Administration des données')
+  // Administration : accueil à cartes et fil d'Ariane, sans menu latéral ; chaque page s'ouvre par son adresse.
+  if (await ouvrir(page, 'Administration', menu(page, 'Administration'), 'Renseigner des données')) {
+    await controler(page, 'Administration')
+    await capture(page, 'admin-accueil')
+  }
+  await page.goto(`${URL}/admin/donnees`)
+  if (await ouvrir(page, 'Administration : Données', null, 'Renseigner des données')) {
+    await controler(page, 'Administration : Données')
     await capture(page, 'admin-donnees')
-    const renseigner = page.getByRole('button', { name: 'Renseigner des données' }).or(page.getByRole('link', { name: 'Renseigner des données' }))
-    if (await ouvrir(page, 'Renseigner des données', renseigner, 'FICHIERS REÇUS PAR LE DOSSIER DE PAIE')) {
-      await controler(page, 'Renseigner des données')
-      const dossier = page.getByText('FICHIERS REÇUS PAR LE DOSSIER DE PAIE').first().locator('xpath=ancestor::section[1]')
-      cocher('N2-10 Import par dossier : fichiers reçus par le dossier de paie listés', await montrer(page, (await dossier.count()) ? dossier : page.getByText('FICHIERS REÇUS PAR LE DOSSIER DE PAIE'), 'N2-10 L’appli lit seule le dossier de paie : chaque fichier, son état, ses problèmes', 3400))
-      await capture(page, 'dossier-paie')
-      const probleme = page.getByRole('button', { name: /probl[eè]me|Voir|Régler/ }).first()
-      if (await probleme.count()) {
-        await cliquer(page, probleme)
-        await attente(1500)
-        const matricule = page.getByText(/Matricule manquant/).first()
-        cocher('N2-8 Ligne sans matricule signalée comme bloquante', await montrer(page, matricule, 'N2-8 Ligne sans matricule : bloquante, message clair', 3000), (await matricule.count()) ? '' : 'aucune ligne de ce type dans les fichiers actuels')
-        const rattacher = page.getByText(/Rattacher/).first()
-        cocher('N2-10 Choix « Rattacher » une valeur inconnue', await montrer(page, rattacher, 'N2-10 Valeur inconnue : l’ajouter ou la rattacher à une valeur de la liste', 3000), (await rattacher.count()) ? '' : 'aucune valeur inconnue en attente')
-        await capture(page, 'points-attention')
-        await controler(page, 'Points d’attention')
-        await page.keyboard.press('Escape')
-      } else {
-        cocher('N2-8 Ligne sans matricule signalée', null, 'aucun fichier en problème dans le dossier')
-        cocher('N2-10 Choix « Rattacher »', null, 'aucun fichier en problème dans le dossier')
-      }
-      await page.goBack().catch(() => {})
+  }
+  await page.goto(`${URL}/admin/saisie`)
+  if (await ouvrir(page, 'Renseigner des données', null, 'Tous les fichiers reçus par le dossier de paie')) {
+    await controler(page, 'Renseigner des données')
+    // La liste de tous les fichiers reçus est repliée sous le tableau du mois.
+    const tous = page.locator('details.dossier-tous')
+    if ((await tous.count()) && (await tous.getAttribute('open')) === null) await cliquer(page, tous.locator('summary'))
+    const dossier = page.getByRole('region', { name: 'Fichiers reçus par le dossier de paie' })
+    cocher('N2-10 Import par dossier : fichiers reçus par le dossier de paie listés', await montrer(page, dossier, 'N2-10 L’appli lit seule le dossier de paie : chaque fichier, son état, ses problèmes', 3400))
+    await capture(page, 'dossier-paie')
+    // « Corriger » : fichier à problèmes ; « Voir » sinon. Ouvrir n'enregistre rien.
+    const probleme = dossier.getByRole('button', { name: /^Corriger / }).or(dossier.getByRole('button', { name: /^Voir / })).first()
+    if (await probleme.count()) {
+      await cliquer(page, probleme)
+      await attente(2000)
+      const matricule = page.getByText(/Matricule manquant/).first()
+      cocher('N2-8 Ligne sans matricule signalée comme bloquante', await montrer(page, matricule, 'N2-8 Ligne sans matricule : bloquante, message clair', 3000), (await matricule.count()) ? '' : 'aucune ligne de ce type dans les fichiers actuels')
+      const rattacher = page.getByText(/Rattacher/).first()
+      cocher('N2-10 Choix « Rattacher » une valeur inconnue', await montrer(page, rattacher, 'N2-10 Valeur inconnue : l’ajouter ou la rattacher à une valeur de la liste', 3000), (await rattacher.count()) ? '' : 'aucune valeur inconnue en attente')
+      await capture(page, 'controle-paie')
+      await controler(page, 'Contrôle de la paie')
+    } else {
+      cocher('N2-8 Ligne sans matricule signalée', null, 'aucun fichier dans le dossier')
+      cocher('N2-10 Choix « Rattacher »', null, 'aucun fichier dans le dossier')
     }
   }
 
-  // Sites, services et colonnes
-  await page.goto(`${URL}/admin`)
-  if (await ouvrir(page, 'Sites, services et colonnes', page.getByRole('link', { name: 'Sites, services et colonnes' }), 'Services')) {
-    await controler(page, 'Sites, services et colonnes')
+  // Services : liste, puis fiche (le département se voit dans la fiche)
+  await page.goto(`${URL}/admin/services`)
+  if (await ouvrir(page, 'Services', null, 'Noms dans le fichier de paie')) {
+    await controler(page, 'Services')
     cocher('N2-7 SAV Chariot dans la liste des services', await montrer(page, page.getByText('SAV Chariot', { exact: true }).first().locator('xpath=ancestor::tr[1]'), 'N2-7 SAV Chariot ajouté aux services', 2400))
-    const winpart = page.getByLabel('Département de Winpart')
-    cocher('N2-9 Winpart, Motul, Autofast rattachés au département Winpart', await montrer(page, winpart.locator('xpath=ancestor::tr[1]'), 'N2-9 Winpart, Motul, Autofast : nouveaux services, département Winpart', 2600))
-    await montrer(page, page.getByLabel('Département de SAV Chariot').locator('xpath=ancestor::tr[1]'), 'N2-9 Les SAV rattachés au département Equipment', 2200)
+    const winpart = page.getByText('Winpart', { exact: true }).first().locator('xpath=ancestor::tr[1]')
+    if (await winpart.count()) {
+      await cliquer(page, winpart)
+      await attente(1200)
+      const dept = page.getByLabel(/^Département/).first()
+      const valeur = (await dept.count()) ? await dept.evaluate((e) => e.selectedOptions?.[0]?.textContent ?? '') : ''
+      cocher('N2-9 Winpart, Motul, Autofast rattachés au département Winpart', /Winpart/i.test(valeur) && await montrer(page, dept, 'N2-9 Winpart, Motul, Autofast : nouveaux services, département Winpart', 2600), valeur ? `département : ${valeur}` : 'champ Département absent')
+      await page.keyboard.press('Escape')
+    } else cocher('N2-9 Winpart, Motul, Autofast rattachés au département Winpart', false, 'service Winpart absent')
     await capture(page, 'referentiels')
   }
 
   // Employés : matricules et état vide
-  if (await ouvrir(page, 'Employés', page.getByRole('link', { name: 'Employés', exact: true }), 'Nouvel employé')) {
+  await page.goto(`${URL}/admin/employes`)
+  if (await ouvrir(page, 'Employés', null, 'Nouvel employé')) {
     await controler(page, 'Employés')
     const sm = await page.getByText(/^SM-/).count()
     cocher('N2-8 Employés affichés avec leur matricule', true, sm ? `${sm} ancien(s) identifiant(s) SM- visibles` : 'aucun SM- à l’écran')
@@ -403,7 +417,8 @@ async function parcoursAdmin(page) {
   }
 
   // Utilisateurs : lien de connexion (montré, pas généré)
-  if (await ouvrir(page, 'Utilisateurs', page.getByRole('link', { name: 'Utilisateurs', exact: true }), 'Nouveau compte')) {
+  await page.goto(`${URL}/admin/utilisateurs`)
+  if (await ouvrir(page, 'Utilisateurs', null, 'Nouveau compte')) {
     await controler(page, 'Utilisateurs')
     const fiche = page.getByRole('button', { name: /GENOVA/ }).first()
     if (await fiche.count()) {

@@ -212,18 +212,31 @@ async function main() {
       }
     }
 
-    note('6. Intégration')
-    const integrer = page.getByRole('button', { name: /^Intégrer / })
+    note('6. Intégration : « Intégrer la paie », écran INTÉGRATION, puis « Intégrer la version N »')
+    const integrer = page.getByRole('button', { name: /^Intégrer la paie d/ })
     await page.waitForTimeout(5000)
     note(`  pied après 5 s : ${norm(await page.locator('.controle-groupes [role=status], [role=status]').allInnerTexts().then((t) => t.join(' | ')))}`)
     note(`  cache : ${await page.evaluate(() => Object.keys(sessionStorage).map((k) => `${k}=${sessionStorage.getItem(k).length}`).join(', '))}`)
-    if (await integrer.isDisabled()) {
-      note('  « Intégrer » grisé : des points restent')
-      ecarts.push('Intégrer grisé à la fin du parcours')
+    if (!(await integrer.count()) || await integrer.isDisabled()) {
+      note('  « Intégrer la paie » absent ou grisé : des points restent')
+      ecarts.push('Intégrer la paie grisé à la fin du parcours')
     } else {
       await integrer.click()
-      await page.waitForTimeout(6000)
-      note(`  après intégration : ${norm(await page.getByRole('status').first().innerText().catch(() => ''))}`)
+      const ecranIntegration = page.getByRole('heading', { name: /^INTÉGRATION —/ })
+      const vu = await ecranIntegration.waitFor({ timeout: 120000 }).then(() => true, () => false)
+      if (!vu) {
+        note(`  écran d’intégration non atteint : ${await etatControle(page)}`)
+        ecarts.push('écran d’intégration non atteint')
+      } else {
+        await capturer(page, 'integration')
+        const final = page.getByRole('button', { name: /^(Intégrer la version \d+|Confirmer l’intégration|Terminer sans rien changer)$/ }).first()
+        await final.waitFor({ timeout: 30000 })
+        note(`  bouton final : ${norm(await final.textContent())}`)
+        await final.click()
+        const fini = await page.waitForURL(/admin\/donnees$/, { timeout: 90000 }).then(() => true, () => false)
+        note(`  après intégration : ${fini ? norm(await page.getByText(/Enregistré :/).first().innerText().catch(() => '')) : 'pas de retour sur Données'}`)
+        if (!fini) ecarts.push('intégration : pas de retour sur Administration : Données')
+      }
     }
     await capturer(page, 'fin')
   } catch (e) {
