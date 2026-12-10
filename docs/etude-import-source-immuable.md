@@ -125,3 +125,24 @@ Types couverts (tout ce qui change le résultat) : correction de cellule, ligne 
 - Migration : la table entre dans `0001_initial.py` (rien n'est déployé, décision du 10/12).
 - Écran : aucun changement dans cette tranche ; l'historique et « Annuler » à l'écran viennent avec la tranche 3 (traçabilité).
 - Risques : taille (la lecture est stockée une fois, comme la feuille aujourd'hui) ; rejeu à chaque action (quelques centaines de lignes : négligeable).
+
+## 10. Tranche 3 : traçabilité à l'écran (étude, 2026-12-10)
+
+**Besoin** : voir ce qui a été changé sur le fichier reçu, par qui et quand, et pouvoir défaire une modification ; garder la preuve à l'intégration.
+
+**Existant réutilisable** : `GET /imports/{lot}/modifications` (journal, n° 0 résumé) et `POST …/{n}/annuler` (tranche 2) ; écran d'intégration `ApercuLot` (volets `Volet`, tableaux `table.dense`) ; `rapport.xlsx` du lot ; coffre `fichier_source` (empreinte).
+
+| Option | Pour | Contre |
+|---|---|---|
+| A. Nouvel écran « Historique » | Place | Un écran et une navigation de plus (règle : pas de double menu) |
+| **B. Volet « Modifications du fichier » dans l'écran d'intégration** | Composants existants ; vu au dernier contrôle, juste avant d'intégrer | Pas visible pendant le traitement des anomalies |
+| C. Volet dans le traitement des anomalies | Visible tôt | Écran déjà chargé ; annuler un choix s'y fait déjà avant enregistrement |
+
+**Choix : B.**
+- Volet « Modifications du fichier » (parcours fichier seulement) : n°, date et heure, auteur, action, détail « valeur d'origine → retenue », état. Le n° 0 (« Fichier lu, N lignes ») ouvre la liste.
+- « Annuler » sur chaque modification annulable non annulée ; confirmation en ligne (Oui / Non). Après annulation : contrôles relancés, chiffres de l'écran mis à jour ; s'il réapparaît une erreur bloquante, bandeau avec retour au traitement des anomalies.
+- Annulée : ligne grisée, « Annulée par le n° X ». Non annulables (lecture, mois confirmé, décision sur le fichier, rattachement) : pas de bouton ; rattachement : « se défait dans Paramétrage ».
+- Sous le nom du fichier : « Télécharger l'original » (copie conforme du coffre, empreinte vérifiée côté serveur) et « Version N » (n° de la dernière modification).
+- Intégration : le n° de version est gardé avec le lot intégré (audit) ; `rapport.xlsx` gagne une feuille « Modifications » (même colonnes que le volet).
+- Données : nouvelle route `GET /imports/{lot}/original` (droit `import:read`) ; aucune nouvelle table.
+- Risques : journal long sur un gros fichier (volet défilant, pas de pagination dans cette tranche).
