@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { apercuMois, lireAnomalies, lireApercu, validerLot, type Cle, type LigneApercu, type Lot } from '../../../api/saisie'
+import { apercuMois, lireAnomalies, lireApercu, telechargerOriginal, useModifications, validerLot, type Cle, type LigneApercu, type Lot } from '../../../api/saisie'
 import { queryRetry } from '../../../api/client'
 import Etat, { etatErreur } from '../../../components/Etat'
 import TableauxMensuel from '../../../components/TableauxMensuel'
@@ -8,6 +8,7 @@ import { Badge, Bouton } from '../../../components/Kit'
 import { matriculeAffiche, MOIS, valeurBrute } from '../../../lib/format'
 import BarreParcours from './BarreParcours'
 import Etapes from './Etapes'
+import ModificationsLot, { nbActives } from './ModificationsLot'
 import PointsAttention, { VOLET_ERREURS } from './PointsAttention'
 import Volet from './Volet'
 
@@ -23,10 +24,12 @@ interface Props {
   parcours: 'grille' | 'fichier'
   onRetour: () => void
   onFini: (lot: Lot, enregistrees: number) => void
+  /** Retour au traitement des anomalies (erreur bloquante revenue après une annulation). */
+  onAnomalies?: (lot: Lot) => void
 }
 
 /** Ce que l'enregistrement va changer ; pour chaque ligne déjà présente, l'utilisateur choisit de remplacer ou garder. */
-export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Props) {
+export default function ApercuLot({ lot: recu, parcours, onRetour, onFini, onAnomalies }: Props) {
   // Une correction sur place relance les contrôles : compteurs et statut suivent le lot renvoyé.
   const [lot, setLot] = useState(recu)
   const q = useQuery({ queryKey: ['saisie', 'apercu', lot.id], queryFn: () => lireApercu(lot.id), retry: queryRetry })
@@ -36,6 +39,10 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
     enabled: lot.nb_avert + lot.nb_bloquants > 0,
     retry: queryRetry,
   })
+  // Parcours fichier : journal des modifications (volet, n° de version).
+  const journal = useModifications(lot.id, parcours === 'fichier')
+  const qc = useQueryClient()
+  const [telechargement, setTelechargement] = useState<string>()
   const [gardees, setGardees] = useState<Set<string>>(new Set())
   const [envoi, setEnvoi] = useState<{ cours: boolean; erreur?: string }>({ cours: false })
   // Volet ouvert : le plus prioritaire tant que l'utilisateur n'en a pas choisi un autre.
@@ -60,6 +67,20 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
   const [voirMois, setVoirMois] = useState(false)
   const [moisChoisi, setMoisChoisi] = useState<{ annee: number; mois: number }>()
   const d = q.data
+  // Annulation : contrôles relancés côté serveur ; chiffres, points et journal relus.
+  const surAnnulation = (l: Lot) => {
+    setLot(l)
+    for (const k of ['apercu', 'anomalies', 'modifications']) void qc.invalidateQueries({ queryKey: ['saisie', k, l.id] })
+  }
+  const version = journal.data?.at(-1)?.ordre
+  const original = async () => {
+    setTelechargement(undefined)
+    try {
+      await telechargerOriginal(lot.id, lot.fichier_nom)
+    } catch (e) {
+      setTelechargement(e instanceof Error ? e.message : 'Téléchargement impossible.')
+    }
+  }
 
   if (q.isLoading) return <Etat type="chargement" />
   if (q.isError || !d) return <Etat type={etatErreur(q.error)} onRetry={() => q.refetch()} />
@@ -105,7 +126,22 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
         <Etapes parcours={parcours} actuelle={3} />
       </BarreParcours>
       <h2 className="bandeau-titre">{parcours === 'fichier' ? 'INTÉGRATION' : 'VÉRIFICATION AVANT ENREGISTREMENT'}{objet && ` — ${objet}`}</h2>
-      {parcours === 'fichier' && lot.mois && <p className="note bandeau-sous">{lot.fichier_nom}</p>}
+      {parcours === 'fichier' && (lot.mois || journal.data) && (
+        <p className="note bandeau-sous lot-original">
+          {lot.mois && <span>{lot.fichier_nom}</span>}
+          {journal.data && version !== undefined && (
+            <span>{lot.mois && '· '}Version <b>{version}</b> (fichier lu + {nbActives(journal.data)} modification{s(nbActives(journal.data))})</span>
+          )}
+          <Bouton variante="lien" onClick={original}>Télécharger l’original</Bouton>
+          {telechargement && <span className="champ-erreur" role="alert">{telechargement}</span>}
+        </p>
+      )}
+      {parcours === 'fichier' && lot.nb_bloquants > 0 && (
+        <p className="bandeau ko" role="alert">
+          {lot.nb_bloquants} erreur{s(lot.nb_bloquants)} bloquante{s(lot.nb_bloquants)} à traiter avant d’intégrer.
+          {onAnomalies && <Bouton variante="secondaire" className="petit bandeau-action" onClick={() => onAnomalies(lot)}>Traiter les anomalies</Bouton>}
+        </p>
+      )}
       <div className="saisie-synthese" role="status">
         <section aria-label="Lignes" className="saisie-carte-chiffre">
           <h3>Lignes ({d.lignes.length})</h3>
@@ -256,6 +292,10 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
               </table>
             </Volet>
           )}
+          {journal.data && (
+            <ModificationsLot lotId={lot.id} journal={journal.data} ouvert={ouvert === 'modifications'}
+              onOuvrir={() => setChoixVolet('modifications')} onAnnule={surAnnulation} />
+          )}
           {anomalies.data && <PointsAttention anomalies={anomalies.data} lotId={lot.id} onLot={setLot} onAttente={setEnAttente} afficherLigne={parcours === 'fichier'} lectureSeule ouvert={ouvert} onOuvrir={setChoixVolet} pied={pied} />}
         </div>
       </div>
@@ -269,8 +309,8 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini }: Pro
             {voirMois ? 'Revenir aux contrôles' : 'Voir le mois'}
           </Bouton>
         )}
-        <Bouton onClick={enregistrer} disabled={envoi.cours || enAttente > 0}>
-          {parcours === 'fichier' && aEcrire > 0 ? 'Confirmer l’intégration' : aEcrire > 0 ? `Enregistrer ${aEcrire} ligne${aEcrire > 1 ? 's' : ''}` : 'Terminer sans rien changer'}
+        <Bouton onClick={enregistrer} disabled={envoi.cours || enAttente > 0 || (parcours === 'fichier' && lot.nb_bloquants > 0)}>
+          {parcours === 'fichier' && aEcrire > 0 ? (version !== undefined ? `Intégrer la version ${version}` : 'Confirmer l’intégration') : aEcrire > 0 ? `Enregistrer ${aEcrire} ligne${aEcrire > 1 ? 's' : ''}` : 'Terminer sans rien changer'}
         </Bouton>
       </div>
     </section>

@@ -1116,6 +1116,14 @@ table.points td.cellule-ok.cellule-cible::after { border-color: #147a41; }
 .saisie-apercu tr.gardee td:not(:first-child), .saisie-apercu tr.gardee th { opacity: .55; }
 .saisie-changements { list-style: none; margin: 0; padding: 0; }
 .saisie-changements li.efface { color: var(--red-deep); }
+/* Volet « Modifications du fichier » (écran d'intégration). */
+.lot-original { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; }
+.lot-original .bouton-lien { padding: 0; }
+.modif-annulee td, .modif-annulee th { color: var(--muted); }
+.modif-annulee .modif-detail { text-decoration: line-through; }
+table.dense td.modif-detail { white-space: normal; }
+.modif-confirme { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+table.dense td.modif-etat { white-space: nowrap; text-align: right; }
 .saisie-avert { margin: 0; padding: var(--sp-2) var(--sp-5); font-size: var(--fs-sm); color: var(--muted); }
 
 /* ── Habillage portail : fond photo voilé, navigation à icônes, titres affirmés, surfaces blanches à angles droits ──

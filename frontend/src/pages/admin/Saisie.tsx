@@ -178,7 +178,7 @@ export default function Saisie() {
 
   if (etape.e === 'apercu') {
     const retour = () => (etape.depuis === 'grille' && grille.current ? setEtape({ e: 'grille', ...grille.current }) : setEtape({ e: 'depart' }))
-    return <ApercuLot lot={etape.lot} parcours={etape.depuis} onRetour={retour} onFini={fini} />
+    return <ApercuLot lot={etape.lot} parcours={etape.depuis} onRetour={retour} onFini={fini} onAnomalies={(l) => ouvrirDuDossier(l.fichier_nom, l.id)} />
   }
 
   if (prepa.isLoading) return <Etat type="chargement" />

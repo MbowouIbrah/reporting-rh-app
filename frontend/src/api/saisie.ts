@@ -334,6 +334,27 @@ export const reglerPublicationAuto = (actif: boolean) =>
   api<{ actif: boolean }>('/imports/publication-auto', { ...json({ actif }), method: 'PUT' })
 export const annulerLot = (id: number) => api<Lot>(`/imports/${id}/annuler`, { method: 'POST' })
 
+/** Une ligne du journal du lot : n° 0 = fichier lu, puis chaque choix (annulations comprises). */
+export interface Modification {
+  ordre: number
+  type: string
+  action: string
+  /** Valeur d'origine → valeur retenue, en clair. */
+  detail: string
+  annule: number | null
+  annulee: boolean
+  annulee_par: number | null
+  annulable: boolean
+  auteur_nom: string
+  cree_le: string | null
+}
+export const TYPES_ANNULABLES = ['correction', 'ligne_retiree', 'ignore', 'ajout']
+export const useModifications = (id: number, actif: boolean) =>
+  useQuery({ queryKey: ['saisie', 'modifications', id], queryFn: () => api<Modification[]>(`/imports/${id}/modifications`), enabled: actif, retry: queryRetry })
+export const annulerModification = (id: number, ordre: number) =>
+  api<Lot>(`/imports/${id}/modifications/${ordre}/annuler`, { method: 'POST' })
+/** Copie conforme du fichier reçu (coffre). */
+export const telechargerOriginal = (id: number, nom: string) => telecharger(`/imports/${id}/original`, {}, nom)
 export const urlRapport = (id: number) => `${BASE}/imports/${id}/rapport.xlsx`
 
 /** Modèle xlsx vide d'un mois ; sans année ni mois : modèle de plusieurs mois (mois indiqué sur chaque ligne). */
