@@ -108,7 +108,7 @@ export async function lireJson<T = any>(r: APIRequestContext, chemin: string): P
 export async function ouvrirSaisie(page: Page) {
   await page.goto('admin')
   await page.getByRole('link', { name: 'Renseigner des données' }).click()
-  await expect(page).toHaveURL(/admin\/saisie$/)
+  await expect(page).toHaveURL(/admin\/saisie(\?|$)/)  // la carte ouvre le mois à traiter
   await expect(page.getByRole('heading', { name: 'RENSEIGNER DES DONNÉES' })).toBeVisible()
 }
 
@@ -119,8 +119,12 @@ const extrait = (page: Page, ligne: number) => page.getByRole('table', { name: n
 /** Cellule d'une ligne du fichier, repérée par le titre de sa colonne. */
 export async function cellule(page: Page, ligne: number, colonne: string) {
   const tableau = extrait(page, ligne)
-  await expect(tableau).toBeVisible()
-  const rang = await tableau.getByRole('columnheader', { name: colonne, exact: true }).evaluate((th) => (th as HTMLTableCellElement).cellIndex)
+  // Une correction peut régler la carte ouverte : la ligne reste alors à chercher dans une autre carte.
+  if (!(await tableau.isVisible())) await deplier(page, ligne)
+  // Vue réduite : quelques colonnes portent un titre court (le champ de saisie garde le nom d'origine).
+  const titre = ({ MATRICULE: 'Matricule', Noms: 'Nom', Poste: 'Emploi' } as Record<string, string>)[colonne]
+  const entete = tableau.getByRole('columnheader', { name: colonne, exact: true })
+  const rang = await (titre ? entete.or(tableau.getByRole('columnheader', { name: titre, exact: true })) : entete).first().evaluate((th) => (th as HTMLTableCellElement).cellIndex)
   const rangee = tableau.locator('tbody tr').filter({ has: page.locator('th', { hasText: new RegExp(`^${ligne}(?!\\d)`) }) })
   return ((await rangee.count()) ? rangee : tableau.locator('tbody tr')).first().locator('td, th').nth(rang)
 }
@@ -134,16 +138,33 @@ export async function corrigerCellule(page: Page, ligne: number, colonne: string
   await expect(champ).toHaveCount(0)
 }
 
-/** Affiche la carte de la ligne N : on parcourt la liste des groupes jusqu'à la trouver. */
+/** Déplie une carte d'anomalie (repliée par défaut, sauf la première du groupe). */
+export async function ouvrirCarte(article: Locator) {
+  const resume = article.locator('button.pb-resume')
+  if ((await resume.getAttribute('aria-expanded')) !== 'true') await resume.click()
+  await expect(resume).toHaveAttribute('aria-expanded', 'true')
+  await expect(article.getByText('Chargement de la ligne…')).toHaveCount(0)
+}
+
+/** Groupes du contrôle de la paie (liste à gauche). */
+export const groupesControle = (page: Page) => page.getByRole('navigation', { name: 'Groupes à vérifier' })
+
+/** Affiche la carte de la ligne N : on parcourt les groupes, puis leurs cartes, jusqu'à la trouver. */
 export async function deplier(page: Page, ligne: number) {
   const tableau = extrait(page, ligne)
-  // Boutons des groupes seulement : jamais « Intégrer la paie », au pied de la même liste.
-  const groupes = page.getByRole('navigation', { name: 'Groupes d’anomalies' }).locator('button.controle-groupe')
+  // Le résumé d'une carte se termine par « N ligne(s) : 6, 9 » ; boutons des groupes seulement, jamais « Intégrer ».
+  const resume = new RegExp(`lignes? : (?:.*\\D)?${ligne}(?!\\d)`)
+  const groupes = groupesControle(page).locator('button.controle-groupe')
+  const chercher = async () => {
+    const cartes = page.getByRole('article').filter({ has: page.locator('button.pb-resume', { hasText: resume }) })
+    for (let k = 0, m = await cartes.count(); k < m && !(await tableau.isVisible()); k++) await ouvrirCarte(cartes.nth(k))
+  }
+  await chercher()
   for (let i = 0, n = await groupes.count(); i < n && !(await tableau.isVisible()); i++) {
     if (await groupes.nth(i).isEnabled()) {
-      await groupes.nth(i).click()
+      if ((await groupes.nth(i).getAttribute('aria-current')) !== 'true') await groupes.nth(i).click()
       await expect(groupes.nth(i)).toHaveAttribute('aria-current', 'true')
-      await expect(page.getByText('Chargement de la ligne…')).toHaveCount(0)
+      await chercher()
     }
   }
   await expect(tableau).toBeVisible()
@@ -156,6 +177,7 @@ export async function deplier(page: Page, ligne: number) {
 export async function appliquerCarte(page: Page, carte: RegExp, solution?: RegExp | string, complement?: (c: Locator) => Promise<void>, ligne?: number) {
   const article = (ligne == null ? page.getByRole('article', { name: carte })
     : page.getByRole('article', { name: carte }).filter({ has: page.getByRole('table', { name: nomExtrait(ligne) }) })).first()
+  await ouvrirCarte(article)
   if (solution) await article.getByRole('radio', { name: solution }).check()
   if (complement) await complement(article)
   if (ligne != null) {
@@ -219,7 +241,7 @@ export async function importer(page: Page, chemin: string) {
     try {
       await ouvrirSaisie(page)
       await page.locator('input[type=file]').first().setInputFiles(chemin)
-      await expect(page.getByRole('heading', { level: 2, name: /CONTRÔLE DE LA PAIE|FICHIER NON INTÉGRÉ|VÉRIFICATION AVANT ENREGISTREMENT|INTÉGRATION/ }).or(page.getByRole('alert')).first()).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: /^(contrôle de la paie|fichier non intégré|vérification avant enregistrement|intégration)/i }).or(page.getByRole('alert')).first()).toBeVisible()
       const reponse = await envois.at(-1)!.response()
       if (!reponse?.ok()) return
       const { id } = await reponse.json()
