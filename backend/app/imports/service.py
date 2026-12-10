@@ -8,7 +8,7 @@ from decimal import Decimal
 from fastapi import HTTPException
 from openpyxl.comments import Comment
 from openpyxl.styles import Font, PatternFill
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -106,14 +106,21 @@ def charger_refs(db: Session, montants_passes: bool = True) -> Refs:
                         .order_by(Periode.annee, Periode.mois)):
         historique.setdefault(r[0], []).append(
             (r[1], r[2], {c: lib[c].get(i) for c, i in zip(COLONNES_REF, r[3:], strict=True)}))
-    montants: dict[tuple[str, int, int], dict[str, Decimal]] = {}
-    for m, a, mo, rub, v in db.execute(
-            select(Salarie.matricule_norm, Periode.annee, Periode.mois, Montant.rubrique_id, Montant.valeur)
-            .join(SituationMensuelle, SituationMensuelle.salarie_id == Salarie.id)
-            .join(Periode, Periode.id == SituationMensuelle.periode_id)
-            .join(Montant, Montant.situation_id == SituationMensuelle.id)) if montants_passes else ():
-        if rub in paie_ids:
-            montants.setdefault((m, a, mo), {})[par_id[rub]] = v
+    def lire_montants(cles):
+        """Montants de paie enregistrés pour les seuls (matricule, année, mois) demandés, par paquets."""
+        lus: dict[tuple[str, int, int], dict[str, Decimal]] = {}
+        cles = sorted(cles)
+        for k in range(0, len(cles), 500):
+            for m, a, mo, rub, v in db.execute(
+                    select(Salarie.matricule_norm, Periode.annee, Periode.mois, Montant.rubrique_id, Montant.valeur)
+                    .join(SituationMensuelle, SituationMensuelle.salarie_id == Salarie.id)
+                    .join(Periode, Periode.id == SituationMensuelle.periode_id)
+                    .join(Montant, Montant.situation_id == SituationMensuelle.id)
+                    .where(tuple_(Salarie.matricule_norm, Periode.annee, Periode.mois).in_(cles[k:k + 500]),
+                           Montant.rubrique_id.in_(paie_ids))):
+                lus.setdefault((m, a, mo), {})[par_id[rub]] = v
+        return lus
+
     return Refs(
         services=index("service", Service), activites=index("activite", Activite),
         sites=index("site", Site), contrats=index("type_contrat", TypeContrat),
@@ -124,7 +131,7 @@ def charger_refs(db: Session, montants_passes: bool = True) -> Refs:
         postes_activite={k: activite_du_poste.get(v) for k, v in idx_postes.items()},
         annuaire={s.matricule_norm: (s.matricule, s.nom) for s in salaries if s.nom},
         matricules={s.matricule_norm: s.matricule for s in salaries},
-        historique=historique, montants=montants,
+        historique=historique, lire_montants=lire_montants if montants_passes else None,
     )
 
 

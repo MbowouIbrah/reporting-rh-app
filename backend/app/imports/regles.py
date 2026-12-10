@@ -6,6 +6,7 @@ Fonction pure : aucune lecture en base, aucun float dans les montants.
 import calendar
 import re
 from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -92,6 +93,8 @@ class Refs:
     historique: dict[str, list[tuple[int, int, dict[str, str]]]] = field(default_factory=dict)
     # (matricule casefold, année, mois) -> montants enregistrés {rubrique: valeur}
     montants: dict[tuple[str, int, int], dict[str, Decimal]] = field(default_factory=dict)
+    # Lecture à la demande des montants enregistrés pour les seuls mois demandés (évite de tout charger).
+    lire_montants: Callable[[Iterable[tuple[str, int, int]]], dict[tuple[str, int, int], dict[str, Decimal]]] | None = None
 
 
 @dataclass
@@ -366,29 +369,36 @@ def _ecarts_mois_precedent(par_matricule, by_num: dict[int, Ligne], refs: Refs, 
     (dans le fichier, sinon le dernier mois enregistré). Un montant déjà signalé ne sert pas de base au mois
     suivant : on corrige d'abord le mois en cause, sans faux écart en cascade."""
     signales: set[tuple[int, str]] = set()
+    plan = []
     for mat, occ in par_matricule.items():
         suite = sorted((by_num[o[0]] for o in occ), key=lambda L: (L.annee, L.mois))
         for i, L in enumerate(suite):
             avant = next((P for P in reversed(suite[:i]) if (P.annee, P.mois) < (L.annee, L.mois)), None)
-            if avant is not None:
-                base, per = avant.montants, _periode(avant)
-            else:
-                h = next((h for h in reversed(refs.historique.get(mat, [])) if (h[0], h[1]) < (L.annee, L.mois)),
-                         None)
-                if h is None:
-                    continue
-                base, per = refs.montants.get((mat, h[0], h[1]), {}), f"{MOIS[h[1] - 1].lower()} {h[0]}"
-            for nom, unite in refs.rubriques:
-                v, p = L.montants.get(nom), base.get(nom)
-                if unite == "jours" or not v or not p or v <= 0 or p <= 0 or (
-                        avant is not None and (avant.num, nom) in signales):
-                    continue
-                r = v / p
-                for code, bas, haut, texte_ in ECARTS:
-                    if bas <= r <= haut:
-                        add(L.num, nom, code, AVERT, fr(v), f"{nom} : {fr(v)}, " + texte_.format(p=per, v=fr(p)))
-                        signales.add((L.num, nom))
-                        break
+            h = None if avant is not None else next(
+                (h for h in reversed(refs.historique.get(mat, [])) if (h[0], h[1]) < (L.annee, L.mois)), None)
+            plan.append((mat, L, avant, h))
+    if refs.lire_montants is not None:
+        manquants = {(m, h[0], h[1]) for m, _L, _a, h in plan if h is not None} - refs.montants.keys()
+        if manquants:
+            refs.montants.update(refs.lire_montants(manquants))
+    for mat, L, avant, h in plan:
+        if avant is not None:
+            base, per = avant.montants, _periode(avant)
+        elif h is None:
+            continue
+        else:
+            base, per = refs.montants.get((mat, h[0], h[1]), {}), f"{MOIS[h[1] - 1].lower()} {h[0]}"
+        for nom, unite in refs.rubriques:
+            v, p = L.montants.get(nom), base.get(nom)
+            if unite == "jours" or not v or not p or v <= 0 or p <= 0 or (
+                    avant is not None and (avant.num, nom) in signales):
+                continue
+            r = v / p
+            for code, bas, haut, texte_ in ECARTS:
+                if bas <= r <= haut:
+                    add(L.num, nom, code, AVERT, fr(v), f"{nom} : {fr(v)}, " + texte_.format(p=per, v=fr(p)))
+                    signales.add((L.num, nom))
+                    break
 
 
 def somme_brut(montants: dict[str, Decimal]) -> Decimal:
