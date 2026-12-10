@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 
 from openpyxl import load_workbook
 
-MAX_OCTETS = 20 * 1024 * 1024
+MAX_MO = 20
+MAX_OCTETS = MAX_MO * 1024 * 1024
 MAX_LIGNES_VIDES = 50  # la plage déclarée d'un xlsx peut aller à 1 048 576 lignes
 LIGNES_ENTETE = 10
 MAX_LIGNES_APRES = 20_000  # recherche de données oubliées après l'arrêt de lecture
@@ -88,7 +89,7 @@ def lire(contenu: bytes, reconnues: set[str] | None = None) -> Feuille:
     """reconnues : en-têtes normalisés qui décident si une ligne est vide (ceux que les règles
     lisent) ; par défaut toute colonne nommée non calculée."""
     if len(contenu) > MAX_OCTETS:
-        raise FichierIllisible("Fichier trop volumineux (20 Mo maximum).")
+        raise FichierIllisible(f"Fichier trop volumineux ({MAX_MO} Mo maximum).")
     try:
         wb = load_workbook(io.BytesIO(contenu), read_only=True, data_only=True)
         wbf = load_workbook(io.BytesIO(contenu), read_only=True)  # formules, pour celles sans valeur

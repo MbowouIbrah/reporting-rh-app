@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.imports import dossier, fichier, service
 from app.imports.lecture import FichierIllisible
 from app.models.imports import ImportAnomalie, LotImport
-from tests.test_import_dossier import ADMIN, DRH, admin_id, deposer, etats, paie  # noqa: F401
+from tests.test_import_dossier import ADMIN, DRH, admin_id, deposer, etats, paie, recu  # noqa: F401
 from tests.test_import_paie import ENTETE, csv_bytes, employe, lire
 
 ENTETE_EMBAUCHE = [*ENTETE, "Date d'embauche"]
@@ -57,7 +57,8 @@ def test_retenue_en_double_non_lue_et_encodage_latin1_sans_point_d_attention(pai
 # ---- mois du fichier ----
 def test_mois_choisi_different_du_nom(paie, db):  # noqa: F811
     deposer(paie)
-    lot = dossier.traiter(db, "BrutFinal1026.csv", 2026, 9, auto=False, user_id=admin_id(db))
+    dossier.recevoir(db, "BrutFinal1026.csv", paie)
+    lot = dossier.traiter_recu(db, recu(db, "BrutFinal1026.csv"), 2026, 9, auto=False, user_id=admin_id(db))
     pb = probleme(lot)
     assert pb["code"] == "MOIS_DIFFERENT" and (pb["annee"], pb["mois"]) == (2026, 9)
     assert "octobre 2026" in pb["phrase"]
@@ -145,8 +146,21 @@ def test_second_fichier_garder_ou_remplacer(paie, db):  # noqa: F811
     assert premier.statut == "annule"
 
 
+def test_meme_nom_modifie_pendant_le_controle(paie, db):  # noqa: F811
+    """Même nom, autre contenu : l'admin choisit toujours (les choix faits à l'écran ne sont pas encore
+    enregistrés) ; « Garder » laisse le contrôle en cours intact."""
+    premier = dossier.traiter(db, deposer(paie))
+    second = dossier.traiter(db, deposer(paie, BRUT="1"))
+    pb = probleme(second)
+    assert pb["code"] == "SECOND_FICHIER" and pb["autre_lot_id"] == premier.id
+    assert {x["id"]: x for x in service.a_traiter(db)}[second.id]["autre_lot_id"] == premier.id
+    assert dossier.decider(db, admin_id(db), second.id, "garder").statut == "annule"
+    db.refresh(premier)
+    assert premier.statut == "pret"
+
+
 # ---- décision : garde-fous et API ----
-def test_decisions_refusees(paie, db):  # noqa: F811
+def test_decisions_refusees(paie, db, monkeypatch):  # noqa: F811
     (paie / "BrutFinal1026.csv").write_bytes(b"Matricule;Nom\r\nE1;X\r\n")
     lot = dossier.traiter(db, "BrutFinal1026.csv")
     uid = admin_id(db)
@@ -159,10 +173,13 @@ def test_decisions_refusees(paie, db):  # noqa: F811
     assert e.value.status_code == 409
     ecrire(paie, "BrutFinal0826.csv", [employe() + ["15/09/2026"]], ENTETE_EMBAUCHE)
     attente = dossier.traiter(db, "BrutFinal0826.csv")
-    (paie / "BrutFinal0826.csv").write_bytes(csv_bytes([employe(BRUT="7")]))  # modifié entre-temps
-    with pytest.raises(HTTPException) as e:
+    assert not (paie / "BrutFinal0826.csv").exists()  # dépôt vide : l'original est relu au coffre
+    with monkeypatch.context() as m, pytest.raises(HTTPException) as e:
+        m.setattr(dossier.coffre, "contenu", lambda _db, _sha: None)
         dossier.decider(db, uid, attente.id, "lire", 2026, 9)
-    assert e.value.status_code == 409 and "a changé" in e.value.detail
+    assert e.value.status_code == 409 and "Original du fichier introuvable" in e.value.detail
+    lu = dossier.decider(db, uid, attente.id, "lire", 2026, 9)
+    assert lu.id != attente.id and lu.sha256 == attente.sha256
 
 
 def test_api_decision_ecarter_reservee_aux_administrateurs(paie, db, make_client):  # noqa: F811
@@ -210,7 +227,7 @@ def test_reexport_meme_nom_avec_probleme_garde_le_lot_en_cours(paie, db):  # noq
     dossier.decider(db, admin_id(db), attente.id, "ecarter")
     db.refresh(premier)
     assert premier.statut == "pret"
-    attente = dossier.traiter(db, "BrutFinal1026.csv", auto=False)
+    attente = dossier.traiter_recu(db, recu(db, "BrutFinal1026.csv"), auto=False)
     nouveau = dossier.decider(db, admin_id(db), attente.id, "lire", 2026, 11)
     db.refresh(premier)
     assert nouveau.statut in ("pret", "rejete") and premier.statut == "annule"  # remplacé une fois lu

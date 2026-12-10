@@ -1,10 +1,7 @@
 """Départements : référentiel, rattachement des services, droits et import CSV."""
 
-from alembic.config import Config
-from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy import select
 
-from alembic import command
-from app.core.config import settings
 from app.models.auth import AuditEvent, UtilisateurPortee
 from app.models.referentiel import Departement, RefAlias, Service
 from app.repos.scope import scope_for
@@ -23,46 +20,6 @@ def dep_id(db, libelle):
 
 def srv(db, libelle):
     return db.scalar(select(Service).where(Service.libelle == libelle))
-
-
-# ---- migration ----
-
-def test_0028_departements_rattachement_et_descente(tmp_path, monkeypatch):
-    url = f"sqlite+pysqlite:///{tmp_path / 'd.db'}"
-    monkeypatch.setattr(settings, "DATABASE_URL", url)
-    cfg = Config("alembic.ini")
-    command.upgrade(cfg, "0027")
-    eng = create_engine(url)
-    with eng.begin() as c:
-        c.execute(text("INSERT INTO service (id, libelle, actif) VALUES "
-                       "(100, 'Service X', 1), (101, 'AUTOFAST', 1), (102, 'SAV PL', 1)"))
-    command.upgrade(cfg, "0028")
-    with eng.begin() as c:
-        assert {r[0] for r in c.execute(text("SELECT libelle FROM departement"))} == {
-            "Equipment", "Winpart"}
-        liens = dict(c.execute(text(
-            "SELECT s.libelle, d.libelle FROM service s JOIN departement d "
-            "ON d.id = s.departement_id")).all())
-        assert liens["Service X"] == "Equipment" and liens["AUTOFAST"] == "Winpart"
-        assert liens["SAV PL"] == "Equipment"
-        assert c.execute(text("SELECT count(*) FROM service WHERE departement_id IS NULL")
-                         ).scalar() == 0
-        c.execute(text("INSERT INTO ref_alias (dimension, alias_norm, cible_id) "
-                       "VALUES ('departement', 'eq', 1)"))
-        c.execute(text("INSERT INTO utilisateur (id, email, nom, password_hash, actif, cree_le) "
-                       f"VALUES (1, '{courriel('a')}', 'A', 'h', 1, '2026-01-01')"))
-        c.execute(text("INSERT INTO utilisateur_portee (utilisateur_id, type, valeur) "
-                       "VALUES (1, 'departement', 'Winpart'), (1, 'service', 'SAV PL')"))
-    command.downgrade(cfg, "0027")
-    insp = inspect(eng)
-    assert "departement" not in insp.get_table_names()
-    assert "departement_id" not in {x["name"] for x in insp.get_columns("service")}
-    with eng.begin() as c:
-        assert c.execute(text("SELECT count(*) FROM service WHERE id >= 100")).scalar() == 3
-        assert c.execute(text("SELECT count(*) FROM ref_alias WHERE dimension = 'departement'")
-                         ).scalar() == 0
-        assert c.execute(text("SELECT type FROM utilisateur_portee")).all() == [("service",)]
-    command.upgrade(cfg, "head")
 
 
 # ---- référentiel ----

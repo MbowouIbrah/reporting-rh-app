@@ -173,7 +173,7 @@ export default function Saisie() {
   if (etape.e === 'fichier') {
     // « Choisir un autre fichier » garde le mois de la ligne d'où part l'import.
     const { moisChoisi } = etape
-    return <ImportFichier fichier={etape.fichier} lotId={etape.lotId} moisChoisi={moisChoisi} onLot={surLot} onAutre={(f) => f && setEtape({ e: 'fichier', fichier: f, moisChoisi })} onRetour={() => setEtape({ e: 'depart' })} />
+    return <ImportFichier fichier={etape.fichier} lotId={etape.lotId} moisChoisi={moisChoisi} onLot={surLot} onAutre={(f) => f && setEtape({ e: 'fichier', fichier: f, moisChoisi })} onRetour={() => setEtape({ e: 'depart' })} onOuvrirLot={ouvrirDuDossier} />
   }
 
   if (etape.e === 'apercu') {

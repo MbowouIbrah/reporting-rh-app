@@ -112,7 +112,7 @@ def test_activite_sous_80_pourcent_pas_presselectionnee(make_client, db):
     assert (act["valeur"], act["part"], act["sur"]) == ("Front office", 67, False)
 
 
-def test_activite_lignes_de_plusieurs_departements_sans_proposition(make_client, db):
+def test_activite_lignes_de_plusieurs_departements_repli_sur_les_salaries(make_client, db):
     c = make_client(ADMIN)
     valide(c, [ligne(), ligne(MATRICULE="EMP002", Noms="C D", Service="Pneumatique")])
     classer(db, {"P": "Front office"})
@@ -123,7 +123,20 @@ def test_activite_lignes_de_plusieurs_departements_sans_proposition(make_client,
     db.commit()
     lot = up(c, [ligne(MOIS="Février", Poste="Poste neuf"),
                  ligne(MOIS="Février", MATRICULE="EMP002", Noms="C D", Service="Pneumatique", Poste="Poste neuf")]).json()
-    assert activite_proposee(c, lot) is None
+    # Le département ne départage pas : activité déjà enregistrée des 2 salariés, trop peu pour présélectionner.
+    assert activite_proposee(c, lot) == {"valeur": "Front office", "part": 100, "departement": None,
+                                         "salaries": 2, "sur": False}
+
+
+def test_aucun_emploi_classe_activite_des_salaries_au_dernier_mois(make_client, db):
+    """Reprise de l'historique : emplois sans activité ; les salariés étaient en Back Office le mois d'avant."""
+    c = make_client(ADMIN)
+    valide(c, [ligne(MATRICULE=m, Noms=n, Activité="Back Office") for m, n in
+               (("EMP001", "A B"), ("EMP002", "C D"), ("EMP003", "E F"))])
+    lot = up(c, [ligne(MOIS="Février", MATRICULE=m, Noms=n, Poste="Poste neuf", Activité=None) for m, n in
+                 (("EMP001", "A B"), ("EMP002", "C D"), ("EMP003", "E F"))]).json()
+    act = activite_proposee(c, lot)
+    assert (act["valeur"], act["part"], act["salaries"], act["sur"]) == ("Back Office", 100, 3, True)
 
 
 def matricules_proposes(c, lot):

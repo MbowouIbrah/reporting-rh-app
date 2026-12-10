@@ -184,6 +184,50 @@ const conseille = (o: Option, a: AnomalieLot) => (o.conseil ? o.conseil(a) : Boo
 
 const RETIRER = (a: AnomalieLot): Decision => ({ libelle: 'Retirer la ligne de l’import', sorte: 'retirer', retirer: [a.ligne!] })
 
+/**
+ * Ordre de sûreté quand aucune solution n'est recommandée : garder le fichier tel quel d'abord, puis corriger.
+ * Jamais présélectionnées : « Saisir » et « Rattacher » (valeur que seul l'utilisateur connaît), une lecture
+ * que le serveur juge incertaine (« corriger » non recommandé : montant ambigu, matricule douteux) et le
+ * retrait d'une ligne (perte de données). Absent douteux : « oubli » (bloque) avant la sortie.
+ */
+const SURETE = ['oubli', 'confirmer', 'entree', 'vide', 'enregistre', '#0', 'employe', 'reprendre', 'proche', 'creer',
+  'nom', 'positif', 'garder', 'sortie']
+
+/**
+ * Solution présélectionnée : la recommandée, sinon la première de la carte dans l'ordre `SURETE` (aucune si la
+ * carte n'offre que des solutions jamais présélectionnées). « reprendre » et « proche » y figurent : candidat
+ * unique tiré du registre, l'administrateur le voit présélectionné et choisit toujours (présélection n'est pas
+ * recommandation).
+ * `celluleVide` : « Laisser vide » n'est sûr que si la cellule l'est déjà (sinon la valeur du fichier serait perdue).
+ */
+export function optionSure<O extends Pick<Option, 'id' | 'propose'>>(opts: O[], celluleVide = true): O | undefined {
+  const reco = opts.find((o) => o.propose)
+  if (reco) return reco
+  const rang = (o: O) => (o.id === 'vide' && !celluleVide ? -1 : SURETE.indexOf(o.id.startsWith('#') ? o.id : o.id.split('#')[0]))
+  return opts.filter((o) => rang(o) >= 0).sort((a, b) => rang(a) - rang(b))[0]
+}
+
+/**
+ * Complément le plus sûr d'une solution « Créer » : activité majoritaire du département (§9.4, §15),
+ * département que le fichier donne au service s'il est dans la liste (§16), sinon « Nouveau département »
+ * pré-rempli avec ce nom (§10.3) ; site : agence, le type le plus courant.
+ */
+export function complementSur(o: Pick<Option, 'id' | 'pour'>, a0: AnomalieLot): { complement: string; nomDep: string } {
+  const dim = o.id === 'creer' ? o.pour(a0)?.ajout?.dimension : undefined
+  const prop = a0.proposition
+  if (dim === 'poste') {
+    const act = prop?.activite
+    return { complement: act ? ACTIVITES_POSTE.find((v) => v.toLowerCase() === act.valeur.toLowerCase()) ?? '' : '', nomDep: '' }
+  }
+  if (dim === 'site') return { complement: 'agence', nomDep: '' }
+  if (dim === 'service') {
+    const dep = prop?.departement && prop.departements?.includes(prop.departement) ? prop.departement : ''
+    const nouveau = prop?.departement_nouveau ?? ''
+    return dep ? { complement: dep, nomDep: '' } : nouveau ? { complement: NOUVEAU_DEP, nomDep: nouveau } : { complement: '', nomDep: '' }
+  }
+  return { complement: '', nomDep: '' }
+}
+
 function options(points: AnomalieLot[], multi: boolean, saisissable: boolean): Option[] {
   const sortes: { sorte: string; propose: boolean; libelles: Set<string> }[] = []
   const toutes = points.map((a) => decisions(a)?.choix ?? [])
@@ -376,6 +420,23 @@ interface CarteProps {
 /** « le site », « l’emploi »… pour « Le remplacer par … ». */
 const ARTICLES: Record<string, string> = { Site: 'le site', Service: 'le service', Poste: 'l’emploi', Activité: 'l’activité', Département: 'le département' }
 const MEME: Record<string, string> = { site: 'C’est le même site que', service: 'C’est le même service que', poste: 'C’est le même emploi que' }
+const MONTANT_SAISI = ['NON_NUMERIQUE', 'MONTANT_HORS_BORNES', 'SEPARATEUR_AMBIGU']
+const NOMBRE = /^-?\d{1,3}(?:\s?\d{3})*(?:[.,]\d+)?$|^-?\d+(?:[.,]\d+)?$/
+const MILLIERS = /^-?\d{1,3}([.,])\d{3}(?:\1\d{3})*(?:([.,])\d+)?$/
+
+/**
+ * Montant saisi que le serveur lira sans nouveau point bloquant (même règle que `nombre` et `interpretations`
+ * de regles.py) : nombre simple (« 25 000 », « 1250,5 »), ou milliers évidents (« 1.250.000 », « 1.250,5 »).
+ * Refusé : un seul séparateur suivi de trois chiffres (« 1,234 » : milliers ou décimales ?), texte, unité.
+ */
+export function montantLisible(t: string): boolean {
+  const brut = t.replace(/\u00a0/g, ' ').trim()
+  const s = brut.replace(/\s/g, '')
+  if (/^-?[1-9]\d{0,2}[.,]\d{3}$/.test(s)) return false
+  if (NOMBRE.test(brut)) return !(s.includes(',') && s.includes('.'))
+  const m = MILLIERS.exec(s)
+  return !!m && m[2] !== m[1] && (!!m[2] || s.split(m[1]).length > 2)
+}
 const POUR_CE_FICHIER = ['saisie', 'vide', 'reprendre', 'corriger', 'positif']
 
 function CarteAnomalie({ carte, points, tous, lotId, edition, ouvert, onBasculer, revenu, onAppliquer }: CarteProps) {
@@ -395,11 +456,13 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, ouvert, onBasculer
   const valeursListe = a0.colonne ? (ligne0?.choix?.[a0.colonne] ?? []).filter((v) => v !== brut0?.[a0.colonne!]) : []
   const opts = options(points, multi, saisissable)
   const reco = opts.find((o) => o.propose)
-  const [choisi, setChoisi] = useState<string | null>(reco?.id ?? null)
+  // Présélection : la solution recommandée, sinon la plus sûre, avec son complément pré-rempli.
+  const [defaut] = useState(() => optionSure(opts, points.every((a) => !a.valeur?.trim())))
+  const [choisi, setChoisi] = useState<string | null>(defaut?.id ?? null)
   const [saisie, setSaisie] = useState('')
-  const [complement, setComplement] = useState('')
+  const [complement, setComplement] = useState(() => (defaut ? complementSur(defaut, a0).complement : ''))
   // « ＋ Nouveau département… » : nom saisi, créé à l'intégration seulement.
-  const [nomDep, setNomDep] = useState('')
+  const [nomDep, setNomDep] = useState(() => (defaut ? complementSur(defaut, a0).nomDep : ''))
   // « Voir toutes les colonnes » : l'extrait montre toute la ligne du fichier.
   const [toutesColonnes, setToutesColonnes] = useState(false)
   // Solution qui n'a pas réglé le point : dès qu'une autre est choisie, l'ancienne n'est plus montrée.
@@ -407,7 +470,7 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, ouvert, onBasculer
   const ancienne = revenu && !rechoisi
 
   const avec = (o: Option | undefined) => (o ? points.filter((a) => o.pour(a) || o.extra === 'vide' || o.extra === 'saisie') : [])
-  const [cochees, setCochees] = useState<Set<number>>(() => new Set(avec(reco).filter((a) => conseille(reco!, a)).map((a) => a.ligne!)))
+  const [cochees, setCochees] = useState<Set<number>>(() => new Set(avec(defaut).filter((a) => defaut!.id !== reco?.id || conseille(defaut!, a)).map((a) => a.ligne!)))
   const option = opts.find((o) => o.id === choisi)
   const d0 = option?.pour(a0)
   const ajout = option?.id === 'creer' ? d0?.ajout : undefined
@@ -426,7 +489,9 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, ouvert, onBasculer
   const paires = option && !extra ? cibles.map((a) => [a, option.pour(a)] as const).filter((x): x is Paire => x[1] != null) : []
   const exclues = option && !extra ? cibles.filter((a) => !option.pour(a)) : []
   const nb = extra ? cibles.length : paires.length
-  const pret = option != null && nb > 0 && (!besoin || comp !== '') && (option.extra !== 'saisie' || saisie.trim() !== '')
+  // Montant saisi à la main : un nombre (« 1 234,56 », « -12.5 »), sinon le serveur le signalerait après coup.
+  const montantIllisible = option?.extra === 'saisie' && MONTANT_SAISI.includes(a0.code) && saisie.trim() !== '' && !montantLisible(saisie)
+  const pret = option != null && nb > 0 && (!besoin || comp !== '') && (option.extra !== 'saisie' || saisie.trim() !== '') && !montantIllisible
   const { setPlan, occupe, lectureSeule } = edition
   // Revenir à la valeur du fichier efface la modification (comme dans le détail d'un point).
   const modifier = (n: number, brut: Record<string, string | null>) => (col: string, v: string | null) => setPlan((p) => {
@@ -493,19 +558,13 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, ouvert, onBasculer
   const bloquant = a0.gravite === 'bloquant'
   const listeRattache = rattache ? (donnees[0]?.choix?.[rattache.colonne] ?? []).filter((v) => v !== rattache.valeur) : []
   const toutes = points.every((a) => cochees.has(a.ligne!))
-  // Emploi nouveau : activité majoritaire du département présélectionnée quand elle est sûre (§9.4, §15).
   const act = a0.proposition?.activite
-  // Service créé : département que le fichier donne au service, s'il est dans la liste (§16) ;
-  // absent de la liste : « Nouveau département » pré-rempli avec ce nom (§10.3).
-  const depFichier = a0.proposition?.departement && a0.proposition.departements?.includes(a0.proposition.departement) ? a0.proposition.departement : ''
-  const depNouveauFichier = a0.proposition?.departement_nouveau ?? ''
-  const activiteSure = act?.sur ? ACTIVITES_POSTE.find((v) => v.toLowerCase() === act.valeur.toLowerCase()) ?? '' : ''
   const choisirOption = (o: Option) => {
     setChoisi(o.id)
     setRechoisi(true)
-    const dim = o.id === 'creer' ? o.pour(a0)?.ajout?.dimension : undefined
-    setComplement(dim === 'poste' ? activiteSure : dim === 'service' ? depFichier || (depNouveauFichier ? NOUVEAU_DEP : '') : '')
-    if (dim === 'service' && !depFichier && depNouveauFichier) setNomDep(depNouveauFichier)
+    const c = complementSur(o, a0)
+    setComplement(c.complement)
+    if (c.nomDep) setNomDep(c.nomDep)
     if (multi) setCochees(new Set(avec(o).filter((a) => o.id !== reco?.id || conseille(o, a)).map((a) => a.ligne!)))
   }
   // Valeur que la solution choisie mettrait dans chaque cellule de la ligne (lignes cochées seulement).
@@ -561,6 +620,7 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, ouvert, onBasculer
   }
   const manque = option == null ? ''
     : option.extra === 'saisie' && saisie.trim() === '' ? (valeursListe.length ? 'Choisissez une valeur dans la liste.' : 'Saisissez la valeur.')
+      : montantIllisible ? 'Saisissez un montant en chiffres (ex. 1 234,56).'
       : besoin && comp === '' ? (complement === NOUVEAU_DEP ? 'Saisissez le nom du nouveau département.' : 'Choisissez une valeur dans la liste.')
         : ''
   const optChoisie = opts.find((o) => o.id === choisi)
@@ -669,7 +729,7 @@ function CarteAnomalie({ carte, points, tous, lotId, edition, ouvert, onBasculer
                 </div>
               )}
               {choisi === 'creer' && ajout?.dimension === 'poste' && act && (
-                <p className="note">{`Les emplois ${act.departement ? `du département ${act.departement}` : 'de ce département'} sont à ${act.part} % en ${act.valeur}.`}</p>
+                <p className="note">{act.salaries ? `Les salariés de cet emploi sont à ${act.part} % en ${act.valeur} au dernier mois enregistré.` : `Les emplois ${act.departement ? `du département ${act.departement}` : 'de ce département'} sont à ${act.part} % en ${act.valeur}.`}</p>
               )}
               {exclues.length > 0 && (
                 <p className="note" role="status">{`Cette solution ne s’applique pas ${exclues.length > 1 ? 'aux lignes' : 'à la ligne'} ${enumerer(exclues.map((a) => a.ligne!))} : ${exclues.length > 1 ? 'elles restent' : 'elle reste'} à régler.`}</p>

@@ -1,6 +1,6 @@
 # Étude : fichier source immuable, dossier de dépôt toujours vide
 
-Date : 2026-12-08. Statut : proposition, à valider.
+Date : 2026-12-08. Statut : validée le 2026-12-10 ; tranche 1 livrée (décisions dans `DECISIONS.md`).
 
 ## 1. Besoin
 
@@ -41,9 +41,9 @@ Dossier de dépôt  ──(1) réception──▶  Coffre (base)  ──(2) lect
 
 ### Étape 1 : réception (automatique)
 1. Le fichier apparaît dans le dépôt ; on attend qu'il soit complet (taille stable, fichier non verrouillé par Excel).
-2. Contrôles d'entrée : extension (.xlsx, .csv), taille maximale. Hors règle → déplacé dans `refusés/` avec un e-mail aux administrateurs ; le dépôt reste vide.
+2. Contrôles d'entrée : extension (.csv seul, l'export de paie ; le classeur .xlsx reste accepté en envoi manuel), taille maximale. Fichiers système de Windows (`Thumbs.db`, `desktop.ini`) ignorés. Hors règle → déplacé dans `refusés/` ; les administrateurs sont prévenus dans l'application, et par e-mail ceux qui l'ont activé (si l'envoi d'e-mails est configuré) ; le dépôt reste vide.
 3. Empreinte SHA-256 calculée.
-4. **Coffre** : l'original est enregistré dans une table `fichier_source` (contenu binaire, empreinte, nom d'origine, taille, date, qui/quoi l'a déposé). La table refuse toute modification et toute suppression (règle au niveau de la base). Même empreinte déjà présente → pas de nouvelle copie, on rattache à l'existante.
+4. **Coffre** : l'original est enregistré dans une table `fichier_source` (contenu binaire, empreinte, nom d'origine, taille, date, qui/quoi l'a déposé). La table refuse toute modification et toute suppression (règle au niveau de la base : déclencheurs sur UPDATE, DELETE et, sous Postgres, TRUNCATE). Même empreinte déjà présente → pas de nouvelle copie, on rattache à l'existante.
 5. Une fois l'enregistrement validé en base (transaction terminée), le fichier est **retiré du dépôt**.
 6. Si le fichier ne peut pas être retiré (ouvert dans Excel) : nouvel essai plus tard ; il reste marqué « reçu » pour ne pas être traité deux fois.
 
@@ -79,9 +79,12 @@ Types couverts (tout ce qui change le résultat) : correction de cellule, ligne 
 
 | Cas | Traitement |
 |---|---|
-| Fichier en cours de copie | Attente de stabilité (existant) avant toute lecture. |
-| Fichier ouvert dans Excel (verrou Windows) | Enregistré au coffre, retrait du dépôt réessayé ; jamais traité deux fois. |
-| Même fichier déposé deux fois | Reconnu par l'empreinte ; retiré du dépôt ; message « déjà reçu le … ». |
+| Fichier en cours de copie | Attente de stabilité (existant) avant toute lecture. Limite : une copie qui marque une pause de plus d'une seconde peut passer ce contrôle ; la copie partielle est alors rangée au coffre (elle y reste, immuable) et analysée comme un fichier ordinaire (rien n'est publié sans validation de l'administrateur) ; le fichier complet, de contenu différent, est reçu au passage suivant et devient le second fichier du mois. L'outil de la paie doit écrire sous un nom temporaire (`.tmp`, `.part`) puis renommer. |
+| Fichier ouvert dans Excel (verrou Windows) | Enregistré au coffre, retrait du dépôt réessayé ; jamais traité deux fois, et pas de notification « Fichier déjà reçu » quand le retrait réussit enfin. |
+| Fichier réécrit sur place pendant le retrait | Le fichier est renommé avant suppression et son empreinte recontrôlée : un contenu nouveau reprend sa place et est reçu au passage suivant. |
+| Deux fichiers déposés ensemble | Le premier avis reçoit tout le dépôt et analyse tous les fichiers reçus, par mois croissant. |
+| « Analyser maintenant » pendant l'analyse automatique du même fichier | Verrou du fichier : un seul lot créé. |
+| Même fichier déposé deux fois (même sous un autre nom, ou déjà envoyé à la main) | Reconnu par l'empreinte ; retiré du dépôt ; notification aux administrateurs « Fichier déjà reçu » (premier nom, date de réception). |
 | Même nom, contenu différent | Deux originaux distincts (identifiés par l'empreinte, pas par le nom). |
 | Panne pendant la réception | Le retrait n'a lieu qu'après l'enregistrement : au pire le fichier est encore dans le dépôt et sera reconnu au passage suivant. |
 | Fichier refusé (format, taille) | Déplacé dans `refusés/`, administrateurs prévenus. |

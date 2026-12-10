@@ -8,7 +8,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.imports.lecture import MAX_OCTETS, Feuille, FichierIllisible, norm
+from app.imports.lecture import MAX_MO, MAX_OCTETS, Feuille, FichierIllisible, norm
 from app.imports.regles import (
     CIVILITE_COLONNE,
     EMBAUCHE_COLONNE,
@@ -84,7 +84,7 @@ def lire_csv(contenu: bytes, rubriques: list[str], liens: dict[str, str], annee:
     normalisée -> rubrique. Chaque rubrique additionne ses colonnes (Decimal, sans arrondi) ; une cellule vide
     compte pour 0, toutes vides : pas de montant. Les colonnes sans lien sont ignorées."""
     if len(contenu) > MAX_OCTETS:
-        raise FichierIllisible("Fichier trop volumineux (20 Mo maximum).")
+        raise FichierIllisible(f"Fichier trop volumineux ({MAX_MO} Mo maximum).")
     texte_csv, latin1 = _decoder(contenu)
     lecteur = csv.reader(io.StringIO(texte_csv, newline=""), delimiter=";")
     entete: list[str] | None = None

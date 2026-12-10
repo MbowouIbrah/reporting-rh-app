@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    DDL,
     JSON,
     Boolean,
     CheckConstraint,
@@ -8,11 +9,13 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     SmallInteger,
     String,
+    event,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, deferred, mapped_column
 
 from app.db.session import Base
 from app.models.auth import JsonType, _now
@@ -94,3 +97,42 @@ class LotImportPrecedent(Base):
     periode_id: Mapped[int] = mapped_column(Integer)
     salarie_id: Mapped[int] = mapped_column(Integer)
     etat: Mapped[dict] = mapped_column(JsonType)
+
+
+class FichierSource(Base):
+    """Coffre : original d'un fichier reçu (dossier de paie ou envoi manuel), un seul par contenu
+    (empreinte). Jamais modifié ni supprimé : la base refuse UPDATE, DELETE et TRUNCATE
+    (déclencheurs ci-dessous et migration 0001)."""
+
+    __tablename__ = "fichier_source"
+    __table_args__ = (CheckConstraint("origine IN ('dossier','manuel')"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    nom: Mapped[str] = mapped_column(String(255))
+    taille: Mapped[int] = mapped_column(Integer)
+    origine: Mapped[str] = mapped_column(String(10))
+    recu_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    recu_par: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Chargé seulement à la demande : les listes ne lisent jamais le contenu.
+    contenu: Mapped[bytes] = deferred(mapped_column(LargeBinary, nullable=False))
+
+
+# Postgres : une fonction et deux déclencheurs (même SQL dans la migration 0001).
+SQL_IMMUABLE_PG = (
+    "CREATE OR REPLACE FUNCTION fichier_source_immuable() RETURNS trigger AS $$ BEGIN "
+    "RAISE EXCEPTION 'fichier_source est immuable (%% refusé)', TG_OP; END; $$ LANGUAGE plpgsql",
+    "CREATE TRIGGER fichier_source_immuable BEFORE UPDATE OR DELETE ON fichier_source "
+    "FOR EACH ROW EXECUTE FUNCTION fichier_source_immuable()",
+    "CREATE TRIGGER fichier_source_immuable_truncate BEFORE TRUNCATE ON fichier_source "
+    "FOR EACH STATEMENT EXECUTE FUNCTION fichier_source_immuable()",
+)
+
+for _op in ("UPDATE", "DELETE"):
+    event.listen(FichierSource.__table__, "after_create", DDL(
+        f"CREATE TRIGGER fichier_source_immuable_{_op.lower()} BEFORE {_op} ON fichier_source "
+        f"BEGIN SELECT RAISE(ABORT, 'fichier_source est immuable ({_op} refusé)'); END"
+    ).execute_if(dialect="sqlite"))
+for _sql in SQL_IMMUABLE_PG:
+    event.listen(FichierSource.__table__, "after_create",
+                 DDL(_sql).execute_if(dialect="postgresql"))

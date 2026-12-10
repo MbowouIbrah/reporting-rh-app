@@ -254,6 +254,8 @@ async function deposer() {
   const lots = [r1.lot, r2.lot].filter(Boolean)
   const notifs = [r1.notif, r2.notif].filter(Boolean)
   cocher('Les deux fichiers sont devenus des lots', lots.length === 2, `${(ms / 1000).toFixed(1)} s`)
+  const restes = readdirSync(DEPOT, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name)
+  cocher('Dossier surveillé vide après réception (originaux rangés en base)', restes.length === 0, restes.join(', '))
   cocher('Deux notifications « Fichier reçu » dans la cloche admin', notifs.length >= 2, notifs.map((n) => `${n.titre} : ${n.texte}`).join(' | '))
   const mails = lignesJournal(['E-mail envoyé', 'E-mail non envoyé', 'E-mail « fichier reçu » impossible', 'SMTP'])
   const nbEnvoyes = mails.filter((l) => l.includes('E-mail envoyé')).length
@@ -438,12 +440,12 @@ async function ouvrirSaisie(page) {
   await page.goto(`${URL}/admin`)
   await page.getByRole('link', { name: 'Renseigner des données' }).click()
   await page.getByRole('heading', { name: 'RENSEIGNER DES DONNÉES' }).waitFor({ timeout: 20000 })
-  await page.getByRole('region', { name: 'Fichiers du dossier de paie' }).waitFor({ timeout: 20000 })
+  await page.getByRole('region', { name: 'Fichiers reçus par le dossier de paie' }).waitFor({ timeout: 20000 })
   await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {})
 }
 
 async function listeDossier(page) {
-  const lignes = page.getByRole('region', { name: 'Fichiers du dossier de paie' }).locator('tbody tr')
+  const lignes = page.getByRole('region', { name: 'Fichiers reçus par le dossier de paie' }).locator('tbody tr')
   const n = await lignes.count()
   const sortie = []
   for (let i = 0; i < n; i++) sortie.push(norm(await lignes.nth(i).innerText()))

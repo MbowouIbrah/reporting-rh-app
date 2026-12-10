@@ -89,6 +89,8 @@ export interface ProblemeFichier {
   options: OptionFichier[]
   annee: number | null
   mois: number | null
+  /** Second fichier du mois : lot en cours de contrôle (« Garder » y ramène, « Remplacer » l'abandonne). */
+  autre_lot_id?: number | null
 }
 
 /** Problème de fichier porté par un lot du dossier de paie (lot non lu). */
@@ -153,8 +155,9 @@ export interface AnomalieLot {
     corrections?: { valeur: string; libelle: string; sur?: boolean }[]
     /** Montant ambigu : montant du même salarié au dernier mois enregistré (cité, jamais recommandé). */
     avant?: { valeur: string; periode: string }
-    /** Emploi nouveau ou sans activité : activité majoritaire des emplois du département (§9.4). */
-    activite?: { valeur: string; part: number; departement: string | null; sur: boolean }
+    /** Emploi nouveau ou sans activité : activité majoritaire des emplois du département (§9.4) ;
+     *  `salaries` : à défaut, activité déjà enregistrée des salariés de l'emploi. */
+    activite?: { valeur: string; part: number; departement: string | null; sur: boolean; salaries?: number }
     /** Service inconnu : départements où le rattacher (liste vide possible) et celui que le fichier lui donne (§16) ;
      *  `departement_nouveau` : département du fichier absent de la liste, proposé à la création ;
      *  `longueur_max` : longueur maximale d'un nom de département. */
@@ -230,14 +233,15 @@ export const deciderFichier = (id: number, choix: { action: string; annee?: numb
 
 export const lireLot = (id: number) => api<Lot>(`/imports/${id}`)
 
-/** État d'un fichier du dossier de paie : à analyser, en vérification, importé, annulé, mois à choisir, trop gros. */
-export type EtatFichier = 'a_traiter' | 'en_verification' | 'fichier_a_regler' | 'importe' | 'annule' | 'mois_introuvable' | 'trop_volumineux'
+/** État d'un fichier reçu par le dossier de paie : à analyser, en vérification, importé, annulé, mois à choisir. */
+export type EtatFichier = 'a_traiter' | 'en_verification' | 'fichier_a_regler' | 'importe' | 'annule' | 'mois_introuvable'
 
 export interface FichierDossier {
+  /** Fichier reçu (coffre) : le dépôt est vidé dès la réception. */
+  id: number
   nom: string
   taille: number
-  modifie_le: string
-  /** « Reçu le » : réception du lot quand le fichier en a un, sinon dépôt dans le dossier (ISO). */
+  /** « Reçu le » : réception du fichier par le dossier de paie (ISO). */
   recu_le: string
   annee: number | null
   mois: number | null
@@ -263,6 +267,8 @@ export interface ImportATraiter {
   raison: string
   /** Phrase du problème du fichier entier (serveur) ; null hors problème de fichier. */
   phrase?: string | null
+  /** Second fichier du mois : lot en cours de contrôle que « Remplacer » abandonnerait. */
+  autre_lot_id?: number | null
   action: string
   /** Réception du fichier (ISO). */
   recu_le?: string | null
@@ -271,12 +277,12 @@ export interface ImportATraiter {
 }
 
 /** Imports à traiter (alerte en haut des pages) ; relus chaque minute et à chaque changement de page. */
-export const useImportsATraiter = (actif: boolean) =>
+export const useImportsATraiter = (actif: boolean, intervalle = 60_000) =>
   useQuery({
     queryKey: ['saisie', 'a-traiter'],
     queryFn: () => api<ImportATraiter[]>('/imports/a-traiter'),
     enabled: actif,
-    refetchInterval: 60_000,
+    refetchInterval: intervalle,
     retry: false,
   })
 
@@ -288,9 +294,9 @@ export const useFichiersDossier = () =>
     retry: queryRetry,
   })
 
-/** Analyse un fichier du dossier maintenant ; `periode` : mois choisi quand le nom du fichier n'en donne pas. */
-export const analyserFichierDossier = (nom: string, periode?: { annee: number; mois: number }) =>
-  api<Lot>(`/imports/dossier/${encodeURIComponent(nom)}${periode ? qs({ ...periode }) : ''}`, { method: 'POST' })
+/** Analyse maintenant un fichier reçu par le dossier ; `periode` : mois choisi quand le nom du fichier n'en donne pas. */
+export const analyserFichierDossier = (id: number, periode?: { annee: number; mois: number }) =>
+  api<Lot>(`/imports/recus/${id}${periode ? qs({ ...periode }) : ''}`, { method: 'POST' })
 
 export const lireApercu = (id: number) => api<Apercu>(`/imports/${id}/apercu`)
 export const lireAnomalies = (id: number, gravite?: string) =>

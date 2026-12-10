@@ -141,7 +141,7 @@ ACTIONS_MODIF = ("import_correction", "import_ajout_referentiel", "import_ligne_
 
 
 def a_traiter(db: Session) -> list[dict]:
-    """Fichiers du dossier de paie qui attendent l'admin (alerte de toutes les pages), le plus récent
+    """Fichiers reçus par le dossier de paie qui attendent l'admin (alerte de toutes les pages), le plus récent
     d'abord : lot non lu (décision sur le fichier), refusé (erreurs) ou prêt (intégration à terminer).
     `recu_le` : réception du fichier ; `dernier_mois` : dernier mois intégré (les rapports restent dessus).
     Les envois manuels n'y figurent pas : l'admin est déjà sur l'écran."""
@@ -169,6 +169,7 @@ def a_traiter(db: Session) -> list[dict]:
         sortie.append({"id": lot_id, "fichier_nom": nom, "statut": statut, "nb_bloquants": nb_bloquants,
                        "mois": mois_du_lot(stats), "code": pb["code"] if pb else None, "raison": raison,
                        "phrase": pb.get("phrase") if pb else None,
+                       "autre_lot_id": pb.get("autre_lot_id") if pb else None,
                        "action": action, "recu_le": cree_le.isoformat() if cree_le else None,
                        "dernier_mois": dernier_mois})
     return sortie
@@ -247,7 +248,7 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
                 probleme = fichier.controler_mois(db, feuille, rubriques, periode, du_nom,
                                                   bool(annee and mois), du_dossier, chemin=chemin)
             if probleme is None and du_dossier and not second_ok:
-                autre = _autre_lot_du_mois(db, periode, sha, chemin)
+                autre = _autre_lot_du_mois(db, periode, sha)
                 if autre is not None:
                     probleme = fichier.second_fichier(nom, periode, autre, _nb_modifications(db, autre))
         else:
@@ -275,13 +276,14 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
     return lot
 
 
-def _autre_lot_du_mois(db: Session, periode: tuple[int, int], sha: str, chemin: str | None) -> LotImport | None:
-    """Autre fichier en contrôle pour le même mois (le même fichier modifié se remplace tout seul)."""
+def _autre_lot_du_mois(db: Session, periode: tuple[int, int], sha: str) -> LotImport | None:
+    """Autre fichier en contrôle pour le même mois, même s'il porte le même nom : les choix faits à l'écran ne
+    sont enregistrés qu'à l'intégration, le serveur ne peut pas savoir si un travail est en cours. L'admin
+    choisit toujours (« Remplacer » reprend les valeurs ajoutées aux listes)."""
     lot_id = db.scalar(
         select(LotImport.id).join(StagingLigne, StagingLigne.lot_id == LotImport.id)
         .where(LotImport.origine == "dossier", LotImport.statut.in_(("pret", "rejete")), LotImport.sha256 != sha,
-               StagingLigne.annee == periode[0], StagingLigne.mois == periode[1],
-               (LotImport.chemin.is_(None) | (LotImport.chemin != chemin)) if chemin else True)
+               StagingLigne.annee == periode[0], StagingLigne.mois == periode[1])
         .order_by(LotImport.id.desc()).limit(1))
     return db.get(LotImport, lot_id) if lot_id else None
 
@@ -535,7 +537,7 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
     lot = _lot_modifiable(db, lot_id)
     feuille = _feuille_du_lot(lot)
     tout = {d: dict(v) for d, v in lot.feuille.get("ajouts", {}).items()}
-    refs = _refs_du_lot(db, lot)
+    refs = _refs_du_lot(db, lot, montants_passes=False)  # listes seulement, pour vérifier les ajouts
     retenus = []
     for a in ajouts:
         dim, valeur, type_site = a["dimension"], (a.get("valeur") or "").strip(), a.get("type_site")
@@ -955,7 +957,8 @@ def propositions(db: Session, lot_id: int, anos) -> dict[int, dict]:
                 nouvelles = _nouvelles_valeurs(db, lot_id)
             prop |= _proposition_nouvelle(nouvelles, a.colonne, a.valeur)
             if a.colonne == "Poste" and a.code in ("POSTE_NOUVEAU", "POSTE_SANS_ACTIVITE") and prop.get("lignes"):
-                if act := _activite_majoritaire(db, lot_id, prop["lignes"], cache):
+                if act := (_activite_majoritaire(db, lot_id, prop["lignes"], cache)
+                           or _activite_des_salaries(db, lot_id, prop["lignes"])):
                     prop["activite"] = act
         if a.code == "VALEUR_MANQUANTE" and a.colonne == "MATRICULE" and (r_sm := rows.get(a.num_ligne)) is not None:
             if c := _matricule_par_nom(db, lot_id, r_sm, cache):
@@ -1100,6 +1103,7 @@ def _matricule_par_nom(db: Session, lot_id: int, r: StagingLigne, cache: dict) -
 
 SEUIL_ACTIVITE_MAJORITAIRE = 80  # % des emplois du département : l'activité est présélectionnée
 MIN_EMPLOIS_CLASSES = 3  # en dessous, la part n'est pas assez sûre pour présélectionner
+MIN_SALARIES_VUS = 3  # même seuil pour le repli sur les salariés des lignes
 
 
 def _activite_majoritaire(db: Session, lot_id: int, nums: list[int], cache: dict) -> dict | None:
@@ -1129,6 +1133,37 @@ def _activite_majoritaire(db: Session, lot_id: int, nums: list[int], cache: dict
     dep = db.get(Departement, dep_id)
     return {"valeur": act, "part": part, "departement": dep.libelle if dep else None,
             "sur": len(postes) >= MIN_EMPLOIS_CLASSES and part >= SEUIL_ACTIVITE_MAJORITAIRE}
+
+
+def _activite_des_salaries(db: Session, lot_id: int, nums: list[int]) -> dict | None:
+    """Repli quand le département ne départage pas (aucun emploi classé, ex. premier import après la reprise de
+    l'historique) : activité la plus fréquente déjà enregistrée pour les salariés des lignes du poste, au dernier
+    mois avant celui de leur ligne. Même forme que `_activite_majoritaire`, `salaries` = nombre de salariés lus."""
+    mois_de: dict[str, int] = {}  # matricule -> mois de sa première ligne (aaaamm)
+    for r in db.scalars(select(StagingLigne).where(StagingLigne.lot_id == lot_id, StagingLigne.num_ligne.in_(nums))):
+        if r.matricule and r.annee and r.mois:
+            mois_de.setdefault(r.matricule.casefold(), r.annee * 100 + r.mois)
+    vues: dict[str, str] = {}
+    if mois_de:  # une seule requête pour tous les salariés, la plus récente d'abord
+        for mat, aaaamm, act in db.execute(
+                select(Salarie.matricule_norm, Periode.annee * 100 + Periode.mois, Activite.libelle)
+                .select_from(SituationMensuelle)
+                .join(Salarie, Salarie.id == SituationMensuelle.salarie_id)
+                .join(Periode, Periode.id == SituationMensuelle.periode_id)
+                .join(Activite, Activite.id == SituationMensuelle.activite_id)
+                .where(Salarie.matricule_norm.in_(mois_de))
+                .order_by(Periode.annee.desc(), Periode.mois.desc())):
+            if mat not in vues and aaaamm < mois_de[mat]:
+                vues[mat] = act
+    if not vues:
+        return None
+    compte: dict[str, int] = {}
+    for act in vues.values():
+        compte[act] = compte.get(act, 0) + 1
+    act, n = min(compte.items(), key=lambda x: (-x[1], x[0]))
+    part = round(n * 100 / len(vues))
+    return {"valeur": act, "part": part, "departement": None, "salaries": len(vues),
+            "sur": len(vues) >= MIN_SALARIES_VUS and part >= SEUIL_ACTIVITE_MAJORITAIRE}
 
 
 def _avant_en_base(db: Session, r: StagingLigne, colonne: str) -> tuple | None:

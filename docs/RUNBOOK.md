@@ -41,11 +41,13 @@ Projet autonome (API, page web, base) ; seule la page web publie un port, la bas
 ## 5. Mise à jour et rollback
 Avant toute mise à jour : `scripts/sauvegarde.sh`, puis noter le commit en cours (`git rev-parse --short HEAD`).
 1. `git pull`, `docker compose up -d --build`.
-   Mise à niveau d'une base existante vers la migration 0022 : les comptes déjà créés ne sont pas concernés par le changement obligatoire. Pour l'imposer à un compte : `$C exiger-changement EMAIL`. Descendre puis remonter 0022 efface ces drapeaux.
+   Pour imposer un changement de mot de passe à un compte existant : `$C exiger-changement EMAIL`.
 2. Échec ou régression : `git checkout <commit noté>`, puis
    - sans migration dans la mise à jour : `up -d --build` suffit ;
    - avec migration : restaurer la sauvegarde d'avant (section 4) avant de relancer l'ancienne version. Ne pas faire de `alembic downgrade` sur des données réelles sans sauvegarde fraîche.
 3. Consigner l'incident dans `PASSATION.md`.
+
+Migrations regroupées le 10/12/2026 (avant le premier déploiement) : une seule révision de départ, `0001`. Une base créée avant cette date (poste de développement, volume Docker de recette) porte une révision qui n'existe plus (`0031` ou `0032`) et l'API refuse de démarrer (« Can't locate revision »). La recréer : `docker compose down -v` puis `up -d --build`, ou `reinit.py` pour une base de recette SQLite. Ne concerne aucune base de production.
 
 ## 6. Archivage de l'Excel
 À faire à la fin du double run (P8), pas avant : copier `REPORTING_RH_V4/V5` (et `golden/`) dans un dossier d'archive daté, en lecture seule, avec empreinte :
@@ -57,4 +59,4 @@ Avant toute mise à jour : `scripts/sauvegarde.sh`, puis noter le commit en cour
 - Saisie du mois : page Administration > « Renseigner des données » (lignes de paie, import Excel, CA et marge, budgets). Un mois s'ouvre au premier enregistrement.
 - Pas de verrou de période : un mois reste modifiable. Avant diffusion, exporter le rapport ; toute modification ultérieure figure au journal (`$C journal --detail`).
 - Droits : toute lecture nominative et tout export sont audités (même journal).
-- Import automatique de la paie : `IMPORT_DIR` (`.env`) désigne le dossier (ou partage réseau monté) où la paie dépose `BrutFinalMMAA.csv` ; il est monté en lecture seule dans l'API (`/data/import`). Chaque fichier détecté est analysé, puis attend la validation de l'administrateur (rien n'est visible avant) ; un passage de secours relit le dossier toutes les `IMPORT_SCAN_MINUTES` minutes. Suivi : Administration > import, bloc « Fichiers du dossier de paie » ; l'envoi manuel reste disponible. Un seul worker surveille (verrou PostgreSQL). Test sans la paie : `python scripts/simuler_depot.py`.
+- Import automatique de la paie : `IMPORT_DIR` (`.env`) désigne le dossier (ou partage réseau monté) où la paie dépose `BrutFinalMMAA.csv` ; il est monté en lecture-écriture dans l'API (`/data/import`) : chaque fichier reçu est rangé en base (original immuable, table `fichier_source`) puis retiré du dossier, qui reste vide (fichier refusé : sous-dossier `refusés/`). Chaque fichier reçu est analysé, puis attend la validation de l'administrateur (rien n'est visible avant) ; un passage de secours relit le dossier toutes les `IMPORT_SCAN_MINUTES` minutes. Suivi : Administration > import, bloc « Fichiers reçus par le dossier de paie » ; l'envoi manuel reste disponible. Un seul worker surveille (verrou PostgreSQL). Test sans la paie : `python scripts/simuler_depot.py`.

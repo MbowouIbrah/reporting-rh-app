@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } f
 import { appliquerDecisions, lireLigne, simulerDecisions, type AnomalieLot, type Decisions, type LigneLot, type Lot } from '../../../api/saisie'
 import { Bouton } from '../../../components/Kit'
 import { MOIS, paieDe, valeurBrute } from '../../../lib/format'
+import { ecrireCache, lireCache } from '../../../lib/cacheSession'
 import ListeChoix, { ID_LISTE, idOption } from './ListeChoix'
 import ControleGroupes, { TeteGroupe, type ItemGroupe } from './ControleGroupes'
 import CartesAnomalie, { elaguer } from './CartesAnomalie'
@@ -219,7 +220,13 @@ export interface Edition {
 
 /** Points regroupés par nature et par niveau (à corriger, à confirmer, corrigé automatiquement). */
 export default function PointsAttention({ anomalies, lotId, onLot, onAttente, afficherLigne, ouvert, onOuvrir, pied, lectureSeule, disposition = 'volets', onIntegrer, mois, pret }: Props) {
-  const [plan, setPlan] = useState<Plan>(VIDE)
+  // Choix en cours gardés par lot le temps de la session : quitter le contrôle (autre fichier reçu,
+  // « Garder » le fichier en cours) puis y revenir ne perd rien de ce qui n'est pas encore enregistré.
+  const planDe = (id?: number | null) => (id != null && !lectureSeule && lireCache<Plan>(`plan-lot:${id}`)) || VIDE
+  const [plan, setPlan] = useState<Plan>(() => planDe(lotId))
+  const [planLot, setPlanLot] = useState(lotId)
+  if (planLot !== lotId) { setPlanLot(lotId); setPlan(planDe(lotId)) }
+  useEffect(() => { if (planLot != null && !lectureSeule) ecrireCache(`plan-lot:${planLot}`, nombre(plan) || plan.journal.length ? plan : null) }, [plan, planLot, lectureSeule])
   // Après « Intégrer » sans intégration : points apparus à la vérification (sans carte encore), ou paie
   // encore bloquée. On enregistre et on reste pour les montrer.
   const [avis, setAvis] = useState<string | null>(null)
@@ -242,14 +249,18 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
   // Vérification des changements en attente, un instant après la dernière saisie.
   const texte = JSON.stringify(envoi)
   const [verifie, setVerifie] = useState<Decisions | null>(null)
-  useEffect(() => {
-    const t = window.setTimeout(() => setVerifie(JSON.parse(texte)), 300)
-    return () => window.clearTimeout(t)
-  }, [texte])
   const simulation = useQuery({
     queryKey: ['saisie', 'simulation', lotId, verifie], queryFn: () => simulerDecisions(lotId!, verifie!),
     enabled: lotId != null && verifie != null, placeholderData: keepPreviousData, retry: false,
   })
+  // Une seule vérification à la fois : le serveur met plusieurs secondes, des saisies rapides les
+  // empileraient. La suivante part avec le dernier état dès que la précédente est revenue.
+  const enVol = simulation.isFetching
+  useEffect(() => {
+    if (enVol) return
+    const t = window.setTimeout(() => setVerifie(JSON.parse(texte)), 300)
+    return () => window.clearTimeout(t)
+  }, [texte, enVol])
   // `integrer` : « Intégrer la paie » ; sinon enregistrement seul (refus d'une correction automatique).
   const enregistrer = useMutation({
     mutationFn: (v: { corps: Decisions; integrer?: boolean }) => appliquerDecisions(lotId!, v.corps),
@@ -366,14 +377,18 @@ export default function PointsAttention({ anomalies, lotId, onLot, onAttente, af
         <span className="muted" role="status">{attente}</span>
         <span className="champ-erreur" role="status">{!occupe && avis}</span>
         {erreur && <span className="champ-erreur" role="alert">{erreur.message}</span>}
-        <Bouton disabled={verrou || bloque}
+        {/* Bloquants nouveaux, nés des changements en attente (oubli signalé…) : sans carte tant que rien
+            n'est enregistré. « Intégrer » reste possible : il enregistre, n'intègre pas et les montre. */}
+        <Bouton disabled={verrou || (envoi ? bloquants > 0 : bloque)}
           onClick={() => {
             setAvis(null)
             if (!envoi) return onIntegrer()
             // Points nouveaux qui demandent une action (pas les simples informations ni les corrections d'office).
+            // Un point vérifié n'a pas de proposition : une mutation demande pourtant toujours une décision.
             const connus = new Set(tous.map(cle))
             const nouveaux = (verifies ?? [])
-              .filter((a) => !connus.has(cle(a)) && aTraiter({ ...a, valeur: a.valeur ?? null } as AnomalieLot)).length
+              .filter((a) => !connus.has(cle(a)) && (a.code === 'MUTATION' && a.ligne != null
+                || aTraiter({ ...a, valeur: a.valeur ?? null } as AnomalieLot))).length
             if (nouveaux > 0) {
               setAvis(`Vos corrections ont fait apparaître ${nouveaux > 1 ? `${nouveaux} nouveaux points` : 'un nouveau point'} : ${nouveaux > 1 ? 'ils sont ajoutés' : 'il est ajouté'} aux groupes. Vérifiez, puis cliquez de nouveau sur « Intégrer ».`)
             }
@@ -682,7 +697,7 @@ function toutConserver(lignes: AnomalieLot[], p: Plan): Plan {
   return { ...p, choix }
 }
 
-/** Question posée par la liste et décisions proposées, selon le code du point. Aucune n'est choisie d'office. */
+/** Question posée par la liste et décisions proposées, selon le code du point (choix présélectionné : `optionSure`). */
 export function decisions(point: AnomalieLot): { question: string; choix: Decision[] } | null {
   const col = point.colonne ?? ''
   const prop = point.proposition

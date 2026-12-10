@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.rapports import _mensuel
 from app.db.session import get_db
-from app.imports import dossier, service
+from app.imports import coffre, dossier, service
 from app.imports.lecture import MAX_OCTETS
 from app.imports.regles import BLOQUANT
 from app.models.donnees import Salarie
@@ -30,35 +30,40 @@ async def creer_lot(
 ):
     authorize(p, "import:write")
     contenu = await fichier.read(MAX_OCTETS + 1)
-    lot = service.analyser(db, p.user_id, fichier.filename or "import.xlsx", contenu, reprise,
-                           annee, mois, confirme=confirme and bool(annee and mois))
+    nom = fichier.filename or "import.xlsx"
+    # Original au coffre dans la même transaction que le lot : validé avec lui, annulé avec un envoi
+    # refusé (erreur levée avant toute validation).
+    if len(contenu) <= MAX_OCTETS:
+        coffre.ranger(db, nom, contenu, "manuel", p.user_id)
+    lot = service.analyser(db, p.user_id, nom, contenu, reprise, annee, mois,
+                           confirme=confirme and bool(annee and mois))
+    db.commit()
     return service.lot_dict(lot)
 
 
 @router.get("/dossier")
 def fichiers_du_dossier(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    """Fichiers du dossier de paie et leur état. Le chemin du dossier n'est jamais renvoyé."""
+    """Fichiers reçus par le dossier de paie et leur état. Le chemin du dossier n'est jamais
+    renvoyé."""
     authorize(p, "import:write")
     return {"actif": dossier.lister_possible(), "fichiers": dossier.lister(db)}
 
 
-@router.post("/dossier/{nom}", status_code=201)
-def analyser_fichier_du_dossier(
-    nom: str, annee: int | None = Query(None, ge=2000, le=2100),
+@router.post("/recus/{source_id}", status_code=201)
+def analyser_fichier_recu(
+    source_id: int, annee: int | None = Query(None, ge=2000, le=2100),
     mois: int | None = Query(None, ge=1, le=12),
     p: Principal = Depends(current_principal), db: Session = Depends(get_db)
 ):
-    """Analyse un fichier du dossier maintenant (mois choisi si son nom n'en donne pas)."""
+    """Analyse maintenant un fichier reçu par le dossier (mois choisi si son nom n'en donne pas)."""
     authorize(p, "import:write")
-    lot = dossier.traiter(db, nom, annee, mois, auto=False, user_id=p.user_id)
-    if lot is None:
-        raise HTTPException(409, "Fichier en cours d'écriture : réessayer dans un instant")
+    lot = dossier.traiter_recu(db, source_id, annee, mois, auto=False, user_id=p.user_id)
     return service.lot_dict(lot)
 
 
 @router.get("/a-traiter")
 def imports_a_traiter(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    """Fichiers du dossier de paie qui attendent l'admin (alerte en haut des pages)."""
+    """Fichiers reçus par le dossier de paie qui attendent l'admin (alerte en haut des pages)."""
     authorize(p, "import:write")
     return service.a_traiter(db)
 

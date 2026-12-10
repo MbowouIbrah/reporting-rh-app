@@ -52,7 +52,7 @@ Annuel : N / N-1, cumul YTD, moyenne mensuelle, nb de mois saisis, ventilation p
 | `lecteur_perimetre` | Responsable technique SAV Engins | `sav_engins` : SAV Engins | Non | Non |
 | `lecteur_perimetre` | Responsable des sites déportés | `sites_deportes` : Sites Déportés | Non | Non |
 
-Périmètres : créés par la migration 0011 (retours du 16/10, remplacent Equipment), filtrés par service, éditables en données.
+Périmètres : créés par la migration de départ (retours du 16/10, remplacent Equipment), filtrés par service, éditables en données.
 
 Règles :
 - Le filtre de périmètre est appliqué côté serveur (couche dépôt), jamais côté front.

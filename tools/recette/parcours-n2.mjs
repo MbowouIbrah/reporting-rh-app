@@ -350,10 +350,10 @@ async function parcoursAdmin(page) {
     await controler(page, 'Administration des données')
     await capture(page, 'admin-donnees')
     const renseigner = page.getByRole('button', { name: 'Renseigner des données' }).or(page.getByRole('link', { name: 'Renseigner des données' }))
-    if (await ouvrir(page, 'Renseigner des données', renseigner, 'FICHIERS DU DOSSIER DE PAIE')) {
+    if (await ouvrir(page, 'Renseigner des données', renseigner, 'FICHIERS REÇUS PAR LE DOSSIER DE PAIE')) {
       await controler(page, 'Renseigner des données')
-      const dossier = page.getByText('FICHIERS DU DOSSIER DE PAIE').first().locator('xpath=ancestor::section[1]')
-      cocher('N2-10 Import par dossier : fichiers du dossier de paie listés', await montrer(page, (await dossier.count()) ? dossier : page.getByText('FICHIERS DU DOSSIER DE PAIE'), 'N2-10 L’appli lit seule le dossier de paie : chaque fichier, son état, ses problèmes', 3400))
+      const dossier = page.getByText('FICHIERS REÇUS PAR LE DOSSIER DE PAIE').first().locator('xpath=ancestor::section[1]')
+      cocher('N2-10 Import par dossier : fichiers reçus par le dossier de paie listés', await montrer(page, (await dossier.count()) ? dossier : page.getByText('FICHIERS REÇUS PAR LE DOSSIER DE PAIE'), 'N2-10 L’appli lit seule le dossier de paie : chaque fichier, son état, ses problèmes', 3400))
       await capture(page, 'dossier-paie')
       const probleme = page.getByRole('button', { name: /probl[eè]me|Voir|Régler/ }).first()
       if (await probleme.count()) {

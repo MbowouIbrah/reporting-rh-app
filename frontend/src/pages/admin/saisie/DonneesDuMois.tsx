@@ -50,7 +50,7 @@ function etatGroupe(v: VueSaisies | undefined): { e: 'ok' | 'partiel' | 'vide' |
 }
 
 /** Fichier du mois dont l'admin doit s'occuper en premier (le plus récent sinon). */
-const RANG: Partial<Record<FichierDossier['etat'], number>> = { fichier_a_regler: 4, trop_volumineux: 4, en_verification: 3, a_traiter: 2, annule: 1 }
+const RANG: Partial<Record<FichierDossier['etat'], number>> = { fichier_a_regler: 4, en_verification: 3, a_traiter: 2, annule: 1 }
 
 interface Props {
   annee: number
@@ -171,14 +171,14 @@ function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onI
 
   const fichiers = (dossier.data?.fichiers ?? [])
     .filter((f) => f.annee === annee && f.mois === mois)
-    .sort((a, b) => (RANG[b.etat] ?? 0) - (RANG[a.etat] ?? 0) || (b.recu_le ?? b.modifie_le).localeCompare(a.recu_le ?? a.modifie_le))
+    .sort((a, b) => (RANG[b.etat] ?? 0) - (RANG[a.etat] ?? 0) || b.recu_le.localeCompare(a.recu_le))
   const sansMois = (dossier.data?.fichiers ?? []).filter((f) => f.etat === 'mois_introuvable')
 
   const analyser = async (f: FichierDossier) => {
     setAnalyse(f.nom)
     setErreur(undefined)
     try {
-      const lot = await analyserFichierDossier(f.nom)
+      const lot = await analyserFichierDossier(f.id)
       onOuvrirLot(f.nom, lot.id)
     } catch (e) {
       setErreur(e instanceof ApiError && e.status === 409 && e.info?.lot_id ? 'Ce fichier a déjà été importé et enregistré.' : e instanceof Error ? e.message : 'Analyse impossible.')
@@ -193,7 +193,7 @@ function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onI
   const premier = fichiers[0]
   const [statut, libelle] = ((): [string, string] => {
     if (paie === 'ok') return ['actif', 'Intégrée']
-    if (paie === 'ko') return ['ko', premier?.etat === 'fichier_a_regler' || premier?.etat === 'trop_volumineux' ? 'Fichier non lu' : 'À corriger']
+    if (paie === 'ko') return ['ko', premier?.etat === 'fichier_a_regler' ? 'Fichier non lu' : 'À corriger']
     if (paie === 'conf') return ['manque', 'Mois à confirmer']
     if (paie === 'enc') return ['manque', 'Intégration en cours']
     if (premier?.etat === 'a_traiter') return ['manque', 'À analyser']
@@ -228,10 +228,9 @@ function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onI
   )
   const detailPaie: ReactNode = premier ? (
     <>
-      {premier.nom} · reçu le {recuLe(premier.recu_le ?? premier.modifie_le, true)}
-      {premier.etat === 'trop_volumineux' && ' · trop volumineux (20 Mo maximum)'}
+      {premier.nom} · reçu le {recuLe(premier.recu_le, true)}
       {fichiers.slice(1).map((f) => (
-        <span key={f.nom} className="sec">{f.etat === 'importe' ? 'Envoi précédent' : 'Autre envoi'} : {f.nom}, reçu le {recuLe(f.recu_le ?? f.modifie_le, true)}</span>
+        <span key={f.id} className="sec">{f.etat === 'importe' ? 'Envoi précédent' : 'Autre envoi'} : {f.nom}, reçu le {recuLe(f.recu_le, true)}</span>
       ))}
       {paie !== 'ok' && !actionPaie && autres}
     </>
@@ -273,7 +272,7 @@ function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onI
       {sansMois.length > 0 && (
         <p className="avis-ref">
           <span aria-hidden="true">⚠ </span>
-          {sansMois.length === 1 ? '1 fichier du dossier de paie n’a pas de mois reconnu' : `${sansMois.length} fichiers du dossier de paie n’ont pas de mois reconnu`} ({sansMois.map((f) => f.nom).join(', ')}) : choisissez le mois dans « Tous les fichiers du dossier de paie », sous le tableau.
+          {sansMois.length === 1 ? '1 fichier du dossier de paie n’a pas de mois reconnu' : `${sansMois.length} fichiers du dossier de paie n’ont pas de mois reconnu`} ({sansMois.map((f) => f.nom).join(', ')}) : choisissez le mois dans « Tous les fichiers reçus par le dossier de paie », sous le tableau.
         </p>
       )}
       {erreur && <p className="bandeau ko" role="alert">{erreur}</p>}
@@ -328,7 +327,7 @@ function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onI
       </section>
       {dossier.data?.actif && (
         <details className="dossier-tous" open={sansMois.length > 0 || undefined}>
-          <summary>Tous les fichiers du dossier de paie ({dossier.data.fichiers.length}) et publication automatique</summary>
+          <summary>Tous les fichiers reçus par le dossier de paie ({dossier.data.fichiers.length}) et publication automatique</summary>
           <FichiersDossier onOuvrir={onOuvrirLot} />
         </details>
       )}

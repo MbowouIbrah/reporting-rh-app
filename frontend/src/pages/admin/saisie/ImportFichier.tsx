@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, queryRetry } from '../../../api/client'
-import { deciderFichier, envoyerFichier, lireAnomalies, lireLot, problemeDuLot, urlRapport, type Lot, type ProblemeFichier } from '../../../api/saisie'
+import { deciderFichier, envoyerFichier, lireAnomalies, lireLot, problemeDuLot, urlRapport, useImportsATraiter, type Lot, type ProblemeFichier } from '../../../api/saisie'
 import EntetePage from '../../../components/EntetePage'
 import { Bouton, ChoixFichier } from '../../../components/Kit'
 import { MOIS, PaieDe, paieDe, recuLe } from '../../../lib/format'
@@ -27,10 +27,12 @@ interface Props {
   onLot: (lot: Lot) => void
   onAutre: (f: File | undefined) => void
   onRetour: () => void
+  /** Ouvre un autre lot du dossier : nouveau fichier du mois reçu pendant le contrôle. */
+  onOuvrirLot?: (nom: string, lotId: number) => void
 }
 
 /** Analyse d'un fichier : prêt -> aperçu ; refusé -> erreurs à corriger dans Excel, rapport téléchargeable. */
-export default function ImportFichier({ fichier, lotId, moisChoisi, onLot, onAutre, onRetour }: Props) {
+export default function ImportFichier({ fichier, lotId, moisChoisi, onLot, onAutre, onRetour, onOuvrirLot }: Props) {
   // `probleme` : fichier entier non lu (groupe 0) ; `lot` s'il vient du dossier de paie, rien pour un envoi manuel.
   const [etat, setEtat] = useState<{ lot?: Lot; erreur?: string; modifications?: number; moisAChoisir?: boolean; avertiMois?: ProblemeFichier; probleme?: { pb: ProblemeFichier; lot?: Lot } }>({})
   // Hauteur de la bande collante, reprise par la liste des groupes (collante sous la bande).
@@ -102,6 +104,9 @@ export default function ImportFichier({ fichier, lotId, moisChoisi, onLot, onAut
       // Alerte, compteur du menu et liste du dossier relus tout de suite.
       void qc.invalidateQueries({ queryKey: ['saisie', 'a-traiter'] })
       void qc.invalidateQueries({ queryKey: ['saisie', 'dossier'] })
+      // « Garder le fichier en cours » : le nouveau lot est annulé, on rouvre le contrôle en cours.
+      const enCours = etat.probleme?.pb.autre_lot_id
+      if (l.statut === 'annule' && c.action === 'garder' && enCours && onOuvrirLot) return onOuvrirLot(fichier.name, enCours)
       if (l.statut === 'annule') return onRetour()
       await avancer(l)
     } catch (e) {
@@ -121,6 +126,9 @@ export default function ImportFichier({ fichier, lotId, moisChoisi, onLot, onAut
   const formules = !!anomalies.data?.some((a) => CODES_FORMULE.includes(a.code))
   const pret = lot?.statut === 'pret'
   const nbConfirmer = anomalies.data?.filter(aConfirmer).length ?? 0
+  // Nouveau fichier du même mois reçu pendant le contrôle : il attend le choix « garder / remplacer » (relu toutes les 15 s).
+  const recus = useImportsATraiter(!!lot && !!onOuvrirLot, 15_000)
+  const nouveau = lot ? recus.data?.find((x) => x.code === 'SECOND_FICHIER' && x.autre_lot_id === lot.id) : undefined
   // Mois affiché dès la lecture : celui du lot, sinon celui choisi dans Renseigner.
   const moisPaie = lot?.mois ?? (mois ? `${MOIS[mois.mois - 1].toLowerCase()} ${mois.annee}` : undefined)
   // Lecture en cours (y compris lot reçu mais points pas encore lus) : page du contrôle en squelette.
@@ -206,6 +214,14 @@ export default function ImportFichier({ fichier, lotId, moisChoisi, onLot, onAut
           </label>
           <button type="submit" className="bouton bouton-primaire" disabled={!saisie.mois || !saisie.annee}>Importer ce mois</button>
         </form>
+      )}
+      {nouveau && onOuvrirLot && (
+        <div className="bandeau ko" role="alert" aria-label="Nouveau fichier reçu">
+          <span>
+            <strong>Nouveau fichier reçu pendant le contrôle.</strong> {nouveau.phrase ?? `${nouveau.fichier_nom} vient d’être déposé.`} Rien n’est perdu tant que vous n’avez pas choisi.
+          </span>
+          <Bouton onClick={() => onOuvrirLot(nouveau.fichier_nom, nouveau.id)}>Choisir le fichier à garder</Bouton>
+        </div>
       )}
       {premier && <ControleSquelette groupes={GROUPES_CONTROLE} />}
       {(etat.erreur || (lot && formules && !premier)) && (

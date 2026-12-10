@@ -233,3 +233,22 @@ def fichier_recu(fichier: str, etat: str, lien: str) -> Courriel:
         apercu=f"{etat}.",
     )
     return Courriel(sujet, texte, html)
+
+
+def fichier_refuse(fichier: str, raison: str, lien: str) -> Courriel:
+    """Alerte administrateur : un fichier déposé dans le dossier de paie n'a pas été lu."""
+    appli = settings.APP_NAME
+    sujet = f"{appli} : fichier refusé ({fichier})"
+    texte = (f"Bonjour,\n\nLe fichier {fichier} déposé dans le dossier de paie n'a pas été lu.\n"
+             f"{raison}\n\nDéposez l'export de paie au bon format, ou envoyez-le depuis "
+             f"l'application :\n{lien}")
+    html = _composer(
+        sujet=sujet, bandeau="Import", titre=f"Fichier refusé : {escape(fichier)}",
+        paragraphes=[f"Le fichier {escape(fichier)} déposé dans le dossier de paie n'a pas été lu. "
+                     "Déposez l'export de paie au bon format, ou envoyez-le depuis l'application."],
+        bouton="Ouvrir la saisie", url=lien,
+        bloc=_encadre(escape(raison)),
+        securite="Vous recevez ce message car vous administrez les imports de paie.",
+        apercu=raison,
+    )
+    return Courriel(sujet, texte, html)

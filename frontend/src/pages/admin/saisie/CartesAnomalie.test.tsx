@@ -1,10 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { vi } from 'vitest'
 import * as saisie from '../../../api/saisie'
 import type { AnomalieLot } from '../../../api/saisie'
 import PointsAttention, { cle, repartir, type Plan } from './PointsAttention'
-import { departementVoisin, oublier } from './CartesAnomalie'
+import { complementSur, departementVoisin, montantLisible, optionSure, oublier } from './CartesAnomalie'
 
 const LOT = { id: 7, statut: 'pret' } as saisie.Lot
 const envoi = (d: Partial<saisie.Decisions>): saisie.Decisions => ({ lignes: {}, ajouts: [], retirees: [], ignores: [], alias: [], ...d })
@@ -70,6 +70,24 @@ test("carte : phrase, extrait, solution recommandée cochée ; « Appliquer » l
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ lignes: { 40: { 'Type Contrat': 'CDD' } } })))
 })
 
+test('contrôle quitté puis rouvert (autre fichier reçu, « Garder ») : les choix non enregistrés sont repris', async () => {
+  const p = point('VALEUR_MANQUANTE', 40, 'Type Contrat', { proposition: { valeur: 'CDD', periode: 'juillet 2026' } })
+  const { appliquer } = serveur()
+  controle([p])
+  const carte = screen.getByRole('article', { name: /Type Contrat non renseigné/ })
+  fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
+  cleanup()
+  controle([p])
+  expect(regle(/Type Contrat non renseigné.* : Reprendre la valeur de juillet 2026 \(CDD\)/)).toBeInTheDocument()
+  expect(screen.queryByRole('article', { name: /non renseigné/ })).toBeNull()
+  fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
+  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ lignes: { 40: { 'Type Contrat': 'CDD' } } })))
+  // Enregistré : plus rien à reprendre.
+  cleanup()
+  controle([p])
+  expect(screen.getByRole('article', { name: /Type Contrat non renseigné/ })).toBeInTheDocument()
+})
+
 test('sans proposition : rien de coché, Appliquer inactif ; Remplacer par pose la valeur choisie', async () => {
   const { appliquer } = serveur()
   controle([point('VALEUR_MANQUANTE', 40, 'Type Contrat')])
@@ -107,13 +125,16 @@ test('plusieurs lignes : une carte, lignes avec proposition cochées, les autres
   expect(await within(reste).findByRole('checkbox', { name: 'Ligne 41' })).toBeInTheDocument()
 })
 
-test('créer un site : type obligatoire avant « Appliquer », envoyé avec l’ajout', async () => {
+test('créer un site : type présélectionné (agence), obligatoire avant « Appliquer », envoyé avec l’ajout', async () => {
   const { appliquer } = serveur()
   controle([point('REFERENTIEL_INCONNU', 40, 'Site', { valeur: 'Kribi', proposition: { dimension: 'site', lignes: [40] } })])
   const carte = screen.getByRole('article', { name: /Site « Kribi » absent de la liste/ })
-  fireEvent.click(within(carte).getByRole('radio', { name: /Créer ce site, de type/ }))
+  expect(within(carte).getByRole('radio', { name: /Créer ce site, de type/ })).toBeChecked()
+  const type = within(carte).getByRole('combobox', { name: 'Créer ce site, de type' })
+  expect(type).toHaveValue('agence')
+  fireEvent.change(type, { target: { value: '' } })
   expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeDisabled()
-  fireEvent.change(within(carte).getByRole('combobox', { name: 'Créer ce site, de type' }), { target: { value: 'agence' } })
+  fireEvent.change(type, { target: { value: 'agence' } })
   fireEvent.click(within(carte).getByRole('button', { name: 'Appliquer' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer' }))
   await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7,
@@ -350,13 +371,13 @@ describe('mouvements du personnel (§14)', () => {
     await vi.waitFor(() => expect(appliquer).toHaveBeenCalledWith(7, envoi({ ignores: ['!|EMP118'] })))
   })
 
-  test('fichier qui semble incomplet : aucune sortie proposée d’office', () => {
+  test('fichier qui semble incomplet : aucune sortie proposée d’office, l’oubli présélectionné', () => {
     serveur()
     controle([absent('EMP118', { proposition: { incomplet: true } }), absent('EMP119', { proposition: { incomplet: true } })])
     const cartes = screen.getAllByRole('article', { name: /Salarié absent du fichier/ })
     expect(cartes).toHaveLength(2)
-    expect(within(cartes[0]).queryByRole('radio', { checked: true })).toBeNull()
-    expect(within(cartes[0]).getByRole('button', { name: 'Appliquer' })).toBeDisabled()
+    expect(within(cartes[0]).getByRole('radio', { name: /Signaler un oubli/ })).toBeChecked()
+    expect(within(cartes[0]).getByRole('radio', { name: /Confirmer la sortie/ })).not.toBeChecked()
     expect(screen.queryByRole('button', { name: /corrections proposées/ })).toBeNull()
   })
 
@@ -365,7 +386,7 @@ describe('mouvements du personnel (§14)', () => {
     controle([absent('EMP118', { proposition: { incomplet: false, incertain: true } })])
     const carte = screen.getByRole('article', { name: /Salarié absent du fichier/ })
     expect(within(carte).getAllByRole('radio').length).toBeGreaterThan(0)
-    expect(within(carte).queryByRole('radio', { checked: true })).toBeNull()
+    expect(within(carte).getByRole('radio', { name: /Confirmer la sortie/ })).not.toBeChecked()
   })
 
   test('oubli enregistré : bloquant, « Confirmer finalement la sortie » reste possible', async () => {
@@ -419,4 +440,60 @@ test('departementVoisin : même nom (accents, casse, espaces), nom proche, ou ri
   expect(departementVoisin('   ', deps)).toEqual({})
   // ancien nom (renommage) : le même département, jamais « nouveau »
   expect(departementVoisin('Pièces  Détachées', deps, { 'pieces detachees': 'Winpart' })).toEqual({ meme: 'Winpart' })
+})
+
+describe('présélection la plus sûre', () => {
+  const o = (id: string, propose = false) => ({ id, propose })
+  it('garde la solution recommandée', () => {
+    expect(optionSure([o('confirmer'), o('proche', true)])?.id).toBe('proche')
+  })
+  it('sans recommandation : garder le fichier avant corriger, retirer en dernier', () => {
+    expect(optionSure([o('positif'), o('retirer'), o('confirmer')])?.id).toBe('confirmer')
+    expect(optionSure([o('sortie'), o('oubli')])?.id).toBe('oubli')
+    expect(optionSure([o('retirer'), o('vide')])?.id).toBe('vide')
+    expect(optionSure([o('#1'), o('#0')])?.id).toBe('#0')
+  })
+  it('ne présélectionne jamais une supposition ni un retrait', () => {
+    expect(optionSure([o('saisie'), o('rattacher'), o('corriger#0'), o('corriger#1'), o('retirer')])).toBeUndefined()
+    expect(optionSure([o('corriger#0'), o('vide')], false)).toBeUndefined()
+  })
+  it('pré-remplit le complément de « Créer »', () => {
+    const creer = (dimension: string) => ({ id: 'creer', pour: () => ({ libelle: '', ajout: { dimension, valeur: 'X' } }) })
+    const p = (proposition: AnomalieLot['proposition']) => point('REFERENTIEL_INCONNU', 3, 'Poste', { proposition })
+    expect(complementSur(creer('poste'), p({ activite: { valeur: 'back office', part: 60, departement: null, sur: false } })).complement).toBe('Back Office')
+    expect(complementSur(creer('site'), p({})).complement).toBe('agence')
+    expect(complementSur(creer('service'), p({ departement: 'Ventes', departements: ['Ventes'] }))).toEqual({ complement: 'Ventes', nomDep: '' })
+    expect(complementSur(creer('service'), p({ departements: [], departement_nouveau: 'Atelier' }))).toEqual({ complement: '__nouveau__', nomDep: 'Atelier' })
+  })
+})
+
+test('carte sans solution recommandée : la plus sûre est cochée d’office', async () => {
+  serveur()
+  controle([point('MONTANT_NEGATIF', 12, 'Brut', { gravite: 'avertissement', valeur: '-1500' })])
+  const carte = ouvrir(screen.getAllByRole('article')[0])
+  expect(await within(carte).findByRole('radio', { name: /Confirmer la régularisation/ })).toBeChecked()
+  expect(within(carte).getByRole('radio', { name: /Remplacer par 1500/ })).not.toBeChecked()
+})
+
+test('montant saisi à la main : du texte grise « Appliquer » et le dit, un nombre est accepté', async () => {
+  serveur()
+  vi.spyOn(saisie, 'lireLigne').mockImplementation(async (_lot, n) => ({ ...ligne(n), brut: { ...ligne(n).brut, 'Assurance Maladie': '99999999' } }))
+  controle([point('MONTANT_HORS_BORNES', 45, 'Assurance Maladie', { valeur: '99999999' })])
+  const carte = ouvrir(screen.getByRole('article', { name: /Montant hors limites/ }))
+  const champ = await within(carte).findByRole('textbox', { name: 'Autre valeur' })
+  fireEvent.focus(champ)
+  fireEvent.change(champ, { target: { value: 'Recette' } })
+  expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeDisabled()
+  expect(within(carte).getByText(/Saisissez un montant en chiffres/)).toBeInTheDocument()
+  fireEvent.change(champ, { target: { value: '1 234,56' } })
+  expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeEnabled()
+  fireEvent.change(champ, { target: { value: '-12.5' } })
+  expect(within(carte).getByRole('button', { name: 'Appliquer' })).toBeEnabled()
+})
+
+test('montant saisi : même lecture que le serveur (nombre simple ou milliers évidents, jamais ambigu)', () => {
+  for (const t of ['25 000', '25000', '1250,5', '-12.75', '1.250.000', '1,250,000', '1.250,5', '0,123', '999'])
+    expect(montantLisible(t), t).toBe(true)
+  for (const t of ['1,234', '45.000', '1.250', '25 000 FCFA', 'abc', '1.2,3', '', '1,25.5'])
+    expect(montantLisible(t), t).toBe(false)
 })

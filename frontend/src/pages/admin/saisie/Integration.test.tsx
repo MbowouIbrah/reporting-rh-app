@@ -94,6 +94,30 @@ test('points nouveaux à traiter après vérification : « Intégrer » enregist
   expect(onIntegrer).not.toHaveBeenCalled()
 })
 
+test('point bloquant nouveau (oubli signalé) : « Intégrer » enregistre pour le montrer, sans intégrer', async () => {
+  const oubli = { ...point('OUBLI_SIGNALE', 41, 'EMP508', { gravite: 'bloquant' }), ligne: null }
+  const { appliquer } = serveur([oubli])
+  const onIntegrer = controle([point('VALEUR_MANQUANTE', 40, 'Type Contrat', CDD)], 'donnees')
+  await appliquerCdd()
+  await vi.waitFor(() => expect(integrer()).toBeEnabled())
+  fireEvent.click(integrer())
+  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledTimes(1))
+  expect(await screen.findByText(/Vos corrections ont fait apparaître un nouveau point/)).toBeInTheDocument()
+  expect(onIntegrer).not.toHaveBeenCalled()
+})
+
+test('mutation nouvelle (sans proposition, née d’une activité choisie) : comptée, « Intégrer » n’intègre pas', async () => {
+  const mutation = point('MUTATION', 41, 'Activité', { gravite: 'avertissement' })
+  const { appliquer } = serveur([mutation, { ...mutation, ligne: 42 }])
+  const onIntegrer = controle([point('VALEUR_MANQUANTE', 40, 'Type Contrat', CDD)], 'donnees')
+  await appliquerCdd()
+  await vi.waitFor(() => expect(integrer()).toBeEnabled())
+  fireEvent.click(integrer())
+  await vi.waitFor(() => expect(appliquer).toHaveBeenCalledTimes(1))
+  expect(await screen.findByText(/Vos corrections ont fait apparaître 2 nouveaux points/)).toBeInTheDocument()
+  expect(onIntegrer).not.toHaveBeenCalled()
+})
+
 test('correction automatique nouvelle (rien à décider) : l’intégration continue', async () => {
   const auto = point('NORMALISE', 41, 'Service', { gravite: 'avertissement' })
   serveur([auto])
@@ -240,7 +264,7 @@ test('alerte : intégration non terminée, import à corriger, contrôle à repr
 test('complément manquant (activité d’un emploi) : la carte ne s’applique pas, rien d’incomplet n’est intégré', () => {
   const { appliquer } = serveur()
   const onIntegrer = controle([point('POSTE_SANS_ACTIVITE', 40, 'Poste', { gravite: 'avertissement', valeur: 'Comptable', proposition: {
-    dimension: 'poste', activite: { valeur: 'Front office', part: 55, departement: 'Atelier', sur: false } } })], 'referentiels')
+    dimension: 'poste' } })], 'referentiels')
   fireEvent.click(screen.getByRole('radio', { name: /Lui donner l’activité/ }))
   expect(screen.getByRole('combobox', { name: 'Lui donner l’activité' })).toHaveValue('')
   expect(screen.getByRole('button', { name: 'Appliquer' })).toBeDisabled()
