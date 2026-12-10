@@ -289,6 +289,9 @@ def test_fichier_modifie_avant_validation_remplace_le_lot_en_attente(paie, db):
     db.refresh(ancien)
     assert ancien.statut == "annule" and nouveau.statut == "pret"
     assert "Technicien" in nouveau.feuille["ajouts"]["poste"]
+    j = service.modifications(db, nouveau.id)  # l'ajout repris est écrit au journal du nouveau lot
+    assert [(m["type"], m["donnees"].get("repris_de")) for m in j[1:]] == [("ajout", [ancien.id])]
+    assert service.modifications(db, choix.id)[-1]["donnees"]["choix"] == "remplacer"
     trace = db.scalar(select(AuditEvent).where(AuditEvent.action == "import_abandonne",
                                                AuditEvent.entite_id == str(ancien.id)))
     assert trace.apres["remplace_par"] == nouveau.id
@@ -349,8 +352,14 @@ def test_publication_automatique_jamais_sur_des_lignes_deja_entrees(paie, db, ma
     deposer(paie, BRUT="160 000")  # même mois, montant changé : mois à confirmer, puis Remplacer ou Garder
     lot = dossier.traiter(db, "BrutFinal1026.csv")
     assert lot.stats["fichier"]["code"] == "MOIS_A_CONFIRMER"
+    probleme = lot.id
     lot = dossier.decider(db, admin_id(db), lot.id, "lire", 2026, 10)
     assert lot.statut == "pret" and lot.feuille["mois_confirme"] is True
+    assert service.modifications(db, probleme)[-1]["donnees"]["choix"] == "lire"
+    assert [m["type"] for m in service.modifications(db, lot.id)] == ["lecture", "mois_confirme"]
+    # une correction rejoue le journal : mois confirmé et colonnes de la paie restent
+    lot = service.corriger_ligne(db, admin_id(db), lot.id, lot.feuille["lignes"][0][0], {"Site": "Douala"})
+    assert lot.feuille["mois_confirme"] is True and "colonnes_paie" in lot.feuille
 
 
 def test_publication_automatique_apres_le_dernier_probleme_regle(paie, db, make_client, monkeypatch):

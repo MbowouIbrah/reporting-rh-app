@@ -231,6 +231,25 @@ def retirer_ligne(lot_id: int, num: int, p: Principal = Depends(current_principa
     return service.lot_dict(service.publier_si_auto(db, lot))
 
 
+@router.get("/{lot_id}/modifications")
+def modifications(lot_id: int, p: Principal = Depends(current_principal),
+                  db: Session = Depends(get_db)):
+    """Journal du lot : lecture (n° 0) puis chaque choix, annulations comprises."""
+    authorize(p, "import:read")
+    _lot(db, lot_id)
+    return service.modifications(db, lot_id)
+
+
+@router.post("/{lot_id}/modifications/{ordre}/annuler")
+def annuler_modification(lot_id: int, ordre: int, p: Principal = Depends(current_principal),
+                         db: Session = Depends(get_db)):
+    """Annule une modification (une ligne « annulation » est ajoutée) ; contrôles relancés."""
+    authorize(p, "import:write")
+    _lot(db, lot_id)
+    lot = service.annuler_modification(db, p.user_id, lot_id, ordre)
+    return service.lot_dict(service.publier_si_auto(db, lot))
+
+
 @router.get("/{lot_id}/rapport.xlsx")
 def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     authorize(p, "import:read")

@@ -550,6 +550,7 @@ def decider(db: Session, user_id: int, lot_id: int, action: str, annee: int | No
         raise HTTPException(422, "Choix non proposé pour ce fichier")
     if action in ("ecarter", "garder"):
         audit.record(db, user_id, "import_fichier_ecarte", "lot_import", lot.id, None, {"choix": action})
+        service.noter(db, lot, user_id, "decision_fichier", {"choix": action})
         return service.annuler_lot(db, user_id, lot.id)  # un seul enregistrement : choix + annulation
     if action == "lire" and not (annee and mois):
         raise HTTPException(422, "Choisir le mois du fichier")
@@ -578,6 +579,12 @@ def decider(db: Session, user_id: int, lot_id: int, action: str, annee: int | No
     except IntegrityError:  # même contenu analysé au même instant
         db.rollback()
         raise HTTPException(409, "Fichier déjà en vérification ou importé") from None
+    # Transaction à part (analyser a déjà validé le nouveau lot) : une panne entre les deux laisse le nouveau
+    # lot sans cette trace ; l'audit `import_analyse` du nouveau lot reste.
+    service.noter(db, lot, user_id, "decision_fichier",
+                  {"choix": action, "annee": annee or pb.get("annee"), "mois": mois or pb.get("mois"),
+                   "nouveau_lot": nouveau.id})
+    db.commit()
     try:
         return service.publier_si_auto(db, nouveau)
     except Exception:

@@ -100,3 +100,28 @@ Types couverts (tout ce qui change le résultat) : correction de cellule, ligne 
 
 - Durée de conservation des originaux (règle du client sur les données de paie).
 - Copie disque en plus de la base : oui / non (recommandation : non, base seule).
+
+## 9. Tranche 2 : conception retenue (2026-12-10)
+
+**Existant** : les choix vivent dans `lot.feuille` (réécrit à chaque action : `ajouts`, `retirees`, `ignores`, `mois_confirme`) ; le journal d'audit sert à compter (`_nb_modifications`), pas à reconstruire. Les cellules corrigées écrasent la valeur lue.
+
+| Option | Pour | Contre |
+|---|---|---|
+| A. Colonne `lot.version0` + table de modifications | Lecture de la version 0 directe | Deux protections à écrire ; la colonne d'un lot reste modifiable |
+| **B. Table `import_modification` seule, n° 0 = lecture** | Une seule table en ajout seul, protégée comme le coffre (déclencheurs UPDATE / DELETE / TRUNCATE) ; la version 0 ne peut plus changer | La lecture de la version 0 passe par la table |
+| C. Garder l'audit comme journal | Rien à créer | Avant/après incomplets, pas de rejeu exact, audit partagé avec tout le reste |
+
+**Choix : B.**
+- `import_modification` : lot, n° d'ordre (unique par lot), type, données, n° annulé, auteur, date. n° 0 `lecture` = feuille lue (en-têtes, lignes, colonnes de la paie, fichier complet ou non).
+- Types : `correction` (cellules avec leur colonne et la valeur rangée, valeur d'avant), `ligne_retiree`, `ignore` (points ignorés, sorties confirmées, oublis signalés, corrections automatiques refusées), `ajout` (valeur ajoutée à une liste), `rattachement` (trace : le rattachement est écrit tout de suite dans les listes), `mois_confirme`, `decision_fichier` (fichier non lu : écarter, garder, lire pour un mois, remplacer), `annulation`.
+- État courant = rejeu pur (`imports/journal.py`), indépendant des listes du jour : une correction garde l'indice de sa colonne. `lot.feuille` n'est plus qu'un cache réécrit par le rejeu.
+- Annulation : `POST /imports/{lot}/modifications/{n}/annuler` ajoute une ligne `annulation` puis rejoue. Annulables : correction, ligne retirée, ignore, ajout. Pas annulables : lecture, mois confirmé, décision sur le fichier, rattachement (déjà dans les listes : se défait dans Paramétrage), une annulation (pas de « rétablir » dans cette tranche).
+- `GET /imports/{lot}/modifications` : le journal du lot. Le compteur « N modifications enregistrées » compte les corrections, lignes retirées, ignores et ajouts non annulés.
+- Données par type : `correction` {ligne, cellules {colonne: [indice, valeur rangée]}, avant (valeurs lues), saisi (valeurs tapées)} ; `ligne_retiree` {ligne, avant} ; `ignore` {cellules} ; `ajout` {dimension, valeur, extra, repris_de facultatif} ; `rattachement` {dimension, valeur, cible} ; `mois_confirme` {annee, mois} ; `decision_fichier` {choix ; plus annee, mois, nouveau_lot pour lire / remplacer}.
+- Une cellule saisie à la main perd ses points ignorés (correction refusée, avertissement accepté), quel que soit le chemin (écran de contrôle ou correction d'une ligne) : un nouveau problème sur la valeur saisie doit se voir. Le Brut Réel recalculé à la suite d'une composante garde les siens.
+- Une valeur saisie est rangée comme la lecture (`_feuille_json`) : entier, décimal seulement s'il se relit à l'identique, sinon texte. Aucun chiffre perdu dans le journal.
+- Lot « problème de fichier » (non lu) : pas de n° 0, son journal commence à 1 par `decision_fichier`. Pour « lire » et « remplacer », cette trace est écrite juste après le nouveau lot (transaction à part) ; une panne entre les deux la perd, l'audit du nouveau lot reste.
+- Lot sans n° 0 (base de développement d'avant la tranche) : la feuille du lot devient le n° 0 à la première modification ; ses anciens choix n'y sont pas comptés (compteur de reprise à 0). La table est dans `0001` modifiée sur place : une base de développement existante se recrée (`alembic downgrade base` puis `upgrade head`).
+- Migration : la table entre dans `0001_initial.py` (rien n'est déployé, décision du 10/12).
+- Écran : aucun changement dans cette tranche ; l'historique et « Annuler » à l'écran viennent avec la tranche 3 (traçabilité).
+- Risques : taille (la lecture est stockée une fois, comme la feuille aujourd'hui) ; rejeu à chaque action (quelques centaines de lignes : négligeable).

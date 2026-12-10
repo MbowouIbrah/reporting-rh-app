@@ -1,7 +1,7 @@
 """schéma de départ et données de départ (regroupe les révisions 0001 à 0031 et la 0032 non publiée, aucune base déployée)
 
 Données de départ : départements, périmètres et leurs règles, services Winpart et SAV Chariot,
-type de contrat Stage. fichier_source est immuable : UPDATE, DELETE (et TRUNCATE sous Postgres) refusés par des déclencheurs.
+type de contrat Stage. fichier_source et import_modification sont immuables : UPDATE, DELETE (et TRUNCATE sous Postgres) refusés par des déclencheurs.
 
 Revision ID: 0001
 Revises:
@@ -58,18 +58,18 @@ def _donnees_de_depart() -> None:
                                  "VALUES (:p, 'service', :v)"), {"p": per[code], "v": service})
 
 
-def _fichier_source_immuable() -> None:
+def _immuable(table: str) -> None:
     if op.get_bind().dialect.name == "postgresql":
-        op.execute("CREATE OR REPLACE FUNCTION fichier_source_immuable() RETURNS trigger AS $$ BEGIN "
-                   "RAISE EXCEPTION 'fichier_source est immuable (% refusé)', TG_OP; END; $$ LANGUAGE plpgsql")
-        op.execute("CREATE TRIGGER fichier_source_immuable BEFORE UPDATE OR DELETE ON fichier_source "
-                   "FOR EACH ROW EXECUTE FUNCTION fichier_source_immuable()")
-        op.execute("CREATE TRIGGER fichier_source_immuable_truncate BEFORE TRUNCATE ON fichier_source "
-                   "FOR EACH STATEMENT EXECUTE FUNCTION fichier_source_immuable()")
+        op.execute(f"CREATE OR REPLACE FUNCTION {table}_immuable() RETURNS trigger AS $$ BEGIN "
+                   f"RAISE EXCEPTION '{table} est immuable (% refusé)', TG_OP; END; $$ LANGUAGE plpgsql")
+        op.execute(f"CREATE TRIGGER {table}_immuable BEFORE UPDATE OR DELETE ON {table} "
+                   f"FOR EACH ROW EXECUTE FUNCTION {table}_immuable()")
+        op.execute(f"CREATE TRIGGER {table}_immuable_truncate BEFORE TRUNCATE ON {table} "
+                   f"FOR EACH STATEMENT EXECUTE FUNCTION {table}_immuable()")
     else:
         for o in ("UPDATE", "DELETE"):
-            op.execute(f"CREATE TRIGGER fichier_source_immuable_{o.lower()} BEFORE {o} ON fichier_source "
-                       f"BEGIN SELECT RAISE(ABORT, 'fichier_source est immuable ({o} refusé)'); END")
+            op.execute(f"CREATE TRIGGER {table}_immuable_{o.lower()} BEFORE {o} ON {table} "
+                       f"BEGIN SELECT RAISE(ABORT, '{table} est immuable ({o} refusé)'); END")
 
 
 def upgrade() -> None:
@@ -263,6 +263,19 @@ def upgrade() -> None:
     sa.UniqueConstraint('empreinte')
     )
     op.create_index(op.f('ix_lien_connexion_utilisateur_id'), 'lien_connexion', ['utilisateur_id'], unique=False)
+    op.create_table('import_modification',
+    sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), 'sqlite'), nullable=False),
+    sa.Column('lot_id', sa.Integer(), nullable=False),
+    sa.Column('ordre', sa.Integer(), nullable=False),
+    sa.Column('type', sa.String(length=30), nullable=False),
+    sa.Column('donnees', sa.JSON(), nullable=False),
+    sa.Column('annule', sa.Integer(), nullable=True),
+    sa.Column('auteur', sa.Integer(), nullable=True),
+    sa.Column('cree_le', sa.DateTime(timezone=True), nullable=False),
+    sa.ForeignKeyConstraint(['lot_id'], ['lot_import.id'], ),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('lot_id', 'ordre')
+    )
     op.create_table('lot_import_precedent',
     sa.Column('id', sa.BigInteger().with_variant(sa.Integer(), 'sqlite'), nullable=False),
     sa.Column('lot_id', sa.Integer(), nullable=False),
@@ -464,7 +477,8 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['situation_id'], ['situation_mensuelle.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('situation_id', 'rubrique_id')
     )
-    _fichier_source_immuable()
+    _immuable('fichier_source')
+    _immuable('import_modification')
     _donnees_de_depart()
 
 
@@ -489,6 +503,9 @@ def downgrade() -> None:
     op.drop_table('notification_envoi')
     op.drop_index(op.f('ix_notification_utilisateur_id'), table_name='notification')
     op.drop_table('notification')
+    op.execute("DROP TABLE IF EXISTS import_modification")  # absente d'une base créée avant la tranche 2
+    if op.get_bind().dialect.name == "postgresql":
+        op.execute("DROP FUNCTION IF EXISTS import_modification_immuable()")
     op.drop_index(op.f('ix_lot_import_precedent_lot_id'), table_name='lot_import_precedent')
     op.drop_table('lot_import_precedent')
     op.drop_index(op.f('ix_lien_connexion_utilisateur_id'), table_name='lien_connexion')

@@ -12,6 +12,7 @@ from sqlalchemy import (
     LargeBinary,
     SmallInteger,
     String,
+    UniqueConstraint,
     event,
     text,
 )
@@ -118,21 +119,47 @@ class FichierSource(Base):
     contenu: Mapped[bytes] = deferred(mapped_column(LargeBinary, nullable=False))
 
 
-# Postgres : une fonction et deux déclencheurs (même SQL dans la migration 0001).
-SQL_IMMUABLE_PG = (
-    "CREATE OR REPLACE FUNCTION fichier_source_immuable() RETURNS trigger AS $$ BEGIN "
-    "RAISE EXCEPTION 'fichier_source est immuable (%% refusé)', TG_OP; END; $$ LANGUAGE plpgsql",
-    "CREATE TRIGGER fichier_source_immuable BEFORE UPDATE OR DELETE ON fichier_source "
-    "FOR EACH ROW EXECUTE FUNCTION fichier_source_immuable()",
-    "CREATE TRIGGER fichier_source_immuable_truncate BEFORE TRUNCATE ON fichier_source "
-    "FOR EACH STATEMENT EXECUTE FUNCTION fichier_source_immuable()",
-)
+class ImportModification(Base):
+    """Journal d'un lot, en ajout seul : n° 0 = lecture du fichier (version 0), puis chaque choix
+    de l'utilisateur. État courant = rejeu (`imports/journal.py`). Annuler = une ligne de plus.
+    La base refuse UPDATE, DELETE et TRUNCATE (déclencheurs ci-dessous et migration 0001)."""
 
-for _op in ("UPDATE", "DELETE"):
-    event.listen(FichierSource.__table__, "after_create", DDL(
-        f"CREATE TRIGGER fichier_source_immuable_{_op.lower()} BEFORE {_op} ON fichier_source "
-        f"BEGIN SELECT RAISE(ABORT, 'fichier_source est immuable ({_op} refusé)'); END"
-    ).execute_if(dialect="sqlite"))
-for _sql in SQL_IMMUABLE_PG:
-    event.listen(FichierSource.__table__, "after_create",
-                 DDL(_sql).execute_if(dialect="postgresql"))
+    __tablename__ = "import_modification"
+    __table_args__ = (UniqueConstraint("lot_id", "ordre"),)
+
+    id: Mapped[int] = mapped_column(BigId, primary_key=True)
+    lot_id: Mapped[int] = mapped_column(ForeignKey("lot_import.id"))
+    ordre: Mapped[int] = mapped_column(Integer)
+    type: Mapped[str] = mapped_column(String(30))
+    donnees: Mapped[dict] = mapped_column(JSON)
+    annule: Mapped[int | None] = mapped_column(Integer, nullable=True)  # n° d'ordre annulé
+    auteur: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+TABLES_IMMUABLES = ("fichier_source", "import_modification")
+
+
+def sql_immuable_pg(table: str) -> tuple[str, ...]:
+    """Postgres : une fonction et deux déclencheurs (même SQL dans la migration 0001)."""
+    return (
+        f"CREATE OR REPLACE FUNCTION {table}_immuable() RETURNS trigger AS $$ BEGIN "
+        f"RAISE EXCEPTION '{table} est immuable (%% refusé)', TG_OP; END; $$ LANGUAGE plpgsql",
+        f"CREATE TRIGGER {table}_immuable BEFORE UPDATE OR DELETE ON {table} "
+        f"FOR EACH ROW EXECUTE FUNCTION {table}_immuable()",
+        f"CREATE TRIGGER {table}_immuable_truncate BEFORE TRUNCATE ON {table} "
+        f"FOR EACH STATEMENT EXECUTE FUNCTION {table}_immuable()",
+    )
+
+
+def sql_immuable_sqlite(table: str) -> tuple[str, ...]:
+    return tuple(f"CREATE TRIGGER {table}_immuable_{o.lower()} BEFORE {o} ON {table} "
+                 f"BEGIN SELECT RAISE(ABORT, '{table} est immuable ({o} refusé)'); END"
+                 for o in ("UPDATE", "DELETE"))
+
+
+for _t, _modele in zip(TABLES_IMMUABLES, (FichierSource, ImportModification), strict=True):
+    for _sql in sql_immuable_sqlite(_t):
+        event.listen(_modele.__table__, "after_create", DDL(_sql).execute_if(dialect="sqlite"))
+    for _sql in sql_immuable_pg(_t):
+        event.listen(_modele.__table__, "after_create", DDL(_sql).execute_if(dialect="postgresql"))

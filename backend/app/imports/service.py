@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import notifications
-from app.imports import colonnes_paie, fichier, paie
+from app.imports import colonnes_paie, fichier, journal, paie
 from app.imports.lecture import Feuille, FichierIllisible, lire
 from app.imports.regles import (
     ATTRIBUTS,
@@ -42,9 +42,15 @@ from app.imports.regles import (
     valider,
 )
 from app.imports.similarite import SEUIL_NOUVEAU_PROCHE, plus_proche, similarite
-from app.models.auth import AuditEvent, ReglageGlobal
+from app.models.auth import ReglageGlobal
 from app.models.donnees import Montant, Periode, Salarie, SituationMensuelle
-from app.models.imports import ImportAnomalie, LotImport, LotImportPrecedent, StagingLigne
+from app.models.imports import (
+    ImportAnomalie,
+    ImportModification,
+    LotImport,
+    LotImportPrecedent,
+    StagingLigne,
+)
 from app.models.referentiel import (
     TYPES_SITE,
     Activite,
@@ -137,7 +143,6 @@ def lot_dict(lot: LotImport) -> dict:
 
 # Longueur maximale d'un nom de liste (département, service, site…), lue du modèle et donnée à l'écran.
 LONGUEUR_LIBELLE = Departement.libelle.type.length
-ACTIONS_MODIF = ("import_correction", "import_ajout_referentiel", "import_ligne_retiree", "import_ignore")
 
 
 def a_traiter(db: Session) -> list[dict]:
@@ -186,10 +191,64 @@ def mois_du_lot(stats: dict | None) -> str | None:
     return " → ".join(textes) if len(bornes) == 2 else None
 
 
+def _journal(db: Session, lot: LotImport) -> list[ImportModification]:
+    return list(db.scalars(select(ImportModification).where(ImportModification.lot_id == lot.id)
+                           .order_by(ImportModification.ordre)))
+
+
 def _nb_modifications(db: Session, lot: LotImport) -> int:
-    return db.scalar(select(func.count()).select_from(AuditEvent).where(
-        AuditEvent.entite == "lot_import", AuditEvent.entite_id == str(lot.id),
-        AuditEvent.action.in_(ACTIONS_MODIF))) or 0
+    """Choix enregistrés et non annulés (corrections, lignes retirées, points ignorés, valeurs ajoutées)."""
+    annulees = select(ImportModification.annule).where(ImportModification.lot_id == lot.id,
+                                                       ImportModification.type == "annulation",
+                                                       ImportModification.annule.is_not(None))
+    return db.scalar(select(func.count()).select_from(ImportModification).where(
+        ImportModification.lot_id == lot.id, ImportModification.type.in_(journal.ANNULABLES),
+        ImportModification.ordre.not_in(annulees))) or 0
+
+
+def noter(db: Session, lot: LotImport, user_id: int | None, type_: str, donnees: dict,
+          annule: int | None = None) -> ImportModification:
+    """Ajoute une ligne au journal du lot (jamais modifiée ni supprimée). Le n° 0 est réservé à la lecture."""
+    if type_ not in journal.TYPES:
+        raise ValueError(f"Type de modification inconnu : {type_}")
+    if type_ == "lecture":
+        ordre = 0
+    else:
+        ordre = (db.scalar(select(func.max(ImportModification.ordre))
+                           .where(ImportModification.lot_id == lot.id)) or 0) + 1
+    m = ImportModification(lot_id=lot.id, ordre=ordre, type=type_, donnees=donnees, annule=annule,
+                           auteur=user_id)
+    db.add(m)
+    db.flush()
+    return m
+
+
+def _version0(db: Session, lot: LotImport) -> dict:
+    """Feuille lue (n° 0). Lot d'avant le journal : sa feuille devient le n° 0 (ses décisions y restent)."""
+    m = db.scalar(select(ImportModification).where(ImportModification.lot_id == lot.id,
+                                                   ImportModification.ordre == 0))
+    if m is None:
+        m = noter(db, lot, lot.cree_par, "lecture", lot.feuille)
+    return m.donnees
+
+
+def etat_du_lot(db: Session, lot: LotImport, nouvelles: list[tuple[str, dict]] | None = None) -> dict:
+    """État courant : version 0 + rejeu du journal ; `nouvelles` : modifications pas encore écrites
+    (simulation)."""
+    v0 = _version0(db, lot)
+    modifs = [(m.ordre, m.type, m.donnees, m.annule) for m in _journal(db, lot) if m.ordre > 0]
+    suite = max((o for o, *_ in modifs), default=0)
+    modifs += [(suite + i, t, d, None) for i, (t, d) in enumerate(nouvelles or [], 1)]
+    return journal.rejouer(v0, modifs)
+
+
+def _feuille_de(etat: dict) -> Feuille:
+    formules: dict[int, dict[int, str]] = {}
+    for n, j, t in etat.get("formules", []):
+        formules.setdefault(n, {})[j] = t
+    return Feuille(etat["entete_ligne"], etat["entetes"], [(n, tuple(r)) for n, r in etat["lignes"]],
+                   etat["ligne_ignoree"], formules, etat.get("departements", {}),
+                   [tuple(a) for a in etat.get("avis", [])])
 
 
 def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise: str | None = None,
@@ -223,7 +282,7 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
             audit.record(db, user_id, "import_abandonne", "lot_import", x.id, None, {"statut": "annule"})
     if repris is not None:
         # Contrôles relancés avec les règles du jour ; les modifications enregistrées sont gardées.
-        _relancer(db, repris, _feuille_du_lot(repris), _refs_du_lot(db, repris))
+        _relancer(db, repris)
         db.commit()
         return repris
     db.flush()
@@ -262,12 +321,11 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
     if probleme is not None:
         lot = _lot_probleme(db, user_id, nom, sha, len(contenu), chemin, probleme, confirme)
     else:
-        lot = analyser_feuille(db, user_id, nom, feuille, sha, len(contenu), refs, origine, chemin, mouvements=True)
-        if colonnes is not None:
-            lot.feuille = {**lot.feuille, "colonnes_paie": colonnes}
-            db.commit()
+        lot = analyser_feuille(db, user_id, nom, feuille, sha, len(contenu), refs, origine, chemin, mouvements=True,
+                               lu={"colonnes_paie": colonnes} if colonnes is not None else None)
         if confirme:
-            lot.feuille = {**lot.feuille, "mois_confirme": True}
+            noter(db, lot, user_id, "mois_confirme", {"annee": periode[0], "mois": periode[1]})
+            lot.feuille = etat_du_lot(db, lot)
             audit.record(db, user_id, "import_mois_confirme", "lot_import", lot.id, None,
                          {"annee": periode[0], "mois": periode[1]})
             db.commit()
@@ -327,7 +385,11 @@ def _remplacer_version(db: Session, user_id: int | None, lot: LotImport) -> None
         audit.record(db, user_id, "import_abandonne", "lot_import", x.id, None,
                      {"statut": "annule", "remplace_par": lot.id})
     if ajouts and lot.feuille:
-        _relancer(db, lot, _feuille_du_lot(lot), _refs_du_lot(db, lot, ajouts), ajouts=ajouts)
+        for dim, valeurs in ajouts.items():
+            for v, extra in valeurs.items():
+                noter(db, lot, user_id, "ajout", {"dimension": dim, "valeur": v, "extra": extra,
+                                                  "repris_de": [x.id for x in anciens]})
+        _relancer(db, lot)
         audit.record(db, user_id, "import_ajout_referentiel", "lot_import", lot.id, None,
                      {"repris_de": [x.id for x in anciens], "ajouts": ajouts})
     db.commit()
@@ -335,14 +397,16 @@ def _remplacer_version(db: Session, user_id: int | None, lot: LotImport) -> None
 
 def analyser_feuille(db: Session, user_id: int | None, nom: str, feuille: Feuille, sha: str,
                      taille: int, refs: Refs | None = None, origine: str = "manuel",
-                     chemin: str | None = None, mouvements: bool = False) -> LotImport:
-    """`mouvements` : fichier de paie complet (envoi, dossier), pas la grille ni la fiche d'un salarié."""
+                     chemin: str | None = None, mouvements: bool = False, lu: dict | None = None) -> LotImport:
+    """`mouvements` : fichier de paie complet (envoi, dossier), pas la grille ni la fiche d'un salarié.
+    La feuille lue (avec `lu`, ex. colonnes de la paie) devient le n° 0 du journal du lot."""
     lignes, anos, stats = valider(feuille, refs or charger_refs(db), mouvements)
     lot = LotImport(fichier_nom=nom[:255], sha256=sha, taille=taille, cree_par=user_id,
-                    statut=_statut(anos), feuille=_feuille_json(feuille) | ({"mouvements": True} if mouvements else {}),
-                    origine=origine, chemin=chemin[:500] if chemin else None)
+                    statut=_statut(anos), feuille=_feuille_json(feuille) | ({"mouvements": True} if mouvements else {})
+                    | (lu or {}), origine=origine, chemin=chemin[:500] if chemin else None)
     db.add(lot)
     db.flush()
+    noter(db, lot, user_id, "lecture", lot.feuille)
     _ecrire(db, lot, lignes, anos, stats)
     audit.record(db, user_id, "import_analyse", "lot_import", lot.id, None,
                  {"statut": lot.statut, "fichier": lot.fichier_nom, "origine": origine,
@@ -417,7 +481,11 @@ def _saisie(v: str | None, numerique: bool):
     r = nombre(s) if numerique else None
     if r is None:
         return s
-    return int(r[0]) if r[0] == r[0].to_integral_value() else float(r[0])
+    d = r[0]
+    if d == d.to_integral_value():
+        return int(d)
+    f = float(d)  # même règle que _feuille_json : float seulement s'il se relit à l'identique, sinon texte
+    return f if Decimal(repr(f)) == d else str(d)
 
 
 def _lot_modifiable(db: Session, lot_id: int) -> LotImport:
@@ -434,17 +502,8 @@ def _lot_modifiable(db: Session, lot_id: int) -> LotImport:
                                                  ImportAnomalie.code.in_(CODES_FORMULE)).limit(1)):
         raise HTTPException(409, "Formules sans valeur utilisable : corriger le fichier dans Excel "
                                  "puis l'importer de nouveau.")
+    _version0(db, lot)
     return lot
-
-
-def _feuille_du_lot(lot: LotImport) -> Feuille:
-    f = lot.feuille
-    formules: dict[int, dict[int, str]] = {}
-    for n, j, t in f.get("formules", []):
-        formules.setdefault(n, {})[j] = t
-    return Feuille(f["entete_ligne"], f["entetes"], [(n, tuple(r)) for n, r in f["lignes"]],
-                   f["ligne_ignoree"], formules, f.get("departements", {}),
-                   [tuple(a) for a in f.get("avis", [])])
 
 
 # Rapport annoté : à corriger, à confirmer.
@@ -489,17 +548,17 @@ def _verifier_ajout(refs: Refs, dim: str, valeur: str, activite: str | None) -> 
     return choisie
 
 
-def _relancer(db: Session, lot: LotImport, feuille: Feuille, refs: Refs, **decisions) -> None:
-    """Relance tous les contrôles ; les décisions du lot (ajouts, lignes retirées) sont conservées."""
-    lignes, anos, stats = _controler(feuille, refs, decisions.get("ignores", lot.feuille.get("ignores", [])),
-                                     lot.feuille.get("mouvements", False))
+def _relancer(db: Session, lot: LotImport, refs: Refs | None = None) -> None:
+    """État du lot reconstruit par le rejeu de son journal, puis tous les contrôles relancés. `refs` : listes
+    du lot déjà chargées (avec les valeurs ajoutées par le journal)."""
+    etat = etat_du_lot(db, lot)
+    lot.feuille = etat
+    refs = refs or _refs_du_lot(db, lot)
+    lignes, anos, stats = _controler(_feuille_de(etat), refs, etat.get("ignores", []), etat.get("mouvements", False))
     if lot.statut == "rejete" and _statut(anos) == "pret" and db.scalar(select(LotImport.id).where(
             LotImport.sha256 == lot.sha256, LotImport.id != lot.id,
             LotImport.statut.in_(("pret", "valide")))) is not None:
         raise HTTPException(409, "Ce fichier est déjà en vérification ou importé : reprendre ce lot-là.")
-    gardees = {k: lot.feuille[k] for k in ("ajouts", "retirees", "ignores", "mois_confirme", "mouvements",
-                                         "colonnes_paie") if k in lot.feuille}
-    lot.feuille = {**_feuille_json(feuille), **gardees, **decisions}
     _ecrire(db, lot, lignes, anos, stats)
 
 
@@ -535,7 +594,7 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
     """Toutes les décisions de l'écran en une fois : valeurs ajoutées aux listes, lignes retirées, cellules
     corrigées, cellules ignorées. Simulation : renvoie les points restants sans rien écrire."""
     lot = _lot_modifiable(db, lot_id)
-    feuille = _feuille_du_lot(lot)
+    feuille = _feuille_de(lot.feuille)
     tout = {d: dict(v) for d, v in lot.feuille.get("ajouts", {}).items()}
     refs = _refs_du_lot(db, lot, montants_passes=False)  # listes seulement, pour vérifier les ajouts
     retenus = []
@@ -562,12 +621,13 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
     texte_libre = (set(ATTRIBUTS) - {"ANNÉE"}) | {REFERENCE_COLONNE, CIVILITE_COLONNE, NAISSANCE_COLONNE,
                                                     EMBAUCHE_COLONNE}
     presents = {n for n, _ in feuille.lignes}
-    traces = []
+    traces, modifs = [], [("ajout", {"dimension": a["dimension"], "valeur": (v := (a.get("valeur") or "").strip()),
+                                     "extra": tout[a["dimension"]][v]}) for a in retenus]
     for num, valeurs in corrections.items():
         if num not in presents:
             raise HTTPException(404, f"Ligne {num} introuvable")
         k = next(k for k, (n, _) in enumerate(feuille.lignes) if n == num)
-        row, avant = list(feuille.lignes[k][1]), {}
+        row, avant, cellules, saisi = list(feuille.lignes[k][1]), {}, {}, dict(valeurs)  # saisi : tapé à la main
         s0, b0 = _somme_composantes(row, cols), _montant(row, cols, BRUT)
         brut_juste = s0 is not None and b0 is not None and abs(b0 - s0) < 1
         for col, v in valeurs.items():
@@ -577,36 +637,41 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
             row += [None] * (j + 1 - len(row))
             avant[col] = _brut(row[j])
             row[j] = _saisie(v, col not in texte_libre)
+            cellules[col] = [j, row[j]]
         if brut_juste and BRUT not in valeurs and set(valeurs) & set(COMPOSANTES_BRUT) and (
                 s := _somme_composantes(row, cols)) is not None:
             # Brut Réel juste avant la correction d'une composante : il suit, sinon un nouvel écart apparaîtrait.
             avant[BRUT] = _brut(row[cols[BRUT]])
             row[cols[BRUT]] = _saisie(format(s.normalize(), "f"), True)
+            cellules[BRUT] = [cols[BRUT], row[cols[BRUT]]]
             valeurs = {**valeurs, BRUT: format(s.normalize(), "f")}
-        feuille.lignes[k] = (num, tuple(row))
         traces.append(("import_correction", {"ligne": num, **avant}, {"ligne": num, **valeurs}))
+        modifs.append(("correction", {"ligne": num, "cellules": cellules, "avant": avant, "saisi": saisi}))
     for num in retirees:
         if num not in presents:
             raise HTTPException(404, f"Ligne {num} introuvable")
-        traces.append(("import_ligne_retiree", {"ligne": num}, None))
-    feuille.lignes = [(n, r) for n, r in feuille.lignes if n not in set(retirees)]
-    # Une cellule corrigée à la main perd ses décisions passées (correction refusée, avertissement accepté) :
-    # un nouveau problème sur la valeur saisie doit se voir.
-    saisies = {f"{p}{n}|{c}" for n, v in corrections.items() for c in v for p in ("", "!")}
-    tous_ignores = sorted(set(lot.feuille.get("ignores", [])) - saisies | set(ignores))
+        r = next(r for n, r in feuille.lignes if n == num)
+        avant = {"ligne": num, **{c: _brut(r[j]) if j < len(r) else None for c, j in cols.items()}}
+        traces.append(("import_ligne_retiree", avant, None))
+        modifs.append(("ligne_retiree", {"ligne": num, "avant": avant}))
+    if ignores:
+        modifs.append(("ignore", {"cellules": list(ignores)}))
     if simuler:
-        _, anos, _ = _controler(feuille, refs, tous_ignores, lot.feuille.get("mouvements", False))
+        etat = etat_du_lot(db, lot, modifs)
+        _, anos, _ = _controler(_feuille_de(etat), refs, etat.get("ignores", []), etat.get("mouvements", False))
         db.rollback()
         return [{"ligne": a.ligne, "colonne": a.colonne, "code": a.code, "gravite": a.gravite, "valeur": a.valeur}
                 for a in anos]
-    _relancer(db, lot, feuille, refs, ajouts=tout, retirees=[*lot.feuille.get("retirees", []), *retirees],
-              ignores=tous_ignores)
+    for t, d in modifs:
+        noter(db, lot, user_id, t, d)
+    _relancer(db, lot, refs)
     for a in retenus:
         traces.append(("import_ajout_referentiel", None, a))
     for dim, valeur, cible in rattaches:
         if not db.scalar(select(RefAlias.id).where(RefAlias.dimension == dim,
                                                    RefAlias.alias_norm == norm(valeur))):
             db.add(RefAlias(dimension=dim, alias_norm=norm(valeur), cible_id=cible.id))
+        noter(db, lot, user_id, "rattachement", {"dimension": dim, "valeur": valeur, "cible": cible.libelle})
         traces.append(("import_rattachement", None,
                        {"dimension": dim, "valeur": valeur, "cible": cible.libelle}))
     if ignores:
@@ -676,7 +741,7 @@ def corriger_ligne(db: Session, user_id: int, lot_id: int, num: int,
     """Corrige des cellules d'une ligne du fichier puis relance tous les contrôles (doublons,
     noms proches… dépendent des autres lignes). Rien n'est écrit hors du lot."""
     lot = _lot_modifiable(db, lot_id)
-    feuille = _feuille_du_lot(lot)
+    feuille = _feuille_de(lot.feuille)
     k = next((k for k, (n, _) in enumerate(feuille.lignes) if n == num), None)
     if k is None:
         raise HTTPException(404, "Ligne introuvable")
@@ -684,16 +749,17 @@ def corriger_ligne(db: Session, user_id: int, lot_id: int, num: int,
     cols = colonnes(feuille.entetes, refs)
     texte_libre = (set(ATTRIBUTS) - {"ANNÉE"}) | {REFERENCE_COLONNE, CIVILITE_COLONNE, NAISSANCE_COLONNE,
                                                     EMBAUCHE_COLONNE}
-    row, avant = list(feuille.lignes[k][1]), {}
+    row, avant, cellules = list(feuille.lignes[k][1]), {}, {}
     for col, v in valeurs.items():
         j = cols.get(col)
         if j is None:
             raise HTTPException(422, f"Colonne « {col} » absente du fichier")
         row += [None] * (j + 1 - len(row))
-        avant[col] = row[j]
+        avant[col] = _brut(row[j])
         row[j] = _saisie(v, col not in texte_libre)
-    feuille.lignes[k] = (num, tuple(row))
-    _relancer(db, lot, feuille, refs)
+        cellules[col] = [j, row[j]]
+    noter(db, lot, user_id, "correction", {"ligne": num, "cellules": cellules, "avant": avant, "saisi": valeurs})
+    _relancer(db, lot, refs)
     audit.record(db, user_id, "import_correction", "lot_import", lot.id,
                  {"ligne": num, **avant}, {"ligne": num, **valeurs})
     db.commit()
@@ -718,8 +784,10 @@ def ajouter_referentiel(db: Session, user_id: int, lot_id: int, dimension: str, 
     refs = _refs_du_lot(db, lot)
     choisie = _verifier_ajout(refs, dimension, valeur, activite)
     ajouts = {d: dict(v) for d, v in lot.feuille.get("ajouts", {}).items()}
-    ajouts.setdefault(dimension, {})[valeur] = choisie if dimension == "poste" else type_site
-    _relancer(db, lot, _feuille_du_lot(lot), _refs_du_lot(db, lot, ajouts), ajouts=ajouts)
+    extra = choisie if dimension == "poste" else type_site
+    ajouts.setdefault(dimension, {})[valeur] = extra
+    noter(db, lot, user_id, "ajout", {"dimension": dimension, "valeur": valeur, "extra": extra})
+    _relancer(db, lot, _refs_du_lot(db, lot, ajouts))
     audit.record(db, user_id, "import_ajout_referentiel", "lot_import", lot.id, None,
                  {"dimension": dimension, "valeur": valeur, "type_site": type_site,
                   **({"activite": choisie} if dimension == "poste" else {})})
@@ -730,18 +798,51 @@ def ajouter_referentiel(db: Session, user_id: int, lot_id: int, dimension: str, 
 def retirer_ligne(db: Session, user_id: int, lot_id: int, num: int) -> LotImport:
     """Retire une ligne du lot (doublon…) ; le fichier d'origine n'est pas touché."""
     lot = _lot_modifiable(db, lot_id)
-    feuille = _feuille_du_lot(lot)
+    feuille = _feuille_de(lot.feuille)
     ligne = next((r for n, r in feuille.lignes if n == num), None)
     if ligne is None:
         raise HTTPException(404, "Ligne introuvable")
-    feuille.lignes = [(n, r) for n, r in feuille.lignes if n != num]
     refs = _refs_du_lot(db, lot)
     avant = {"ligne": num, **{c: _brut(ligne[j]) if j < len(ligne) else None
                               for c, j in colonnes(feuille.entetes, refs).items()}}
-    _relancer(db, lot, feuille, refs, retirees=[*lot.feuille.get("retirees", []), num])
+    noter(db, lot, user_id, "ligne_retiree", {"ligne": num, "avant": avant})
+    _relancer(db, lot, refs)
     audit.record(db, user_id, "import_ligne_retiree", "lot_import", lot.id, avant, None)
     db.commit()
     return lot
+
+
+def annuler_modification(db: Session, user_id: int, lot_id: int, ordre: int) -> LotImport:
+    """Annule une modification du lot en ajoutant une ligne « annulation » au journal (rien n'est effacé),
+    puis reconstruit l'état et relance les contrôles."""
+    lot = _lot_modifiable(db, lot_id)
+    modifs = _journal(db, lot)
+    cible = next((m for m in modifs if m.ordre == ordre), None)
+    if cible is None:
+        raise HTTPException(404, "Modification introuvable")
+    if cible.type not in journal.ANNULABLES:
+        raise HTTPException(422, "Cette modification ne s'annule pas"
+                            + (" ici : défaire le rattachement dans Paramétrage." if cible.type == "rattachement"
+                               else "."))
+    if ordre in journal.annulees([(m.ordre, m.type, m.donnees, m.annule) for m in modifs]):
+        raise HTTPException(409, "Modification déjà annulée")
+    noter(db, lot, user_id, "annulation", {"type": cible.type}, annule=ordre)
+    _relancer(db, lot)
+    audit.record(db, user_id, "import_modification_annulee", "lot_import", lot.id, None,
+                 {"ordre": ordre, "type": cible.type})
+    db.commit()
+    return lot
+
+
+def modifications(db: Session, lot_id: int) -> list[dict]:
+    """Journal du lot, du plus ancien au plus récent. La lecture (n° 0) est résumée (nombre de lignes)."""
+    lot = _get_lot(db, lot_id)
+    modifs = _journal(db, lot)
+    hors = journal.annulees([(m.ordre, m.type, m.donnees, m.annule) for m in modifs])
+    return [{"ordre": m.ordre, "type": m.type,
+             "donnees": {"lignes": len(m.donnees.get("lignes", []))} if m.type == "lecture" else m.donnees,
+             "annule": m.annule, "annulee": m.ordre in hors, "auteur": m.auteur,
+             "cree_le": m.cree_le.isoformat() if m.cree_le else None} for m in modifs]
 
 
 def _montant(row, cols, col) -> Decimal | None:

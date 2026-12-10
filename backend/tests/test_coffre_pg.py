@@ -36,12 +36,16 @@ def test_immuable_apres_migration(db):
     Base.metadata.drop_all(engine)
     with engine.begin() as c:
         c.execute(text("DROP FUNCTION IF EXISTS fichier_source_immuable()"))
+        c.execute(text("DROP FUNCTION IF EXISTS import_modification_immuable()"))
         c.execute(text("DROP TABLE IF EXISTS alembic_version"))
     cfg = Config("alembic.ini")
     command.upgrade(cfg, "head")
     try:
         _verifier_immuable()
+        with engine.connect() as c:  # journal des lots : mêmes déclencheurs que le coffre
+            assert c.execute(text("SELECT count(*) FROM pg_trigger WHERE tgname LIKE 'import_modification_immuable%'")
+                             ).scalar() == 2
     finally:
         command.downgrade(cfg, "base")
     with engine.connect() as c:
-        assert c.execute(text("SELECT count(*) FROM pg_proc WHERE proname = 'fichier_source_immuable'")).scalar() == 0
+        assert c.execute(text("SELECT count(*) FROM pg_proc WHERE proname LIKE '%_immuable'")).scalar() == 0

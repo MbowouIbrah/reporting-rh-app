@@ -307,6 +307,17 @@ def test_composante_corrigee_le_brut_reel_suit(make_client):
     assert c.get(f"{API}/imports/{lot['id']}/lignes/2").json()["brut"]["Brut Réel"] == "1200"
 
 
+def test_brut_reel_qui_suit_garde_son_point_ignore(make_client, db):
+    from app.models.imports import LotImport
+    c = make_client(ADMIN)
+    lot = up(c, [ligne(**{"Salaire brut garantie": 1000, "Bonus": 2000, "Brut Réel": 3000})]).json()
+    u = f"{API}/imports/{lot['id']}/decisions"
+    c.post(u, json={"ignores": ["2|Brut Réel"]})
+    assert c.post(u, json={"lignes": {"2": {"Bonus": "200"}}}).status_code == 200
+    db.expire_all()
+    assert "2|Brut Réel" in db.get(LotImport, lot["id"]).feuille["ignores"]
+
+
 def test_brut_reel_deja_faux_n_est_pas_recalcule(make_client):
     c = make_client(ADMIN)
     lot = up(c, [ligne(**{"Salaire brut garantie": 1000, "Bonus": 200, "Brut Réel": 5000})]).json()
