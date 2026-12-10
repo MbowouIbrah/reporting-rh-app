@@ -278,8 +278,12 @@ async function parcoursAdmin(page) {
   cocher('N2-1 Le site de présentation répond et la connexion fonctionne', true)
 
   // Résumé + cloche
-  await ouvrir(page, 'Résumé', null, 'RÉSUMÉ DES INDICATEURS')
-  await montrer(page, page.locator('main'), 'Résumé : les indicateurs clés du mois', 2200)
+  await ouvrir(page, 'Budget réalisé', null, 'BUDGET RÉALISÉ')
+  await montrer(page, page.locator('main'), 'Budget réalisé : les indicateurs clés du mois', 2200)
+  // N2-3 : le ratio front / back office est passé de la Répartition des charges au Budget réalisé.
+  const fb = page.locator('.ratio-fb').first()
+  await fb.waitFor({ timeout: 20000 }).catch(() => {})
+  cocher('N2-3 Ratio front / back office (Budget réalisé)', await montrer(page, fb, 'N2-3 Front office : ratio par employé front office', 3200))
   await parcourirPage(page, 3)
   await controler(page, 'Résumé')
   await capture(page, 'resume')
@@ -296,31 +300,55 @@ async function parcoursAdmin(page) {
     await attente(400)
   } else cocher('N2-10 Cloche de notifications', false, 'bouton absent')
 
-  // Répartition des charges (carte Total : reporting global et répartitions)
-  if (await ouvrir(page, 'Répartition des charges', menu(page, 'Répartition des charges'), '1. Reporting global')) {
+  // Répartition des charges : moyeu à cartes (types, sites, services, marques, coût par vente, effectifs),
+  // chaque carte ouvre un tableau de l'axe, dépliable sur place (ligne, activité, personnes).
+  if (await ouvrir(page, 'Répartition des charges', menu(page, 'Répartition des charges'), 'RÉPARTITION DES CHARGES')) {
+    await page.locator('a.tuile').first().waitFor({ timeout: 20000 }).catch(() => {})
     await controler(page, 'Répartition des charges')
-    await montrer(page, page.getByText('Période', { exact: true }).locator('xpath=ancestor::*[.//select or .//button][1]'), 'Filtres : période, comparaison, service, site, activité…', 2200)
+    await montrer(page, page.locator('a.tuile').first().locator('xpath=..'), 'Les cartes : un axe chacune, cliquer pour le détail', 2400)
     await capture(page, 'charges')
-    const sites = page.getByText('2. Répartition par site').first()
-    cocher('N2-6 Détail par site présenté comme les services', await montrer(page, sites.locator('xpath=ancestor::*[.//table][1]'), 'N2-6 Sites présentés comme les services (mêmes colonnes, totaux)', 3000))
-    const masse = page.locator('table.repartition tr.activite td.masse .part-badge').first()
-    cocher('N2-4 Parts de masse sur les activités (colonne Part du groupe masse)', await montrer(page, masse, 'N2-4 Part de la masse : badge dans la colonne Part, groupe Masse salariale', 2400))
-    const effectif = page.locator('table.repartition tr.activite td:not(.masse) .part-badge').first()
-    cocher('N2-4 Parts d’effectif sur les activités (colonne Part du groupe effectif)', await montrer(page, effectif, 'N2-4 Part de l’effectif : sur la même ligne, à comparer à la masse', 2400))
-    const deplier = page.locator('table.repartition button.deplier').first()
-    if (await deplier.count()) {
-      await deplier.click()
-      cocher('Remarque 3 : activité dépliée par contrat', await montrer(page, page.locator('table.repartition tr.contrat').first(), 'Détail par contrat de l’activité', 2400))
-      await deplier.click()
-    } else cocher('Remarque 3 : activité dépliée par contrat', false, 'aucune activité dépliable')
-    const globale = page.locator('.part-globale').first()
-    cocher('N2-4 Parts globales (masse, effectif) sous le nom du site / service', await montrer(page, globale.locator('xpath=..'), 'N2-4 Part du site dans la masse et l’effectif globaux', 2600))
-    await capture(page, 'parts-effectif')
-    const chariot = page.locator('table').getByText('SAV Chariot').first()
-    cocher('N2-7 Service SAV Chariot présent dans les tableaux', await montrer(page, chariot, 'N2-7 Nouveau service : SAV Chariot', 2400), (await chariot.count()) ? '' : 'pas de ligne ce mois-ci')
-    const fb = page.getByText('Front / Back office').first()
-    cocher('N2-3 Ratio front / back office (Répartition des charges)', await montrer(page, fb.locator('xpath=..'), 'N2-3 Ratio front office / back office, en pourcentage', 3200))
-    await capture(page, 'front-back')
+    const axe = async (k, titre) => {
+      const carte = page.locator(`a[href*="#${k}"]`).first()
+      if (!(await carte.count())) return null
+      await cliquer(page, carte)
+      const table = page.locator('#contenu table').first()
+      await table.waitFor({ timeout: 20000 }).catch(() => {})
+      await controler(page, `Répartition des charges : ${titre}`)
+      return table
+    }
+    const retour = async () => { await page.goBack(); await page.locator('a.tuile').first().waitFor({ timeout: 20000 }).catch(() => {}) }
+    const entetes = async (t) => (await t.locator('thead th').allTextContents()).map((x) => x.trim().split(/\s/)[0])
+    const sites = await axe('site', 'Sites')
+    let colSites = []
+    if (sites) {
+      colSites = await entetes(sites)
+      cocher('N2-4 Part des charges et effectif par site (colonnes Part, Effectif)', colSites.includes('Part') && colSites.includes('Effectif'), colSites.join(' | '))
+      const depli = page.locator('#contenu button.depli-ligne').first()
+      if (await depli.count()) {
+        await cliquer(page, depli)
+        await attente(800)
+        cocher('Remarque 3 : ligne dépliée sur place (détail par activité)', await montrer(page, page.locator('#contenu tr.niv1').first(), 'Détail de la ligne, sur place', 2400))
+        await cliquer(page, depli)
+      } else cocher('Remarque 3 : ligne dépliée sur place', false, 'aucune ligne dépliable')
+      await capture(page, 'charges-sites')
+      await retour()
+    } else cocher('N2-6 Carte Sites', false, 'absente')
+    const services = await axe('service', 'Services')
+    if (services) {
+      const colServ = await entetes(services)
+      cocher('N2-6 Sites présentés comme les services (mêmes colonnes)', colSites.length > 0 && colSites.slice(1).join() === colServ.slice(1).join(), `${colServ.join(' | ')}`)
+      const chariot = page.locator('#contenu table').getByText('SAV Chariot').first()
+      cocher('N2-7 Service SAV Chariot présent dans les tableaux', await montrer(page, chariot, 'N2-7 Nouveau service : SAV Chariot', 2400), (await chariot.count()) ? '' : 'pas de ligne sur la période')
+      await capture(page, 'charges-services')
+      await retour()
+    } else cocher('N2-6 Carte Services', false, 'absente')
+    const effectifs = await axe('eff', 'Effectifs')
+    if (effectifs) {
+      const colEff = await entetes(effectifs)
+      cocher('N2-4 Part de l’effectif par service (vue Effectifs, colonne Part)', colEff.includes('Part'), colEff.join(' | '))
+      await capture(page, 'charges-effectifs')
+      await retour()
+    } else cocher('N2-4 Carte Effectifs', false, 'absente')
   }
 
   // Graphes + export Excel
@@ -329,8 +357,14 @@ async function parcoursAdmin(page) {
     await parcourirPage(page, 4)
     await controler(page, 'Graphes')
     await capture(page, 'graphes')
-    const excel = page.getByRole('button', { name: /Graphes modifiables \(Excel\)/ })
-    if (await excel.count()) {
+    const exporter = page.getByRole('button', { name: 'Exporter', exact: true })
+    if (await exporter.count()) {
+      await cliquer(page, exporter)
+      await cliquer(page, page.getByRole('button', { name: /Graphiques dynamiques/ }))
+      const coche = page.locator('main input[type=checkbox]').first()
+      await coche.waitFor({ timeout: 10000 }).catch(() => {})
+      if (await coche.count()) await coche.check().catch(() => {})
+      const excel = page.getByRole('group', { name: 'Export des graphiques dynamiques' }).getByRole('button', { name: /^Exporter \d+ graphe/ })
       await montrer(page, excel, 'N2-2 Graphiques exportés dans Excel, modifiables et copiables dans PowerPoint', 2600)
       const t0 = Date.now()
       const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), cliquer(page, excel)])
@@ -342,7 +376,7 @@ async function parcoursAdmin(page) {
       const contenu = readFileSync(chemin).toString('latin1')
       const graphiques = (contenu.match(/xl\/charts\/chart\d+\.xml/g) || []).length
       cocher('N2-2 Export Excel avec graphiques natifs', graphiques > 0, `${dl.suggestedFilename()}, ${new Set(contenu.match(/xl\/charts\/chart\d+\.xml/g) || []).size} graphique(s)`)
-    } else cocher('N2-2 Bouton « Graphes modifiables (Excel) »', false, 'absent')
+    } else cocher('N2-2 Bouton « Exporter » (graphiques dynamiques)', false, 'absent')
   }
 
   // Administration : accueil à cartes et fil d'Ariane, sans menu latéral ; chaque page s'ouvre par son adresse.
@@ -351,15 +385,21 @@ async function parcoursAdmin(page) {
     await capture(page, 'admin-accueil')
   }
   await page.goto(`${URL}/admin/donnees`)
-  if (await ouvrir(page, 'Administration : Données', null, 'Renseigner des données')) {
+  if (await ouvrir(page, 'Administration : Données', null, 'Importer, saisir et corriger les chiffres de chaque mois.')) {
     await controler(page, 'Administration : Données')
     await capture(page, 'admin-donnees')
   }
   await page.goto(`${URL}/admin/saisie`)
-  if (await ouvrir(page, 'Renseigner des données', null, 'Tous les fichiers reçus par le dossier de paie')) {
+  if (await ouvrir(page, 'Renseigner des données', null, /Données du mois/)) {
     await controler(page, 'Renseigner des données')
     // La liste de tous les fichiers reçus est repliée sous le tableau du mois.
     const tous = page.locator('details.dossier-tous')
+    // En mode dépôt (IMPORT_MODE=depot), pas de dossier de paie lu par l'appli : points sans objet.
+    if (!(await tous.count())) {
+      cocher('N2-10 Import par dossier : fichiers reçus listés', null, 'mode dépôt : pas de dossier de paie')
+      cocher('N2-8 Ligne sans matricule signalée', null, 'mode dépôt : pas de dossier de paie')
+      cocher('N2-10 Choix « Rattacher »', null, 'mode dépôt : pas de dossier de paie')
+    } else {
     if ((await tous.count()) && (await tous.getAttribute('open')) === null) await cliquer(page, tous.locator('summary'))
     const dossier = page.getByRole('region', { name: 'Fichiers reçus par le dossier de paie' })
     cocher('N2-10 Import par dossier : fichiers reçus par le dossier de paie listés', await montrer(page, dossier, 'N2-10 L’appli lit seule le dossier de paie : chaque fichier, son état, ses problèmes', 3400))
@@ -378,6 +418,7 @@ async function parcoursAdmin(page) {
     } else {
       cocher('N2-8 Ligne sans matricule signalée', null, 'aucun fichier dans le dossier')
       cocher('N2-10 Choix « Rattacher »', null, 'aucun fichier dans le dossier')
+    }
     }
   }
 
@@ -426,8 +467,9 @@ async function parcoursAdmin(page) {
       await attente(1200)
       await controler(page, 'Utilisateurs, fiche')
       const provisoire = page.getByText('Provisoire', { exact: true }).first()
-      cocher('N2-5 Compte invité : mot de passe provisoire à changer (statut affiché)', await montrer(page, provisoire, 'N2-5 Lien de connexion à usage unique ; mot de passe à choisir à la 1re connexion', 3000),
-        (await provisoire.count()) ? '' : 'aucun compte au statut Provisoire')
+      cocher('N2-5 Compte invité : mot de passe provisoire à changer (statut affiché)',
+        (await provisoire.count()) ? await montrer(page, provisoire, 'N2-5 Lien de connexion à usage unique ; mot de passe à choisir à la 1re connexion', 3000) : null,
+        (await provisoire.count()) ? '' : 'aucun compte au statut Provisoire dans cette base')
       await montrer(page, page.getByText(/Equipment|Winpart|Périmètre|Portée/).first(), 'N2-9 Le 2e DOP ne voit que Equipment et Winpart', 2600)
       await capture(page, 'utilisateur')
     }
@@ -459,8 +501,10 @@ async function liensPublics(page) {
 
 async function parcoursDop(page) {
   if (!(await connexion(page, 'dop.equipment', 'DOP Equipment'))) return
-  if (await ouvrir(page, 'Répartition des charges (DOP Equipment)', menu(page, 'Répartition des charges'), '1. Reporting global')) {
-    const services = await page.locator('table').first().evaluate(() => document.body.innerText)
+  if (await ouvrir(page, 'Répartition des charges (DOP Equipment)', menu(page, 'Répartition des charges'), 'RÉPARTITION DES CHARGES')) {
+    const carte = page.locator('a[href*="#service"]').first()
+    if (await carte.count()) { await cliquer(page, carte); await page.locator('#contenu table').first().waitFor({ timeout: 20000 }).catch(() => {}) }
+    const services = await page.locator('main').first().innerText()
     const interdits = ['Commerce VN', 'Administration'].filter((s) => services.includes(s))
     const service = page.locator('xpath=//label[normalize-space(text()[1])="Service"]/select').first()
     const options = (await service.count()) ? await service.locator('option').allTextContents() : []

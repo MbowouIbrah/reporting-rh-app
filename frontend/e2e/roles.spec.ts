@@ -11,7 +11,23 @@ async function connecter(page: Page, email: string) {
 
 const onglets = (page: Page) => page.getByRole('navigation', { name: 'Rapports' }).getByRole('link')
 
-const BASE_ONGLETS = ['Résumé', 'Graphes', 'Répartition des charges', 'Individuel']
+const titreCharges = (page: Page) => page.getByRole('heading', { name: 'RÉPARTITION DES CHARGES' })
+/** Filtre Service (liste à cocher) : ouvre le menu, renvoie les libellés des valeurs proposées (hors « Tout … »). */
+async function services(page: Page) {
+  const bouton = page.getByRole('button', { name: /^Service/ })
+  if (!(await bouton.isVisible())) {
+    // Filtre non affiché : le cocher dans le menu « Filtres » (choix mémorisé pour le compte).
+    await page.getByRole('button', { name: /^Filtres/ }).click()
+    await page.getByRole('group', { name: /^Filtres/ }).getByRole('checkbox', { name: 'Service', exact: true }).check()
+    await page.keyboard.press('Escape')
+  }
+  await bouton.click()
+  const cases = page.getByRole('group', { name: 'Service' }).locator('.multi-liste label')
+  await expect(cases.first()).toBeVisible()
+  return cases.filter({ hasNotText: /^Tout / })
+}
+
+const BASE_ONGLETS = ['Budget réalisé', 'Graphes', 'Répartition des charges', 'Individuel']
 for (const email of [courriel('admin'), courriel('drh')]) {
   test(`${email} : onglets, marge visible, contrôles OK`, async ({ page }) => {
     await connecter(page, email)
@@ -20,18 +36,18 @@ for (const email of [courriel('admin'), courriel('drh')]) {
     )
     await expect(page.locator('.tuile .micro', { hasText: /^Marge$/ }).first()).toBeVisible()
     await page.getByRole('link', { name: 'Répartition des charges' }).click()
-    await expect(page.getByRole('heading', { name: '1. Reporting global' })).toBeVisible()
-    await expect(page.getByText('5. Répartition par nature de contrat')).toBeVisible()
+    await expect(titreCharges(page)).toBeVisible()
+    await expect(page.locator('a.tuile').first()).toBeVisible()
   })
 }
 
 test('lecteur de périmètre : ni Individuel, ni marge, services limités', async ({ page }) => {
   await connecter(page, courriel('dps.equipment'))
-  await expect(onglets(page)).toHaveText(['Résumé', 'Graphes', 'Répartition des charges'])
+  await expect(onglets(page)).toHaveText(['Budget réalisé', 'Graphes', 'Répartition des charges'])
   await expect(page.locator('.tuile .micro', { hasText: /^Marge$/ })).toHaveCount(0)
   await page.getByRole('link', { name: 'Répartition des charges' }).click()
-  const services = page.getByLabel('Service').locator('option')
-  await expect(services).toHaveText(['Tous', 'SAV PL'])
+  await expect(await services(page)).toHaveText(['SAV PL'])
+  await page.keyboard.press('Escape')
   await page.goto('individuel')
   // Page non accordée : renvoi vers le résumé, sans page d'erreur
   await expect(page).toHaveURL(/resume$/)
@@ -41,7 +57,7 @@ test('lecteur de périmètre : ni Individuel, ni marge, services limités', asyn
 test('directeur commercial VN : seul son service', async ({ page }) => {
   await connecter(page, courriel('dir.commercial.vn'))
   await page.getByRole('link', { name: 'Répartition des charges' }).click()
-  await expect(page.getByLabel('Service').locator('option')).toHaveText(['Tous', 'Commerce VN'])
+  await expect(await services(page)).toHaveText(['Commerce VN'])
 })
 
 // Règle actuelle : les filtres sont communs à toutes les pages (la période choisie sur la répartition des charges
@@ -53,22 +69,28 @@ test('filtres partagés entre pages', async ({ page }) => {
   await page.getByRole('button', { name: 'janvier 2026' }).click()
   await page.getByRole('button', { name: 'OK' }).click()
   await expect(page).toHaveURL(/periode=/)
-  const service = () => page.getByRole('combobox', { name: 'Service' })
-  const libelle = (await service().locator('option').nth(1).textContent())!
-  await service().selectOption(libelle)
+  const periode = (await page.getByRole('button', { name: /^Période/ }).textContent())!.trim()
+  expect(periode).toMatch(/janv/i)
+  const valeurs = await services(page)
+  const libelle = (await valeurs.first().textContent())!.trim()
+  await page.getByRole('group', { name: 'Service' }).getByRole('checkbox', { name: /^Tout / }).click()
+  await page.getByRole('group', { name: 'Service' }).getByRole('checkbox', { name: libelle, exact: true }).click()
+  await page.keyboard.press('Escape')
+  const filtre = page.getByRole('button', { name: new RegExp(`^Service\\W+${libelle}$`) })
+  await expect(filtre).toBeVisible()
   await page.getByRole('link', { name: 'Graphes' }).click()
   await expect(page).toHaveURL(/graphes/)
-  await expect(service()).toHaveValue(libelle)
+  await expect(filtre).toBeVisible()
   await page.getByRole('link', { name: 'Répartition des charges' }).click()
-  await expect(service()).toHaveValue(libelle)
-  await expect(page.getByRole('button', { name: /^Période/ })).toContainText(/Janvier\s*2026/)
+  await expect(filtre).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Période/ })).toHaveText(periode)
 })
 
 test('access token supprimé : rattrapé par le refresh', async ({ page, context }) => {
   await connecter(page, courriel('admin'))
   await context.clearCookies({ name: 'access_token' })
   await page.getByRole('link', { name: 'Répartition des charges' }).click()
-  await expect(page.getByRole('heading', { name: '1. Reporting global' })).toBeVisible()
+  await expect(titreCharges(page)).toBeVisible()
 })
 
 test('fiche individuelle puis déconnexion', async ({ page }) => {
@@ -77,7 +99,7 @@ test('fiche individuelle puis déconnexion', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Reporting individuel' })).toBeVisible()
   await page.getByRole('combobox', { name: 'Employé' }).fill('E1')
   await page.getByRole('listbox', { name: 'Employés' }).getByRole('option').first().click()
-  await expect(page.getByText('Employé retenu : Ann')).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Employé' })).toHaveValue('Ann (E1)')
   await page.getByRole('button', { name: 'Profil' }).click()
   await expect(page.locator('#profil-menu').getByText(courriel('drh'))).toBeVisible()
   await page.getByRole('button', { name: 'Déconnexion' }).click()

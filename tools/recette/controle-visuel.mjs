@@ -83,6 +83,9 @@ async function reglerCarte(page, carte) {
   if (!(await radios.count())) return { titre, regle: false, motif: 'aucune solution proposée' }
   const preselection = (await carte.locator('fieldset.choix input[type=radio]:checked').count()) > 0
   if (!preselection) await radios.first().check()
+  // Fichier jugé incomplet : l'écran présélectionne l'oubli, qui bloque l'intégration ; la recette confirme la sortie.
+  const sortie = carte.locator('fieldset.choix label.opt', { hasText: 'Confirmer la sortie' }).locator('input[type=radio]')
+  if (await carte.locator('fieldset.choix label.opt:has(input[type=radio]:checked)', { hasText: 'Signaler un oubli' }).count() && await sortie.count()) await sortie.first().check()
   const option = carte.locator('fieldset.choix label.opt:has(input[type=radio]:checked)').first()
   const libelle = norm(await option.locator('.lib').innerText().catch(() => ''))
   const liste = option.locator('select')
@@ -223,7 +226,21 @@ async function main() {
     } else {
       await integrer.click()
       const ecranIntegration = page.getByRole('heading', { name: /^INTÉGRATION —/ })
-      const vu = await ecranIntegration.waitFor({ timeout: 120000 }).then(() => true, () => false)
+      // La simulation de l'intégration peut faire apparaître des points non bloquants : l'écran demande un second clic.
+      const nouveaux = page.getByText(/ont fait apparaître \d+ nouveaux? points?/)
+      let vu = await Promise.race([
+        ecranIntegration.waitFor({ timeout: 120000 }).then(() => true, () => false),
+        nouveaux.waitFor({ timeout: 120000 }).then(() => 'nouveaux', () => false),
+      ])
+      if (vu === 'nouveaux') {
+        note(`  ${norm(await nouveaux.innerText())} (état : ${await etatControle(page)})`)
+        await capturer(page, 'nouveaux-points')
+        if (await integrer.isDisabled()) vu = false
+        else {
+          await integrer.click()
+          vu = await ecranIntegration.waitFor({ timeout: 120000 }).then(() => true, () => false)
+        }
+      }
       if (!vu) {
         note(`  écran d’intégration non atteint : ${await etatControle(page)}`)
         ecarts.push('écran d’intégration non atteint')
