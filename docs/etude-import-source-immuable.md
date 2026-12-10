@@ -98,8 +98,8 @@ Types couverts (tout ce qui change le résultat) : correction de cellule, ligne 
 
 ## 8. Points à trancher
 
-- Durée de conservation des originaux (règle du client sur les données de paie).
-- Copie disque en plus de la base : oui / non (recommandation : non, base seule).
+- Durée de conservation des originaux : **tranché le 10/12, sans limite (preuve), archivage par année.**
+- Copie disque en plus de la base : **tranché le 10/12, non (base seule) ; archivage par année dans l’application.**
 
 ## 9. Tranche 2 : conception retenue (2026-12-10)
 
