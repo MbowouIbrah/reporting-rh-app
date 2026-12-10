@@ -297,7 +297,6 @@ async function ouvrir(page, ecran, { menu, url, attendu }) {
 }
 
 const menuHaut = (page, nom) => page.locator('header').getByRole('link', { name: nom, exact: true })
-const menuAdmin = (page, nom) => page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: nom, exact: true })
 
 async function connexionNavigateur(page, admin) {
   await page.goto(`${URL}/login`)
@@ -405,15 +404,18 @@ async function parcourirEcrans(page, phase) {
     ['Graphes', menuHaut(page, 'Graphes'), null],
     ['Répartition des charges', menuHaut(page, 'Répartition des charges'), 'Types de charge'],
     ['Individuel', menuHaut(page, 'Individuel'), null],
-    ['Administration : Données', menuHaut(page, 'Administration'), null],
-    ['Administration : Employés', menuAdmin(page, 'Employés'), null],
-    ['Administration : Sites, services et colonnes', menuAdmin(page, 'Sites, services et colonnes'), null],
-    ['Administration : Correspondance de la paie', menuAdmin(page, 'Correspondance de la paie'), null],
-    ['Administration : Utilisateurs', menuAdmin(page, 'Utilisateurs'), null],
+    // Administration : accueil à cartes et fil d'Ariane, sans menu latéral ; chaque page s'ouvre par son adresse.
+    ['Administration : accueil', '/admin', 'Renseigner des données'],
+    ['Administration : Données', '/admin/donnees', null],
+    ['Administration : Employés', '/admin/employes', null],
+    ['Administration : Sites', '/admin/sites', null],
+    ['Administration : Correspondance de la paie', '/admin/correspondance', null],
+    ['Administration : Utilisateurs', '/admin/utilisateurs', null],
   ]
   for (const [ecran, menu, attendu] of ecrans) {
-    if (!(await menu.count())) { cocher(`${phase} : ${ecran}`, false, 'entrée de menu absente'); continue }
-    const ok = await ouvrir(page, ecran, { menu, attendu })
+    const url = typeof menu === 'string' ? menu : null
+    if (!url && !(await menu.count())) { cocher(`${phase} : ${ecran}`, false, 'entrée de menu absente'); continue }
+    const ok = await ouvrir(page, ecran, url ? { url, attendu } : { menu, attendu })
     const texte = await textePrincipal(page)
     const alerte = norm(await page.getByRole('alert').first().innerText().catch(() => ''))
     cocher(`${phase} : ${ecran} affiché`, ok && !alerte, alerte || '')
@@ -440,7 +442,11 @@ async function ouvrirSaisie(page) {
   await page.goto(`${URL}/admin`)
   await page.getByRole('link', { name: 'Renseigner des données' }).click()
   await page.getByRole('heading', { name: 'RENSEIGNER DES DONNÉES' }).waitFor({ timeout: 20000 })
-  await page.getByRole('region', { name: 'Fichiers reçus par le dossier de paie' }).waitFor({ timeout: 20000 })
+  // La liste de tous les fichiers reçus est repliée sous le tableau du mois.
+  const tous = page.locator('details.dossier-tous')
+  await tous.waitFor({ timeout: 20000 })
+  if ((await tous.getAttribute('open')) === null) await tous.locator('summary').click()
+  await page.getByRole('region',{ name: 'Fichiers reçus par le dossier de paie' }).waitFor({ timeout: 20000 })
   await page.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {})
 }
 

@@ -1,7 +1,7 @@
 import { expect, type APIRequestContext, type Page, test } from '@playwright/test'
 import { ADMIN, choisirPeriode, connecter, lireJson } from './outils'
 
-// Mois de travail : juillet 2026 existe (import du spec 10) ; septembre reste vide, il sert au brouillon.
+// Mois de travail : juillet 2026 existe (import du spec 10).
 const ANNEE = 2026
 const JUILLET = 7
 
