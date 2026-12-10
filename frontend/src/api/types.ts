@@ -77,6 +77,8 @@ export interface Me {
   doit_changer_mdp: boolean
   /** « dossier » : les fichiers de paie arrivent par le dossier, plus de dépôt manuel. */
   import_mode: 'depot' | 'dossier'
+  /** Fuseau des heures affichées (réglage serveur FUSEAU). */
+  fuseau?: string
 }
 
 export interface Periode {

@@ -54,6 +54,7 @@ services:
       IMPORT_DIR: /data/import
       IMPORT_SCAN_MINUTES: ${IMPORT_SCAN_MINUTES:-30}
       IMPORT_MODE: ${IMPORT_MODE:-depot}
+      FUSEAU: ${FUSEAU:-Africa/Douala}
       IMPORT_SCRUTATION_SECONDES: ${IMPORT_SCRUTATION_SECONDES:-0}
     # Dossier de dépôt de la paie, en lecture-écriture : chaque fichier reçu est rangé en base puis retiré.
     volumes:

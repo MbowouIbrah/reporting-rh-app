@@ -65,7 +65,9 @@ export default function ModificationsLot({ lotId, journal, erreur, onRelire, ouv
     <Volet titre="Modifications du fichier" valeur={journal ? nbActives(journal) : '…'}
       resume="ce qui a changé depuis la lecture, du plus ancien au plus récent" ouvert={ouvert} onOuvrir={onOuvrir}>
       {envoi.erreur && <p className="champ-erreur" role="alert">{envoi.erreur}</p>}
-      {!journal ? (erreur ? <Etat type={etatErreur(erreur)} onRetry={onRelire} /> : <Etat type="chargement" />)
+      {/* Erreur affichée même avec un journal déjà lu : une relecture ratée ne passe pas inaperçue. */}
+      {erreur ? <Etat type={etatErreur(erreur)} onRetry={onRelire} /> : null}
+      {!journal ? (erreur ? null : <Etat type="chargement" />)
         : journal.length === 0 ? <p className="note">Aucune modification enregistrée pour ce fichier.</p> : (
       <table className="dense">
         <thead>

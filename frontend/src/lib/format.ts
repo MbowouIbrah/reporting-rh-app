@@ -186,12 +186,15 @@ export const largeurEntete = (t: string) => {
   return Math.round(meilleur * 9.6 + 14)
 }
 
-/** Fuseau des heures affichées : celui du serveur (réglage FUSEAU), quel que soit le poste. */
-export const FUSEAU = 'Africa/Douala'
+/** Fuseau des heures affichées : celui du serveur (réglage FUSEAU, reçu avec le profil), quel que soit le poste. */
+let fuseau = 'Africa/Douala'
+export function reglerFuseau(f: string | undefined) {
+  if (f) fuseau = f
+}
 
-/** Parties d'une date dans le fuseau FUSEAU (jour, mois, année, heure, minute sur 2 ou 4 chiffres). */
+/** Parties d'une date dans le fuseau du serveur (jour, mois, année, heure, minute sur 2 ou 4 chiffres). */
 function parties(d: Date): Record<'day' | 'month' | 'year' | 'hour' | 'minute', string> {
-  const p = new Intl.DateTimeFormat('fr-FR', { timeZone: FUSEAU, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const p = new Intl.DateTimeFormat('fr-FR', { timeZone: fuseau, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .formatToParts(d)
   const v = (t: string) => p.find((x) => x.type === t)?.value ?? ''
   return { day: v('day'), month: v('month'), year: v('year'), hour: v('hour'), minute: v('minute') }

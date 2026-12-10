@@ -488,20 +488,27 @@ def _saisie(v: str | None, numerique: bool):
     return f if Decimal(repr(f)) == d else str(d)
 
 
+def _non_modifiable(db: Session, lot: LotImport) -> str | None:
+    """Raison pour laquelle le lot ne se corrige plus à l'écran ; None s'il se corrige."""
+    if lot.statut not in ("pret", "rejete"):
+        return f"Lot au statut « {lot.statut} » : modification impossible"
+    if (lot.stats or {}).get("fichier"):
+        return "Fichier non lu : choisir d'abord une solution pour le fichier."
+    if not lot.feuille:
+        return ("Fichier analysé avant les corrections sur place : "
+                "le corriger dans Excel puis l'importer de nouveau.")
+    if db.scalar(select(ImportAnomalie.id).where(ImportAnomalie.lot_id == lot.id,
+                                                 ImportAnomalie.code.in_(CODES_FORMULE)).limit(1)):
+        return ("Formules sans valeur utilisable : corriger le fichier dans Excel "
+                "puis l'importer de nouveau.")
+    return None
+
+
 def _lot_modifiable(db: Session, lot_id: int) -> LotImport:
     """Lot verrouillé, encore corrigeable et dont le fichier a été gardé."""
     lot = _get_lot(db, lot_id, verrou=True)
-    if lot.statut not in ("pret", "rejete"):
-        raise HTTPException(409, f"Lot au statut « {lot.statut} » : modification impossible")
-    if (lot.stats or {}).get("fichier"):
-        raise HTTPException(409, "Fichier non lu : choisir d'abord une solution pour le fichier.")
-    if not lot.feuille:
-        raise HTTPException(409, "Fichier analysé avant les corrections sur place : "
-                                 "le corriger dans Excel puis l'importer de nouveau.")
-    if db.scalar(select(ImportAnomalie.id).where(ImportAnomalie.lot_id == lot.id,
-                                                 ImportAnomalie.code.in_(CODES_FORMULE)).limit(1)):
-        raise HTTPException(409, "Formules sans valeur utilisable : corriger le fichier dans Excel "
-                                 "puis l'importer de nouveau.")
+    if raison := _non_modifiable(db, lot):
+        raise HTTPException(409, raison)
     _version0(db, lot)
     return lot
 
@@ -839,8 +846,7 @@ def modifications(db: Session, lot_id: int) -> list[dict]:
     réception automatique). La lecture (n° 0) est résumée (nombre de lignes et de colonnes)."""
     lot = _get_lot(db, lot_id)
     modifs = _journal(db, lot)
-    # Même règle que _lot_modifiable : rien n'est annulable sur un lot intégré, annulé ou non lu.
-    modifiable = lot.statut in ("pret", "rejete") and not (lot.stats or {}).get("fichier") and bool(lot.feuille)
+    modifiable = _non_modifiable(db, lot) is None  # même règle que l'annulation elle-même
     par = {m.annule: m.ordre for m in modifs if m.type == "annulation" and m.annule is not None}
     types = {m.ordre: m.type for m in modifs}
     ids = {m.auteur for m in modifs if m.auteur is not None}

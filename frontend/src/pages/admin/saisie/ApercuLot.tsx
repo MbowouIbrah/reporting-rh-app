@@ -71,8 +71,9 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini, onAno
   const d = q.data
   // Annulation : contrôles relancés côté serveur ; chiffres, points et journal relus.
   const surAnnulation = (l: Lot) => {
+    // « réapparue » seulement si l'annulation fait revenir des bloquants (aucun juste avant)
+    setApresAnnulation(lot.nb_bloquants === 0 && l.nb_bloquants > 0)
     setLot(l)
-    setApresAnnulation(true)
     for (const k of ['apercu', 'anomalies', 'modifications']) void qc.invalidateQueries({ queryKey: ['saisie', k, l.id] })
   }
   const version = journal.data?.at(-1)?.ordre
@@ -300,7 +301,7 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini, onAno
             </Volet>
           )}
           {parcours === 'fichier' && (
-            <ModificationsLot lotId={lot.id} journal={journal.data} erreur={journal.error} onRelire={() => journal.refetch()}
+            <ModificationsLot lotId={lot.id} journal={journal.data} erreur={journal.error ?? undefined} onRelire={() => journal.refetch()}
               ouvert={ouvert === 'modifications'} onOuvrir={() => setChoixVolet('modifications')} onAnnule={surAnnulation} />
           )}
           {anomalies.data && <PointsAttention anomalies={anomalies.data} lotId={lot.id} onLot={setLot} onAttente={setEnAttente} afficherLigne={parcours === 'fichier'} lectureSeule ouvert={ouvert} onOuvrir={setChoixVolet} pied={pied} />}
@@ -309,6 +310,7 @@ export default function ApercuLot({ lot: recu, parcours, onRetour, onFini, onAno
       <div className="saisie-pied">
         {envoi.erreur && <span className="champ-erreur" role="alert">{envoi.erreur}</span>}
         {enAttente > 0 && <span className="muted">Enregistrez ou annulez d’abord les corrections.</span>}
+        {parcours === 'fichier' && journal.isError && <span className="muted">Journal des modifications illisible : le relire dans le volet avant d’intégrer.</span>}
         <span ref={setPied} className="pied-actions" />
         <Bouton variante="secondaire" onClick={onRetour} disabled={envoi.cours}>Revenir à l’étape précédente</Bouton>
         {lot.statut === 'pret' && aEcrire > 0 && (

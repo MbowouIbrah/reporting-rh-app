@@ -111,3 +111,12 @@ test('montantEntier : partie entière sans arrondi, texte du serveur découpé',
   expect(montantEntier(null)).toBe('—')
   expect(montantEntier('n/a')).toBe('—')
 })
+
+test('heures dans le fuseau du serveur, réglable par le profil', async () => {
+  const { dateHeure, recuLe, reglerFuseau } = await import('./format')
+  expect(dateHeure('2026-12-10T08:41:00+00:00')).toBe('10/12 09:41')
+  expect(recuLe('2026-12-10T23:30:00Z', true)).toBe('11/12/2026 à 00:30')
+  reglerFuseau('UTC')
+  expect(dateHeure('2026-12-10T08:41:00+00:00')).toBe('10/12 08:41')
+  reglerFuseau('Africa/Douala')
+})

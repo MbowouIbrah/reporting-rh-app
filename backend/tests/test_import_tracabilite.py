@@ -11,6 +11,7 @@ from app.core import heure
 from app.imports import coffre
 from app.imports.journal import detail, morceaux
 from app.models.auth import AuditEvent, Utilisateur
+from app.models.imports import ImportAnomalie
 from tests.test_import_api import ADMIN, API, DRH, EQUIP, VN, octets, up
 from tests.test_import_regles import ligne
 
@@ -137,3 +138,22 @@ def test_rapport_feuille_modifications(make_client, db):
         (0, "Fichier lu", None), (1, "Valeur ajoutée à une liste", "Annulée par le n° 2"),
         (2, "Annulation", None), (3, "Valeur corrigée", None)]
     assert rows[4][4] == "Ligne 2 · Site : « Kribi » → Douala" and rows[1][1] is not None
+
+
+def test_rien_d_annulable_si_le_fichier_a_des_formules(make_client, db):
+    """Même règle que l'annulation : formules sans valeur → corriger dans Excel, pas d'« Annuler »."""
+    c = make_client(ADMIN)
+    lot = up(c, [ligne(Site="Kribi")]).json()
+    u = f"{API}/imports/{lot['id']}"
+    assert c.post(f"{u}/referentiels", json={"dimension": "site", "valeur": "Kribi", "type_site": "agence"}
+                  ).status_code == 200
+    assert c.get(f"{u}/modifications").json()[1]["annulable"] is True
+    db.add(ImportAnomalie(lot_id=lot["id"], num_ligne=2, colonne="Site", code="FORMULE_SANS_VALEUR",
+                          gravite="bloquant", message="formule"))
+    db.commit()
+    assert c.get(f"{u}/modifications").json()[1]["annulable"] is False
+    assert c.post(f"{u}/modifications/1/annuler").status_code == 409
+
+
+def test_profil_donne_le_fuseau(make_client):
+    assert make_client(ADMIN).get(f"{API}/auth/me").json()["fuseau"] == "Africa/Douala"

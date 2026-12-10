@@ -1,4 +1,5 @@
 import type { Calendrier } from '../lib/exercice'
+import { reglerFuseau } from '../lib/format'
 import { api, telecharger } from './client'
 import type { Annuel, AxeCharge, Charges, ChargesPersonne, Filtres, Individuel, IndividuelTous, Me, Mensuel, Periode, Salarie } from './types'
 
@@ -44,7 +45,10 @@ export const qs = (o: Record<string, string | number | undefined>) => {
   return `?${p}`
 }
 
-export const getMe = () => api<Me>('/auth/me')
+export const getMe = () => api<Me>('/auth/me').then((me) => {
+  reglerFuseau(me.fuseau)
+  return me
+})
 export const login = (email: string, password: string, remember = false) =>
   api<Me>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password, remember }) })
 export const connexionParLien = (jeton: string) =>
