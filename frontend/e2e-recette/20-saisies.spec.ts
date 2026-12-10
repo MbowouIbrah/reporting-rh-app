@@ -29,16 +29,19 @@ const num = (s: string | null) => (s === null ? null : Number(s))
 
 async function ouvrirMois(page: Page, mois: string) {
   await page.goto('admin/saisie')
-  await expect(page.getByRole('heading', { name: 'RENSEIGNER DES DONNÉES' })).toBeVisible()
-  await page.getByRole('combobox', { name: 'Année', exact: true }).selectOption('2026')
-  await page.getByRole('combobox', { name: 'Mois', exact: true }).selectOption({ label: mois })
-  await expect(page.getByRole('button', { name: `Saisir les budgets de ${mois} 2026 →` })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Renseigner des données' })).toBeVisible()
+  await page.getByRole('button', { name: new RegExp(`^${mois} : `) }).click()
+  await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^Données du mois — ${mois} 2026`) })).toBeVisible()
 }
+
+// Bouton d'action d'une ligne du tableau « Données du mois » (« Saisir … » si vide, « Modifier … » sinon).
+const action = (page: Page, quoi: string, mois: string) =>
+  page.getByRole('button', { name: new RegExp(`^(Saisir|Modifier) ${quoi} de ${mois.toLowerCase()} 2026 →$`) })
 
 // Page dédiée aux données du mois (CA et marge, activité, objectifs), ouverte depuis la page de départ.
 async function ouvrirDonnees(page: Page, mois: string) {
   await ouvrirMois(page, mois)
-  await page.getByRole('button', { name: `Saisir les résultats financiers de ${mois} 2026 →` }).click()
+  await action(page, 'les résultats financiers', mois).click()
   await expect(page.getByRole('heading', { level: 2, name: `DONNÉES — ${mois.toUpperCase()} 2026` })).toBeVisible()
 }
 
@@ -184,8 +187,8 @@ test.describe.serial('saisies de pilotage', () => {
     expect(avant.reprise).not.toBeNull()
 
     await ouvrirBudgets(page, 'Juillet')
-    await expect(page.getByText(/Aucun budget pour Juillet 2026 : ceux de Juin 2026 pourront servir de point de départ\./)).toBeVisible()
-    await page.getByRole('button', { name: 'Saisir les budgets de Juillet 2026 →' }).click()
+    await expect(page.getByText('Ceux de juin 2026 pourront servir de point de départ.')).toBeVisible()
+    await action(page, 'les budgets', 'Juillet').click()
     await expect(page.getByRole('heading', { name: 'BUDGETS — JUILLET 2026' })).toBeVisible()
     await expect(page.getByRole('status').filter({ hasText: 'Aucun budget pour Juillet 2026' })).toBeVisible()
 
@@ -238,7 +241,7 @@ test.describe.serial('saisies de pilotage', () => {
 
   test('budgets : montants invalides, décimales, effacement', async ({ page }) => {
     await ouvrirBudgets(page, 'Juillet')
-    await page.getByRole('button', { name: 'Saisir les budgets de Juillet 2026 →' }).click()
+    await action(page, 'les budgets', 'Juillet').click()
     const cv = page.getByLabel('Budget Commerce VN (services)')
     const verifier = page.getByRole('button', { name: 'Vérifier avant d’enregistrer' })
     await expect(cv).toHaveValue(groupe('5123456'))
@@ -294,7 +297,7 @@ test.describe.serial('saisies de pilotage', () => {
 
   test('brouillon de saisie : gardé après rechargement, repris, abandonné', async ({ page }) => {
     await ouvrirMois(page, 'Septembre')
-    await page.getByRole('button', { name: 'Étape 1 : choisir les employés de Septembre 2026 →' }).click()
+    await page.getByRole('button', { name: 'saisir dans l’application', exact: true }).click()
     await page.getByRole('button', { name: 'Tout cocher' }).click()
     await page.getByRole('button', { name: /^Continuer : saisir les montants \(\d+\) →$/ }).click()
     const grille = page.getByRole('region', { name: 'Grille de saisie' })
@@ -305,7 +308,7 @@ test.describe.serial('saisies de pilotage', () => {
 
     await page.reload()
     await ouvrirMois(page, 'Septembre')
-    await page.getByRole('button', { name: 'Étape 1 : choisir les employés de Septembre 2026 →' }).click()
+    await page.getByRole('button', { name: 'saisir dans l’application', exact: true }).click()
     await expect(page.getByText(/Une saisie non enregistrée existe pour ce mois/)).toBeVisible()
     await page.getByRole('button', { name: 'Reprendre cette saisie' }).click()
     await expect(champ()).toHaveValue('4321')

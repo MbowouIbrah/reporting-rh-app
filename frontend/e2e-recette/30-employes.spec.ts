@@ -12,12 +12,12 @@ const salaries = (page: Page) => lireJson<Fiche[]>(page.request, 'salaries')
 const trouver = async (page: Page, matricule: string) => (await salaries(page)).find((s) => s.matricule === matricule)
 // Employés proposés pour septembre (mois sans saisie) : la liste dépend de la fiche seulement
 const proposes = async (page: Page) => (await lireJson<Prepa>(page.request, 'donnees/preparation?annee=2026&mois=9')).salaries
-const formulaire = (page: Page) => page.locator('form.admin-form')
+const formulaire = (page: Page) => page.locator('section.fiche')
 const ligne = (page: Page, matricule: string) => page.getByRole('row', { name: new RegExp(`^${matricule}\\b`) })
 
 async function ouvrirEmployes(page: Page) {
   await page.goto('admin/employes')
-  await expect(page.getByRole('heading', { name: 'ADMINISTRATION DES EMPLOYÉS' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Employés', exact: true })).toBeVisible()
   await expect(page.getByRole('table')).toBeVisible()
 }
 
@@ -26,20 +26,25 @@ test.describe.serial('gestion des employés', () => {
     await connecter(page, ADMIN)
   })
 
-  test('liste : effectif affiché, recherche par matricule et par nom sans accent', async ({ page }) => {
+  test('liste : effectif affiché, filtre par employé, réinitialisation', async ({ page }) => {
     const tous = await salaries(page)
     await ouvrirEmployes(page)
-    await expect(page.getByText(new RegExp(`^${tous.length} employés?$`))).toBeVisible()
+    // Le compteur suit les lignes affichées (vue « actifs » sur la période par défaut)
+    const compte = page.getByRole('group', { name: 'Filtres' }).getByRole('status')
+    const lignesTableau = page.getByRole('table').locator('tbody tr')
+    await expect(compte).toHaveText(/^\d+ employés?$/)
+    const n = Number((await compte.textContent())!.split(' ')[0])
+    expect(n).toBeGreaterThan(0)
+    await expect(lignesTableau).toHaveCount(n)
 
     const un = tous.find((s) => s.matricule === 'EMP015')!
-    await page.getByRole('searchbox').fill('emp015')
-    await expect(page.getByText(/^1 employé$/)).toBeVisible()
-    await expect(ligne(page, 'EMP015')).toContainText(un.nom)
+    await page.getByRole('combobox', { name: 'Employé' }).fill('EMP015')
+    await page.locator('li[role=option]').first().click()
+    await expect(compte).toHaveText(/^1 employé$/)
+    await expect(page.getByRole('table')).toContainText(un.nom)
 
-    await page.getByRole('searchbox').fill('zzz-inconnu')
-    await expect(page.getByText('Aucun employé ne correspond à la recherche')).toBeVisible()
-    await page.getByRole('button', { name: 'Effacer la recherche' }).click()
-    await expect(page.getByText(new RegExp(`^${tous.length} employés?$`))).toBeVisible()
+    await page.getByRole('button', { name: 'Réinitialiser', exact: true }).click()
+    await expect(compte).toHaveText(`${n} employé${n > 1 ? 's' : ''}`)
   })
 
   test('création : champs obligatoires et matricule déjà utilisé refusés, rien n’est créé', async ({ page }) => {
@@ -48,14 +53,14 @@ test.describe.serial('gestion des employés', () => {
     await page.getByRole('button', { name: 'Nouvel employé' }).click()
     await expect(formulaire(page)).toBeVisible()
 
-    await formulaire(page).getByRole('button', { name: 'Créer l’employé' }).click()
+    await formulaire(page).getByRole('button', { name: 'Créer', exact: true }).click()
     await expect(page.getByText('Matricule obligatoire')).toBeVisible()
     await expect(page.getByText('Nom obligatoire')).toBeVisible()
 
     // Matricule existant, même écrit autrement (casse, espaces)
     await formulaire(page).getByLabel('Matricule').fill('  emp015 ')
     await formulaire(page).getByLabel('Nom', { exact: true }).fill('Doublon')
-    await formulaire(page).getByRole('button', { name: 'Créer l’employé' }).click()
+    await formulaire(page).getByRole('button', { name: 'Créer', exact: true }).click()
     await expect(formulaire(page).getByRole('alert')).toContainText('Matricule déjà existant')
 
     await formulaire(page).getByRole('button', { name: 'Annuler' }).click()
@@ -87,7 +92,7 @@ test.describe.serial('gestion des employés', () => {
     await f.getByLabel('Site').selectOption({ label: 'Douala' })
     await f.getByLabel('Service').selectOption({ label: 'Commerce VN' })
     await expect(f.getByLabel('Employé actif')).toBeChecked()
-    await f.getByRole('button', { name: 'Créer l’employé' }).click()
+    await f.getByRole('button', { name: 'Créer', exact: true }).click()
     await expect(f).toHaveCount(0)
 
     const fiche = await trouver(page, MATRICULE)
@@ -109,9 +114,8 @@ test.describe.serial('gestion des employés', () => {
     expect(prop!.attributs).toMatchObject({ service: 'Commerce VN', site: 'Douala' })
 
     await page.goto('admin/saisie')
-    await page.getByRole('combobox', { name: 'Année', exact: true }).selectOption('2026')
-    await page.getByRole('combobox', { name: 'Mois', exact: true }).selectOption({ label: 'Septembre' })
-    await page.getByRole('button', { name: 'Étape 1 : choisir les employés de Septembre 2026 →' }).click()
+    await page.getByRole('button', { name: /^Septembre : / }).click()
+    await page.getByRole('button', { name: 'saisir dans l’application', exact: true }).click()
     await page.getByRole('searchbox').fill(MATRICULE)
     await expect(page.getByRole('region', { name: 'Employés' })).toContainText(NOM)
   })
@@ -126,14 +130,14 @@ test.describe.serial('gestion des employés', () => {
 
     // Nom effacé : refusé
     await f.getByLabel('Nom', { exact: true }).fill('')
-    await f.getByRole('button', { name: 'Enregistrer' }).click()
+    await f.getByRole('button', { name: 'Enregistrer', exact: true }).click()
     await expect(page.getByText('Nom obligatoire')).toBeVisible()
     expect((await trouver(page, MATRICULE))!.nom).toBe(NOM)
 
     await f.getByLabel('Nom', { exact: true }).fill(NOM_2)
     await f.getByLabel('Service').selectOption({ label: 'Pneumatique' })
     await f.getByLabel('Poste').selectOption({ label: 'Non renseigné' })
-    await f.getByRole('button', { name: 'Enregistrer' }).click()
+    await f.getByRole('button', { name: 'Enregistrer', exact: true }).click()
     await expect(f).toHaveCount(0)
 
     const apres = (await trouver(page, MATRICULE))!

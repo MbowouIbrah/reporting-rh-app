@@ -69,7 +69,7 @@ for (const p of PROFILS) {
 
     await page.goto('admin')
     if (p.admin) {
-      await expect(page.getByRole('heading', { name: /ADMINISTRATION DES DONNÉES/ })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Administration', exact: true })).toBeVisible()
     } else {
       // Page non accordée : redirection vers le résumé (pas de 403 affiché)
       await expect(page).toHaveURL(/resume$/)

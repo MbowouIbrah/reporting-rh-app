@@ -70,7 +70,7 @@ test.describe.serial('gestion des utilisateurs', () => {
     const { context, page: p } = await session(browser, baseURL, courriel('Admin.Recette'))
     await voir(p, { onglets: [...BASE_ONGLETS, 'Administration'], services: TOUS, marge: true })
     await p.goto('admin')
-    await expect(p.getByRole('heading', { name: /ADMINISTRATION DES DONNÉES/ })).toBeVisible()
+    await expect(p.getByRole('heading', { level: 1, name: 'Administration', exact: true })).toBeVisible()
     expect((await p.request.get('api/v1/users')).status()).toBe(200)
     expect((await p.request.get('api/v1/audit')).status()).toBe(200)
     await context.close()

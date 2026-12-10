@@ -23,8 +23,8 @@ test.describe.serial('feuille DONNEES et correction de données', () => {
   test('la feuille DONNEES reprend les lignes importées et se filtre', async ({ page }) => {
     const api = await tableau(page)
     expect(api.lignes.length).toBeGreaterThan(10)
-    await page.goto('admin')
-    await expect(page.getByRole('heading', { name: 'ADMINISTRATION DES DONNÉES' })).toBeVisible({ timeout: 20_000 })
+    await page.goto('admin/donnees')
+    await expect(page.getByRole('heading', { level: 1, name: 'Données', exact: true })).toBeVisible({ timeout: 20_000 })
     await reinitialiserFiltres(page)
     await page.getByRole('combobox', { name: 'Année', exact: true }).selectOption('2026')
     await page.getByRole('combobox', { name: 'Mois', exact: true }).selectOption({ label: 'Août' })
@@ -86,7 +86,7 @@ test.describe.serial('feuille DONNEES et correction de données', () => {
     await saisir()
     await page.getByRole('radio', { name: 'Garder' }).check()
     await page.getByRole('button', { name: 'Terminer sans rien changer' }).click()
-    await expect(page.getByRole('heading', { name: 'ADMINISTRATION DES DONNÉES' })).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('heading', { level: 1, name: 'Données', exact: true })).toBeVisible({ timeout: 20_000 })
     const inchange = (await tableau(page)).lignes.find((x) => x.matricule === cible.matricule)!
     expect(nombre(inchange.montants[rub])).toBe(avant)
     expect(nombre(inchange.total)).toBeCloseTo(cible.totalAvant, 2)
@@ -95,7 +95,7 @@ test.describe.serial('feuille DONNEES et correction de données', () => {
     await saisir()
     await page.getByRole('radio', { name: 'Remplacer' }).check()
     await page.getByRole('button', { name: 'Enregistrer 1 ligne' }).click()
-    await expect(page.getByRole('heading', { name: 'ADMINISTRATION DES DONNÉES' })).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('heading', { level: 1, name: 'Données', exact: true })).toBeVisible({ timeout: 20_000 })
     const apres = await tableau(page)
     expect(apres.lignes.length).toBe(lignesAvant)
     expect(apres.lignes.filter((x) => x.matricule === cible.matricule)).toHaveLength(1)
@@ -110,7 +110,7 @@ test.describe.serial('feuille DONNEES et correction de données', () => {
   })
 
   test('la correction apparaît dans la feuille DONNEES et dans le journal d’audit', async ({ page }) => {
-    await page.goto('admin')
+    await page.goto('admin/donnees')
     await reinitialiserFiltres(page)
     await page.getByRole('combobox', { name: 'Année', exact: true }).selectOption('2026')
     await page.getByRole('combobox', { name: 'Mois', exact: true }).selectOption({ label: 'Août' })
