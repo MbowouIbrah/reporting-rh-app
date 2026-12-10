@@ -213,7 +213,7 @@ export default function Accueil() {
   const q = useSynthese()
   const [premier, relais] = useAttente(q.isPending)
   const gab = useGabarit('admin-synthese', q.data, !!q.data)
-  const vide = syntheseVide(usePeut('saisie:write'), usePeut('users:write'), usePeut('referentiel:write'))
+  const vide = syntheseVide(usePeut('saisie:read'), usePeut('users:read'), usePeut('referentiel:read'))
   // Premier chargement : la page à la forme de la dernière synthèse (sinon d'une synthèse vide), valeurs en squelette.
   const s = premier ? (gab ?? vide) : q.data
   return (

@@ -1,3 +1,4 @@
+import { usePeut } from '../../auth/AuthContext'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -33,6 +34,7 @@ function Statut({ c }: { c: ColonnePaie }) {
 
 export default function Correspondance() {
   const q = useColonnesPaie()
+  const ecriture = usePeut('referentiel:write')
   const [tri, setTri] = useState<Tri>({ cle: 'colonne', sens: 1 })
   const [replies, setReplies] = useState(() => new Set(['Ignorées']))
   const [choix, setChoix] = useState<string | null>(null)
@@ -95,7 +97,7 @@ export default function Correspondance() {
                 {nb > 1 ? 'ne sont ni additionnées ni ignorées' : 'n’est ni additionnée ni ignorée'} : leur montant
                 n’est compté nulle part.
               </span>
-              <button type="button" className="bouton bouton-secondaire petit" onClick={() => ouvrir(premiere)}>Traiter</button>
+              {ecriture && <button type="button" className="bouton bouton-secondaire petit" onClick={() => ouvrir(premiere)}>Traiter</button>}
             </p>
           )}
           {aRelire && d?.en_attente && (
@@ -111,6 +113,7 @@ export default function Correspondance() {
           <ZoneFiche
             liste={
               <ListeAdmin
+                lecture={!ecriture}
                 titre="Correspondance de la paie" lignes={lignes} colonnes={colonnes} cle={cleDe} nomDe={(c) => c.colonne}
                 tri={tri} onTri={setTri} groupe={(c) => GROUPES[c.etat]} ordreGroupes={ORDRE} depliable replies={replies}
                 onReplier={(g) => setReplies((r) => {
@@ -152,6 +155,7 @@ function FicheColonne({ c, nomMois, modifie, onSaisie, onAnnuler, onEnregistre }
   onAnnuler: () => void
   onEnregistre: (r: ColonnePaie) => void
 }) {
+  const ecriture = usePeut('referentiel:write')
   const rubriques = useRubriques()
   const creer = useCreerColonnePaie()
   const modifier = useModifierColonnePaie()
@@ -183,7 +187,7 @@ function FicheColonne({ c, nomMois, modifie, onSaisie, onAnnuler, onEnregistre }
   const total = c.total == null ? 'absente du dernier fichier' : `${avecUnite(c.total, c.unite)}${nomMois ? ` en ${nomMois}` : ''}`
   return (
     <VoletFiche
-      titre={c.colonne} sous={`${etat} · ${total}`} modifie={modifie} envoi={envoi}
+      titre={c.colonne} sous={`${etat} · ${total}`} modifie={modifie} envoi={envoi} lecture={!ecriture}
       onAnnuler={onAnnuler} onEnregistrer={enregistrer} onSaisie={onSaisie}
     >
       <fieldset className="choix-cor" id="f-cor" aria-invalid={err.choix ? true : undefined} aria-describedby={err.choix ? 'f-cor-err' : undefined}>

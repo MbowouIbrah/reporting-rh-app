@@ -62,7 +62,7 @@ let reponsePut: (corps: Record<string, unknown>) => Response = () => new Respons
 /** Réponse du GET /pilotage/saisies, remplaçable par un test ; sinon le niveau demandé est celui renvoyé. */
 let reponseGet: ((url: URL) => unknown) | null = null
 let reponsePost: () => Response = () => new Response('{}')
-function rendu(perms = ['import:read', 'marge:read']) {
+function rendu(perms = ['import:read', 'import:write', 'saisie:write', 'marge:read']) {
   appels.length = 0
   localStorage.clear()
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (u, init) => {
@@ -114,7 +114,7 @@ test('conflit CA : la carte montre les deux chiffres, le choix part au serveur e
   let vue: unknown = avec
   reponseGet = (url) => (url.searchParams.get('groupe') === 'ca_marge' ? vue : SAISIES_ACTIVITE)
   reponsePost = () => { vue = regle; return new Response(JSON.stringify(regle)) }
-  rendu(['import:read', 'marge:read', 'saisie:write'])
+  rendu(['import:read', 'import:write', 'marge:read', 'saisie:write'])
   expect(await screen.findByText('1 conflit avec les employés')).toBeInTheDocument()
   expect(screen.getByText(/^Saisie : 1\s000\s000 FCFA · Employés : 800\s000 FCFA$/)).toBeInTheDocument()
   expect(screen.getByText(/somme des employés est retenue/)).toBeInTheDocument()
@@ -131,7 +131,7 @@ test('conflit CA : un choix refusé affiche la raison et recharge les chiffres d
   let vue: unknown = avec
   reponseGet = (url) => (url.searchParams.get('groupe') === 'ca_marge' ? vue : SAISIES_ACTIVITE)
   reponsePost = () => { vue = apres; return new Response(JSON.stringify({ detail: 'Ce conflit a changé : vérifiez les chiffres à jour.' }), { status: 409 }) }
-  rendu(['import:read', 'marge:read', 'saisie:write'])
+  rendu(['import:read', 'import:write', 'marge:read', 'saisie:write'])
   fireEvent.click(await screen.findByRole('button', { name: 'Garder la saisie : CA, Global' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Ce conflit a changé')
   expect(await screen.findByText(/Employés : 900\s000 FCFA$/)).toBeInTheDocument()
@@ -144,7 +144,7 @@ test('conflit CA : le choix refusé garde sa raison même si le conflit a dispar
   let vue: unknown = avec
   reponseGet = (url) => (url.searchParams.get('groupe') === 'ca_marge' ? vue : SAISIES_ACTIVITE)
   reponsePost = () => { vue = apres; return new Response(JSON.stringify({ detail: 'Ce conflit a changé : vérifiez les chiffres à jour.' }), { status: 409 }) }
-  rendu(['import:read', 'marge:read', 'saisie:write'])
+  rendu(['import:read', 'import:write', 'marge:read', 'saisie:write'])
   fireEvent.click(await screen.findByRole('button', { name: 'Garder la saisie : CA, Global' }))
   await waitFor(() => expect(screen.queryByText('1 conflit avec les employés')).not.toBeInTheDocument())
   expect(screen.getByRole('alert')).toHaveTextContent('Ce conflit a changé')
@@ -154,7 +154,7 @@ test('conflit CA : grille modifiée, le choix est bloqué ; le montant retenu re
   const conflit = { saisi: '1000.4', employes: '1000.2', valeur: '1000.2', origine: 'calcule', ecart: '0.2', conflit: true, propose: null }
   const avec = { ...SAISIES_CA, periode_id: 4, cases: [{ site_id: null, service_id: null, valeurs: { ca: conflit, marge: vierge } }] }
   reponseGet = (url) => (url.searchParams.get('groupe') === 'ca_marge' ? avec : SAISIES_ACTIVITE)
-  rendu(['import:read', 'marge:read', 'saisie:write'])
+  rendu(['import:read', 'import:write', 'marge:read', 'saisie:write'])
   await ouvrirDonnees()
   const champ = await screen.findByLabelText(/^Marge : /)
   expect(screen.getByText(/^conflit, retenu : 1\s000,2$/)).toBeInTheDocument()
@@ -177,7 +177,7 @@ test('conflit CA : prendre la somme des employés part au serveur et garde le ni
     return vue
   }
   reponsePost = () => { vue = regle; return new Response(JSON.stringify(regle)) }
-  rendu(['import:read', 'marge:read', 'saisie:write'])
+  rendu(['import:read', 'import:write', 'marge:read', 'saisie:write'])
   await ouvrirDonnees()
   fireEvent.click(await screen.findByRole('button', { name: 'Prendre la somme des employés : CA, Global' }))
   await waitFor(() => expect(screen.queryByText('1 conflit avec les employés')).not.toBeInTheDocument())
@@ -189,7 +189,7 @@ test('conflit CA : sans droit de saisie, le conflit se lit mais les choix ne son
   const conflit = { saisi: '1000000.000', employes: '800000.000', valeur: '1000000.000', origine: 'saisi', ecart: '200000.000', conflit: true, propose: null }
   const avec = { ...SAISIES_CA, periode_id: 4, cases: [{ site_id: null, service_id: null, valeurs: { ca: conflit, marge: vierge } }] }
   reponseGet = (url) => (url.searchParams.get('groupe') === 'ca_marge' ? avec : SAISIES_ACTIVITE)
-  rendu()
+  rendu(['import:read', 'import:write', 'marge:read'])
   expect(await screen.findByText('1 conflit avec les employés')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Garder la saisie/ })).not.toBeInTheDocument()
 })
@@ -300,7 +300,7 @@ test('OR, devis, factures : total partiel, part non répartie, erreur du serveur
 })
 
 test('sans le droit marge : pas d’onglet CA et marge, on arrive sur l’activité', async () => {
-  rendu(['import:read'])
+  rendu(['import:read', 'import:write', 'saisie:write'])
   expect(await screen.findByRole('rowheader', { name: 'Résultats d’activité' })).toBeInTheDocument()
   expect(screen.queryByRole('rowheader', { name: 'Résultats financiers' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Saisir les résultats d’activité de février 2026 →' }))
@@ -311,7 +311,7 @@ test('sans le droit marge : pas d’onglet CA et marge, on arrive sur l’activi
 })
 
 test('sans le droit de lecture des imports : seule la carte Budgets, aucune grille demandée', async () => {
-  rendu([])
+  rendu(['saisie:write'])
   await screen.findByRole('button', { name: 'Modifier les budgets de février 2026 →' })
   expect(screen.queryByRole('button', { name: 'Saisir les résultats financiers de février 2026 →' })).toBeNull()
   expect(appels.some((a) => a.url.includes('/pilotage/saisies'))).toBe(false)
@@ -507,4 +507,12 @@ test('données du mois : paie intégrée, « Remplacer le fichier » secondaire 
   const clic = vi.spyOn(entree, 'click')
   fireEvent.click(remplacer)
   expect(clic).toHaveBeenCalled()
+})
+
+test('consultation seule : état du mois visible, ni import, ni saisie, ni modèle à remplir', async () => {
+  rendu(['import:read', 'saisie:read', 'marge:read'])
+  await waitFor(() => expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Données du mois — Février 2026'))
+  await screen.findByRole('rowheader', { name: 'Budgets' })
+  expect(document.querySelectorAll('.donnees-mois button, .donnees-mois input[type="file"]')).toHaveLength(0)
+  expect(screen.queryByRole('link', { name: 'modèle sur plusieurs mois' })).toBeNull()
 })

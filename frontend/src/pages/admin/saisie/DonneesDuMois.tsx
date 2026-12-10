@@ -148,7 +148,7 @@ function MoisSquelette({ mois }: { mois: number | null }) {
   )
 }
 
-function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onImporter, onDonnees, onBudgets }: Props & { mois: number; infos: MoisSynthese | undefined; aVenir: boolean }) {
+function TableauMois({ annee, mois, infos, aVenir, depotManuel: depotPossible, onOuvrirLot, onImporter, onDonnees, onBudgets }: Props & { mois: number; infos: MoisSynthese | undefined; aVenir: boolean }) {
   const avecLecture = usePeut('import:read')
   const avecMarge = usePeut('marge:read')
   const periode = `${MOIS[mois - 1]} ${annee}`
@@ -163,6 +163,10 @@ function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onI
     obj_activite: useSaisies('obj_activite', annee, mois, montres.has('obj_activite')),
   }
   const pilotage = usePilotage(annee, mois, true)
+  // Consultation seule : ni dépôt, ni analyse, ni saisie ; l'état et le rapport restent visibles.
+  const importer = usePeut('import:write')
+  const saisir = usePeut('saisie:write')
+  const depotManuel = depotPossible && importer
   const dossier = useFichiersDossier()
   const [analyse, setAnalyse] = useState<string>()
   const [erreur, setErreur] = useState<string>()
@@ -199,7 +203,7 @@ function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onI
     return aVenir ? ['inactif', 'À recevoir'] : ['manque', 'À importer']
   })()
   const actionPaie = ((): { texte: string; faire: () => void } | null => {
-    if (!premier) return null
+    if (!premier || !importer) return null
     if ((premier.etat === 'en_verification' || premier.etat === 'fichier_a_regler') && premier.lot_id !== null) {
       const lot = premier.lot_id
       const texte = paie === 'conf' ? 'Confirmer le mois' : paie === 'enc' ? 'Terminer l’intégration' : premier.etat === 'fichier_a_regler' || paie === 'ko' ? 'Corriger' : 'Voir'
@@ -302,7 +306,7 @@ function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onI
                   {/* Écart saisie / employés : lu et réglé ici, comme dans la page de saisie. */}
                   {l.vue.data && !l.vue.isPlaceholderData && <ConflitsSaisie vue={l.vue.data} max={2} />}
                 </td>
-                <td>{boutonPage(l.id === premiereVide, `${l.etat.e === 'ok' ? 'Modifier' : 'Saisir'} ${l.quoi}`, () => onDonnees(mois, l.id))}</td>
+                <td>{saisir && boutonPage(l.id === premiereVide, `${l.etat.e === 'ok' ? 'Modifier' : 'Saisir'} ${l.quoi}`, () => onDonnees(mois, l.id))}</td>
               </tr>
             ))}
             <tr>
@@ -318,7 +322,7 @@ function TableauMois({ annee, mois, infos, aVenir, depotManuel, onOuvrirLot, onI
                   ? `Ceux ${deMois(`${MOIS[pilotage.data.reprise.mois - 1]} ${pilotage.data.reprise.annee}`.toLowerCase())} pourront servir de point de départ.`
                   : ''}
               </td>
-              <td>{boutonPage(premiereVide === 'budgets', `${budgets === 'ok' ? 'Modifier' : 'Saisir'} les budgets`, () => onBudgets(mois))}</td>
+              <td>{saisir && boutonPage(premiereVide === 'budgets', `${budgets === 'ok' ? 'Modifier' : 'Saisir'} les budgets`, () => onBudgets(mois))}</td>
             </tr>
           </tbody>
         </table>

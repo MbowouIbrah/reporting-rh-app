@@ -85,8 +85,10 @@ export function focusLigne(cle: string | null | undefined, repli?: HTMLElement |
 
 export function ListeAdmin<L>({
   titre, lignes, colonnes, cle, nomDe, tri, onTri, groupe, ordreGroupes, depliable, replies, onReplier, totaux,
-  choisie, nouvelle, onOuvrir, vide,
+  choisie, nouvelle, onOuvrir, vide, lecture,
 }: {
+  /** Consultation seule : le bouton de ligne ouvre la fiche en lecture (« Voir »). */
+  lecture?: boolean
   /** Légende (lecteurs d'écran) : « Employés, trié par Nom ». */
   titre: string
   lignes: L[]
@@ -157,7 +159,7 @@ export function ListeAdmin<L>({
     const id = cle(l)
     const cls = [depliable ? 'enfant' : '', choisie === id ? 'choisie' : '', nouvelle === id ? 'nouvelle' : ''].filter(Boolean).join(' ')
     corps.push(
-      // La ligne se clique à la souris ; au clavier, c'est le bouton « Modifier » (nommé avec la ligne) qui ouvre la fiche.
+      // La ligne se clique à la souris ; au clavier, c'est le bouton « Modifier » (« Voir » en consultation) (nommé avec la ligne) qui ouvre la fiche.
       <tr
         key={id} className={cls || undefined} data-id={id}
         onClick={(e) => { if (!(e.target as HTMLElement).closest('a, button, input, select')) onOuvrir(l) }}
@@ -167,10 +169,10 @@ export function ListeAdmin<L>({
         ))}
         <td className="col-act">
           <button
-            type="button" className="bouton bouton-secondaire petit" data-modifier={id} aria-label={`Modifier ${nomDe(l)}`}
+            type="button" className="bouton bouton-secondaire petit" data-modifier={id} aria-label={`${lecture ? 'Voir' : 'Modifier'} ${nomDe(l)}`}
             aria-expanded={choisie === id ? true : undefined} onClick={() => onOuvrir(l)}
           >
-            Modifier
+            {lecture ? 'Voir' : 'Modifier'}
           </button>
         </td>
       </tr>,
@@ -213,7 +215,7 @@ export function ZoneFiche({ liste, fiche }: { liste: ReactNode; fiche?: ReactNod
  *  Échap = Annuler ; focus sur le premier champ à l'ouverture ; `onEnregistrer` rend `false` s'il y a des erreurs :
  *  le focus va alors au premier champ en erreur (`aria-invalid`). */
 export function VoletFiche({
-  titre, sous, nouveau, modifie, envoi, gauche, onAnnuler, onEnregistrer, onSaisie, children,
+  titre, sous, nouveau, modifie, envoi, gauche, lecture, onAnnuler, onEnregistrer, onSaisie, children,
 }: {
   titre: ReactNode
   sous?: ReactNode
@@ -222,6 +224,8 @@ export function VoletFiche({
   envoi?: boolean
   /** Action du pied à gauche (« Désactiver » / « Réactiver »). */
   gauche?: ReactNode
+  /** Consultation seule : champs désactivés, pied réduit à « Fermer ». */
+  lecture?: boolean
   onAnnuler: () => void
   onEnregistrer: () => boolean | void | Promise<boolean | void>
   /** Toute saisie dans le formulaire (marque la fiche « Non enregistré »). */
@@ -262,9 +266,14 @@ export function VoletFiche({
         </div>
         <button type="button" className="fermer" aria-label="Fermer la fiche" onClick={onAnnuler}>×</button>
       </header>
-      <form className="corps" noValidate onSubmit={(e) => { e.preventDefault(); void enregistrer() }} onInput={onSaisie} onChange={onSaisie}>
-        {children}
+      <form className="corps" noValidate onSubmit={(e) => { e.preventDefault(); if (!lecture) void enregistrer() }} onInput={onSaisie} onChange={onSaisie}>
+        {lecture ? <fieldset className="lecture-seule" disabled>{children}</fieldset> : children}
       </form>
+      {lecture ? (
+        <footer>
+          <button type="button" className="bouton bouton-secondaire" onClick={onAnnuler}>Fermer</button>
+        </footer>
+      ) : (
       <footer>
         {!nouveau && gauche && <span className="gauche">{gauche}</span>}
         {modifie && <span className="modif">Non enregistré</span>}
@@ -273,6 +282,7 @@ export function VoletFiche({
           {nouveau ? 'Créer' : 'Enregistrer'}
         </button>
       </footer>
+      )}
     </section>
   )
 }

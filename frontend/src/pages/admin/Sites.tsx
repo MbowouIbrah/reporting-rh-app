@@ -18,14 +18,14 @@ const CFG: ConfigOrga = {
   ],
   totaux: (ls) => ({ actifs: somme(ls) }),
   // Établissement inconnu : on crée le site pré-rempli, ou on ajoute le nom à un site existant (sa fiche).
-  avis: (d, ouvrir) => (d.avis.etablissements ?? []).map((e) => (
+  avis: (d, ouvrir, ecriture) => (d.avis.etablissements ?? []).map((e) => (
     <p className="avis" key={e.valeur}>
       <span aria-hidden="true">⚠</span>
       <span>
         Le fichier de paie en attente contient un établissement rattaché à aucun site : <b>{e.valeur}</b> ({e.lignes} salarié{e.lignes > 1 ? 's' : ''}).
         Créez le site, ou ajoutez ce nom à un site existant (bouton « Modifier »).
       </span>
-      <button type="button" className="bouton bouton-secondaire petit" onClick={() => ouvrir('nouveau', { libelle: e.valeur })}>Créer le site</button>
+      {ecriture && <button type="button" className="bouton bouton-secondaire petit" onClick={() => ouvrir('nouveau', { libelle: e.valeur })}>Créer le site</button>}
     </p>
   )),
   sous: (l) => `${libType(l.type_site)} · ${l.actif ? 'Actif' : 'Inactif'} · ${l.actifs} employés actifs`,

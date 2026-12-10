@@ -99,6 +99,8 @@ def run(db: Session, admin_email: str, admin_password: str, demo_password: str |
               provisoire=mdp_provisoire)
         _user(db, f"dop@{demo_domaine}", "DOP", demo_password, "global", None, True,
               provisoire=mdp_provisoire)
+        _user(db, f"super@{demo_domaine}", "Super administrateur", demo_password, "super",
+              provisoire=mdp_provisoire)
         _user(db, f"dop.equipment@{demo_domaine}", "DOP Equipment", demo_password,
               "perimetre", ids["equipment"], provisoire=mdp_provisoire,
               autres=(ids["winpart"],))

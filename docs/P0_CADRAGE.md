@@ -44,6 +44,7 @@ Annuel : N / N-1, cumul YTD, moyenne mensuelle, nb de mois saisis, ventilation p
 | Rôle | Qui | Périmètre | Écriture | Détail nominatif |
 |---|---|---|---|---|
 | `rh_admin` | Administrateurs RH (deux personnes), même niveau | Global | Oui : import, saisie, CA, budgets, listes de valeurs, règles, comptes | Oui |
+| `super` | Super administrateur | Global | Comptes seulement ; tout le paramétrage, la saisie et les imports en consultation (pages ouvertes, fiches en lecture, aucune commande de modification) | Oui |
 | `lecteur_global` | DRH, DOP | Global | Non | Oui |
 | `lecteur_perimetre` | DPS | `dps` : Commerce Pièces, SAV PL, SAV Engins, Sites Déportés | Non | Non, agrégats seulement |
 | `lecteur_perimetre` | Directeur commercial | `commerce_vn` : Commerce VN | Non | Non |

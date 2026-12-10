@@ -93,7 +93,7 @@ export default function App() {
         <Route
           path="/admin/donnees"
           element={
-            <RequireAuth perm="saisie:write">
+            <RequireAuth perm="saisie:read">
               <Donnees />
             </RequireAuth>
           }
@@ -101,7 +101,7 @@ export default function App() {
         <Route
           path="/admin/saisie"
           element={
-            <RequireAuth perm="saisie:write">
+            <RequireAuth perm="saisie:read">
               <Saisie />
             </RequireAuth>
           }
@@ -109,7 +109,7 @@ export default function App() {
         <Route
           path="/admin/employes"
           element={
-            <RequireAuth perm="saisie:write">
+            <RequireAuth perm="saisie:read">
               <Employes />
             </RequireAuth>
           }
@@ -119,7 +119,7 @@ export default function App() {
             key={page}
             path={`/admin/${page}`}
             element={
-              <RequireAuth perm="referentiel:write">
+              <RequireAuth perm="referentiel:read">
                 <Page />
               </RequireAuth>
             }
@@ -132,7 +132,7 @@ export default function App() {
         <Route
           path="/admin/correspondance"
           element={
-            <RequireAuth perm="referentiel:write">
+            <RequireAuth perm="referentiel:read">
               <Correspondance />
             </RequireAuth>
           }
@@ -140,7 +140,7 @@ export default function App() {
         <Route
           path="/admin/utilisateurs"
           element={
-            <RequireAuth perm="users:write">
+            <RequireAuth perm="users:read">
               <Utilisateurs />
             </RequireAuth>
           }

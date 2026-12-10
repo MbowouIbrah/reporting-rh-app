@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ToucheReact, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { useAuth } from '../auth/AuthContext'
+import { useAuth, usePeut } from '../auth/AuthContext'
 import EntetePage, { useTitrePage, type TonStatut } from './EntetePage'
 
 /** Droits qui ouvrent l'Administration : un seul suffit pour l'accueil `/admin`. */
-export const DROITS_ADMIN = ['saisie:write', 'users:write', 'referentiel:write']
+export const DROITS_ADMIN = ['saisie:read', 'users:read', 'referentiel:read']
 
 export const GROUPES_ADMIN = ['Paie et données du mois', 'Personnes et accès', 'Paramétrage'] as const
 
@@ -15,16 +15,19 @@ export type PageAdmin =
 interface DefPage { id: PageAdmin; lib: string; to: string; perm: string; groupe: number }
 
 export const PAGES_ADMIN: DefPage[] = [
-  { id: 'saisie', lib: 'Renseigner des données', to: '/admin/saisie', perm: 'saisie:write', groupe: 0 },
-  { id: 'donnees', lib: 'Données', to: '/admin/donnees', perm: 'saisie:write', groupe: 0 },
-  { id: 'employes', lib: 'Employés', to: '/admin/employes', perm: 'saisie:write', groupe: 1 },
-  { id: 'utilisateurs', lib: 'Utilisateurs', to: '/admin/utilisateurs', perm: 'users:write', groupe: 1 },
-  { id: 'sites', lib: 'Sites', to: '/admin/sites', perm: 'referentiel:write', groupe: 2 },
-  { id: 'services', lib: 'Services', to: '/admin/services', perm: 'referentiel:write', groupe: 2 },
-  { id: 'postes', lib: 'Postes', to: '/admin/postes', perm: 'referentiel:write', groupe: 2 },
-  { id: 'rubriques', lib: 'Rubriques', to: '/admin/rubriques', perm: 'referentiel:write', groupe: 2 },
-  { id: 'correspondance', lib: 'Correspondance de la paie', to: '/admin/correspondance', perm: 'referentiel:write', groupe: 2 },
+  { id: 'saisie', lib: 'Renseigner des données', to: '/admin/saisie', perm: 'saisie:read', groupe: 0 },
+  { id: 'donnees', lib: 'Données', to: '/admin/donnees', perm: 'saisie:read', groupe: 0 },
+  { id: 'employes', lib: 'Employés', to: '/admin/employes', perm: 'saisie:read', groupe: 1 },
+  { id: 'utilisateurs', lib: 'Utilisateurs', to: '/admin/utilisateurs', perm: 'users:read', groupe: 1 },
+  { id: 'sites', lib: 'Sites', to: '/admin/sites', perm: 'referentiel:read', groupe: 2 },
+  { id: 'services', lib: 'Services', to: '/admin/services', perm: 'referentiel:read', groupe: 2 },
+  { id: 'postes', lib: 'Postes', to: '/admin/postes', perm: 'referentiel:read', groupe: 2 },
+  { id: 'rubriques', lib: 'Rubriques', to: '/admin/rubriques', perm: 'referentiel:read', groupe: 2 },
+  { id: 'correspondance', lib: 'Correspondance de la paie', to: '/admin/correspondance', perm: 'referentiel:read', groupe: 2 },
 ]
+
+/** Droit d'écriture qui correspond au droit d'ouverture d'une page (`saisie:read` → `saisie:write`). */
+export const ecriturePage = (perm: string) => perm.replace(/:read$/, ':write')
 
 /** Accueil de l'Administration si l'un de ses droits est accordé ; sinon l'Administration n'existe pas pour ce compte. */
 export const accesAdmin = (can: (perm: string) => boolean) => (DROITS_ADMIN.some(can) ? '/admin' : undefined)
@@ -102,13 +105,14 @@ function SoeursAdmin({ page }: { page: PageAdmin }) {
 export default function EnteteAdmin({ page, phrase, droite, statut }: {
   page: PageAdmin; phrase?: ReactNode; droite?: ReactNode; statut?: { ton: TonStatut; lib: string }
 }) {
-  const lib = PAGES_ADMIN.find((p) => p.id === page)!.lib
+  const { lib, perm } = PAGES_ADMIN.find((p) => p.id === page)!
+  const lecture = !usePeut(ecriturePage(perm))
   return (
     <EntetePage
       fil={[{ lib: 'Administration', to: '/admin' }]}
       courante={<SoeursAdmin page={page} />}
       titre={lib}
-      statut={statut}
+      statut={lecture ? { ton: 'neutre', lib: 'Consultation seule', aide: 'Vous pouvez consulter cette page sans la modifier.' } : statut}
       meta={phrase}
       actions={droite}
       section="Administration"

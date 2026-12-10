@@ -147,7 +147,7 @@ export default function Donnees() {
           <p className="bandeau">
             <span className="val">{d ? `${d.lignes.length} ligne${d.lignes.length > 1 ? 's' : ''}` : '—'}</span>
             {exclues.size > 0 && <span className="legende-exclu">Colonnes hachurées : exclues du TOTAL</span>}
-            <Link className="bouton bouton-primaire bandeau-action" to="/admin/saisie">Renseigner des données</Link>
+            {can('saisie:write') && <Link className="bouton bouton-primaire bandeau-action" to="/admin/saisie">Renseigner des données</Link>}
           </p>
           <ConfirmerColonne {...colonnes} />
           {d && d.lignes.length === 0 && !charge ? (

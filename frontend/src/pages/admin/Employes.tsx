@@ -1,3 +1,4 @@
+import { usePeut } from '../../auth/AuthContext'
 import { useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -109,6 +110,7 @@ function FicheEmploye({ e, premier, matricules, garde, onFin }: {
     onFin(e.matricule, 'bascule')
   }
 
+  const ecriture = usePeut('saisie:write')
   return (
     <VoletFiche
       titre={e ? e.nom : 'Nouvel employé'}
@@ -117,7 +119,8 @@ function FicheEmploye({ e, premier, matricules, garde, onFin }: {
       onSaisie={() => garde.setModifie(true)}
       onAnnuler={() => garde.garder(() => onFin(e?.matricule ?? null, 'ferme'))}
       onEnregistrer={enregistrer}
-      gauche={e && (e.actif
+      lecture={!ecriture}
+      gauche={ecriture && e && (e.actif
         ? <button type="button" className="bouton bouton-danger" onClick={() => setConfirmer(true)}>Désactiver</button>
         : <button type="button" className="bouton bouton-secondaire" onClick={() => void basculer()}>Réactiver</button>)}
     >
@@ -189,6 +192,7 @@ function FicheEmploye({ e, premier, matricules, garde, onFin }: {
 }
 
 export default function Employes() {
+  const ecriture = usePeut('saisie:write')
   const [params, setParams] = useSearchParams()
   const vue = (VUES as readonly string[]).includes(params.get('vue') ?? '') ? (params.get('vue') as IdVue) : 'actifs'
   const [per, setPer] = useState<{ du?: string; au?: string }>({})
@@ -303,7 +307,7 @@ export default function Employes() {
     <section className="page-ecran rapport-excel admin-excel admin-liste">
       <EnteteAdmin
         page="employes" phrase="Fiches des salariés : rattachement au poste, au site et au service."
-        droite={
+        droite={ecriture &&
           <button ref={btnNouveau} type="button" className="bouton bouton-primaire" onClick={() => garde.garder(() => { setChoix('nouveau'); setNouvelle(null) })}>
             Nouvel employé
           </button>
@@ -337,6 +341,7 @@ export default function Employes() {
           <ZoneFiche
             liste={
               <ListeAdmin
+                lecture={!ecriture}
                 titre="Employés" lignes={lignes} colonnes={colonnes} cle={(e) => e.matricule} nomDe={(e) => `${e.nom} (${e.matricule})`}
                 tri={tri} onTri={setTri} choisie={choix} nouvelle={nouvelle} onOuvrir={(e) => ouvrir(e.matricule)} vide={vide}
               />

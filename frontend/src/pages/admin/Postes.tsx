@@ -40,7 +40,7 @@ const CFG: ConfigOrga = {
     },
   ],
   totaux: (ls) => ({ actifs: somme(ls) }),
-  avis: (d, ouvrir) => {
+  avis: (d, ouvrir, ecriture) => {
     const n = d.avis.a_classer ?? 0
     const premier = d.elements.filter((l) => l.actif && !l.activite).sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr'))[0]
     if (!n || !premier) return null
@@ -50,7 +50,7 @@ const CFG: ConfigOrga = {
         <span>
           {n} poste{n > 1 ? 's arrivés' : ' arrivé'} avec la paie {n > 1 ? 'n’ont' : 'n’a'} pas d’activité : leurs employés ne comptent ni en front ni en back office.
         </span>
-        <button type="button" className="bouton bouton-secondaire petit" onClick={() => ouvrir(premier)}>Classer</button>
+        {ecriture && <button type="button" className="bouton bouton-secondaire petit" onClick={() => ouvrir(premier)}>Classer</button>}
       </p>
     )
   },

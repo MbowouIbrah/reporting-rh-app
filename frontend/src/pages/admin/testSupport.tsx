@@ -12,6 +12,11 @@ export interface Appel {
   body?: Record<string, unknown>
 }
 
+/** Comme le serveur : une permission qui donne `x:write` donne aussi `x:read` (saisie, paramétrage, comptes, imports). */
+export const avecLecture = (perms: string[]) => [
+  ...new Set(perms.flatMap((p) => (/^(saisie|referentiel|users|import):write$/.test(p) ? [p, p.replace(':write', ':read')] : [p]))),
+]
+
 export const erreurApi = (status: number, detail: string) => new Response(JSON.stringify({ detail }), { status })
 
 /** Simule l'API : session avec les droits donnés, le reste est servi par `repondre` (JSON, ou une Response). Renvoie les appels reçus. */
@@ -20,7 +25,7 @@ export function monter(ui: ReactNode, perms: string[], repondre: (a: Appel) => u
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (u, init) => {
     const appel: Appel = { url: String(u), method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined }
     if (appel.url.includes('/auth/me')) {
-      return new Response(JSON.stringify({ id: 1, email: courriel('admin'), fonction: '', permissions: perms }))
+      return new Response(JSON.stringify({ id: 1, email: courriel('admin'), fonction: '', permissions: avecLecture(perms) }))
     }
     appels.push(appel)
     const r = repondre(appel)

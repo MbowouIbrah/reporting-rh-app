@@ -46,7 +46,7 @@ export interface ConfigOrga {
   ordreGroupes: (d: DonneesOrga) => string[]
   colonnes: Colonne<ElementOrga>[]
   totaux: (ls: ElementOrga[]) => Record<string, ReactNode>
-  avis?: (d: DonneesOrga, ouvrir: (l: ElementOrga | 'nouveau', pre?: Partial<Saisie>) => void) => ReactNode
+  avis?: (d: DonneesOrga, ouvrir: (l: ElementOrga | 'nouveau', pre?: Partial<Saisie>) => void, ecriture: boolean) => ReactNode
   /** Sous-titre de la fiche d'un élément (avant le lien « Voir » et les comptes). */
   sous: (l: ElementOrga) => string
   /** Paramètre du lien « Voir » vers Employés (`site` / `service`). */
@@ -87,7 +87,8 @@ export default function ListeOrga({ cfg }: { cfg: ConfigOrga }) {
   const q = useListeOrga(cfg.dim)
   const enregistrer = useEnregistrerFiche()
   const activer = useActiverOrga()
-  const peutEmployes = usePeut('saisie:write')
+  const peutEmployes = usePeut('saisie:read')
+  const ecriture = usePeut('referentiel:write')
   const [tri, setTri] = useState<Tri>({ cle: 'libelle', sens: 1 })
   const [replies, setReplies] = useState<Set<string>>(new Set())
   const [choix, setChoix] = useState<number | 'nouveau' | null>(null)
@@ -251,7 +252,8 @@ export default function ListeOrga({ cfg }: { cfg: ConfigOrga }) {
       nouveau={!choisie}
       modifie={garde.modifie}
       envoi={enregistrer.isPending || activer.isPending}
-      gauche={choisie && (
+      lecture={!ecriture}
+      gauche={ecriture && choisie && (
         <button type="button" className={`bouton ${choisie.actif ? 'bouton-danger' : 'bouton-secondaire'}`} onClick={demanderBascule}>
           {choisie.actif ? 'Désactiver' : 'Réactiver'}
         </button>
@@ -295,7 +297,7 @@ export default function ListeOrga({ cfg }: { cfg: ConfigOrga }) {
     <section className="page-ecran rapport-excel admin-excel admin-liste">
       <EnteteAdmin
         page={cfg.page} phrase={cfg.phrase}
-        droite={cfg.nouveau && (
+        droite={ecriture && cfg.nouveau && (
           <button ref={boutonNouveau} type="button" className="bouton bouton-primaire" onClick={() => ouvrir('nouveau')}>{cfg.nouveau}</button>
         )}
       />
@@ -303,11 +305,12 @@ export default function ListeOrga({ cfg }: { cfg: ConfigOrga }) {
       {q.isError && <Etat type={etatErreur(q.error)} onRetry={() => q.refetch()} />}
       {d && (
         <>
-          {cfg.avis?.(d, ouvrir)}
+          {cfg.avis?.(d, ouvrir, ecriture)}
           <ZoneFiche
             fiche={fiche || undefined}
             liste={
               <ListeAdmin
+                lecture={!ecriture}
                 titre={cfg.titre} lignes={lignes} colonnes={cfg.colonnes} cle={(l) => String(l.id)} nomDe={(l) => l.libelle}
                 tri={tri} onTri={setTri} groupe={cfg.groupe} ordreGroupes={cfg.ordreGroupes(d)} depliable
                 replies={replies}

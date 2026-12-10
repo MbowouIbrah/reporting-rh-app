@@ -31,11 +31,11 @@ def test_consultation_sans_toutes_les_donnees_sans_effet():
 def super_client(db, make_client):
     admin = make_client(ADMIN)
     r = admin.post(f"{API}/users", json={
-        "email": courriel("super"), "nom": "Super", "password": PW,
+        "email": courriel("super.test"), "nom": "Super", "password": PW,
         "permissions": sorted(PERMS_SUPER), "portee": {"tout": True}})
     assert r.status_code == 201, r.text
-    mot_de_passe_choisi(db, courriel("super"))
-    return make_client(courriel("super")), admin
+    mot_de_passe_choisi(db, courriel("super.test"))
+    return make_client(courriel("super.test")), admin
 
 
 LECTURES = [

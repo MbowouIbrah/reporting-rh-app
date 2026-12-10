@@ -1,3 +1,4 @@
+import { usePeut } from '../../auth/AuthContext'
 import { Fragment, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -46,6 +47,7 @@ const rangStatut = (r: LigneRubrique) => (!r.actif ? 2 : r.jamais_remplie ? 1 : 
 
 export default function Rubriques() {
   const q = useRubriques()
+  const ecriture = usePeut('referentiel:write')
   const activer = useActiverRubrique()
   const [tri, setTri] = useState<Tri>({ cle: 'libelle', sens: 1 })
   const [replies, setReplies] = useState(() => new Set<string>())
@@ -109,7 +111,7 @@ export default function Rubriques() {
       <EnteteAdmin
         page="rubriques"
         phrase="Rubriques de paie et d’activité suivies dans les rapports : d’où elles viennent, ce qui est rempli."
-        droite={
+        droite={ecriture &&
           <button
             ref={boutonNouveau} type="button" className="bouton bouton-primaire" disabled={!d}
             onClick={() => garde.garder(() => { garde.setModifie(false); setNouvelle(null); setChoix('nouveau') })}
@@ -128,6 +130,7 @@ export default function Rubriques() {
           <ZoneFiche
             liste={
               <ListeAdmin
+                lecture={!ecriture}
                 titre="Rubriques" lignes={lignes} colonnes={colonnes} cle={cleDe} nomDe={(r) => r.libelle}
                 tri={tri} onTri={setTri} groupe={(r) => r.groupe} ordreGroupes={ORDRE} depliable replies={replies}
                 onReplier={(g) => setReplies((r) => {
@@ -269,6 +272,7 @@ function FicheRubrique({ r, annee, moisAnnee, modifie, onSaisie, onAnnuler, onEn
     }
   }
 
+  const ecriture = usePeut('referentiel:write')
   const statut = !r.actif ? 'Inactif' : r.jamais_remplie ? 'Jamais remplie' : 'Actif'
   const gauche = r.moteur
     ? <span className="sec-i verrou">Utilisée par les indicateurs : ne peut pas être désactivée.</span>
@@ -280,7 +284,7 @@ function FicheRubrique({ r, annee, moisAnnee, modifie, onSaisie, onAnnuler, onEn
   return (
     <VoletFiche
       titre={r.libelle} sous={`${r.groupe} · ${UNITES[r.unite]} · ${statut}`} modifie={modifie} envoi={envoi}
-      gauche={gauche} onAnnuler={onAnnuler} onEnregistrer={enregistrer} onSaisie={onSaisie}
+      gauche={ecriture && gauche} lecture={!ecriture} onAnnuler={onAnnuler} onEnregistrer={enregistrer} onSaisie={onSaisie}
     >
       <fieldset>
         <legend>Remplissage en {annee}</legend>

@@ -62,6 +62,8 @@ def test_desactiver_activer_et_mot_de_passe(db, monkeypatch):
 
 
 def test_jamais_zero_admin_actif(db):
+    # Le super administrateur de démo gère aussi les comptes : retiré pour laisser l'admin seul gestionnaire.
+    assert main(["desactiver", courriel("super")], db) == 0
     assert main(["desactiver", courriel("admin")], db) == 1
     assert main(["droits", courriel("admin"), "--modele", "global"], db) == 1
     assert _u(db, courriel("admin")).actif is True

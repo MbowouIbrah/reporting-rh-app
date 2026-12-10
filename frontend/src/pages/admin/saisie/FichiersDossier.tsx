@@ -1,3 +1,4 @@
+import { usePeut } from '../../../auth/AuthContext'
 import { useState } from 'react'
 import { ApiError } from '../../../api/client'
 import { analyserFichierDossier, reglerPublicationAuto, useFichiersDossier, usePublicationAuto, type EtatFichier, type FichierDossier } from '../../../api/saisie'
@@ -29,6 +30,7 @@ export default function FichiersDossier({ onOuvrir }: Props) {
   const [erreur, setErreur] = useState<string>()
   const auto = usePublicationAuto(!!q.data?.actif)
   const [reglage, setReglage] = useState(false)
+  const ecriture = usePeut('import:write')
   const basculer = async (actif: boolean) => {
     setReglage(true)
     setErreur(undefined)
@@ -64,7 +66,7 @@ export default function FichiersDossier({ onOuvrir }: Props) {
         <div className="dossier-paie-actions">
         {q.data?.actif && auto.data && (
           <label className="admin-case" title="Un fichier sans problème, ou dont le dernier problème vient d’être réglé, est rendu disponible sans clic. Jamais quand il modifie des lignes déjà enregistrées.">
-            <input type="checkbox" checked={auto.data.actif} disabled={reglage} onChange={(e) => void basculer(e.target.checked)} />{' '}
+            <input type="checkbox" checked={auto.data.actif} disabled={reglage || !ecriture} onChange={(e) => void basculer(e.target.checked)} />{' '}
             Publication automatique
           </label>
         )}
@@ -89,7 +91,7 @@ export default function FichiersDossier({ onOuvrir }: Props) {
           </thead>
           <tbody>
             {fichiers.map((f) => (
-              <Ligne key={f.id} f={f} occupe={enCours !== undefined} analyse={enCours === f.id} onVoir={() => f.lot_id && onOuvrir(f.nom, f.lot_id)} onAnalyser={(p) => void analyser(f, p)} />
+              <Ligne key={f.id} f={f} ecriture={ecriture} occupe={enCours !== undefined} analyse={enCours === f.id} onVoir={() => f.lot_id && onOuvrir(f.nom, f.lot_id)} onAnalyser={(p) => void analyser(f, p)} />
             ))}
           </tbody>
         </table>
@@ -99,8 +101,9 @@ export default function FichiersDossier({ onOuvrir }: Props) {
   )
 }
 
-function Ligne({ f, occupe, analyse, onVoir, onAnalyser }: {
+function Ligne({ f, ecriture, occupe, analyse, onVoir, onAnalyser }: {
   f: FichierDossier
+  ecriture: boolean
   occupe: boolean
   analyse: boolean
   onVoir: () => void
@@ -114,7 +117,7 @@ function Ligne({ f, occupe, analyse, onVoir, onAnalyser }: {
       <td>{f.nom}</td>
       <td>{recuLe(f.recu_le, true)}</td>
       <td><Badge ton={etat.ton}>{etat.libelle}</Badge></td>
-      <td>
+      <td>{ecriture && <>
         {f.etat === 'en_verification' && f.lot_id !== null && (
           <Bouton variante="secondaire" onClick={onVoir} aria-label={`Voir ${f.nom}`}>Voir</Bouton>
         )}
@@ -139,7 +142,7 @@ function Ligne({ f, occupe, analyse, onVoir, onAnalyser }: {
             <button type="submit" className="bouton bouton-secondaire" disabled={occupe || !choix.mois || !choix.annee}>{analyse ? 'Analyse…' : 'Analyser'}</button>
           </form>
         )}
-      </td>
+      </>}</td>
     </tr>
   )
 }

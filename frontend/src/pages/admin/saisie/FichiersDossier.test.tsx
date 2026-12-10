@@ -5,7 +5,14 @@ import { afterEach, expect, test, vi } from 'vitest'
 import FichiersDossier from './FichiersDossier'
 import ImportFichier from './ImportFichier'
 
-afterEach(() => vi.restoreAllMocks())
+// Droits du compte : écriture des imports accordée sauf dans le test de consultation.
+const droits = vi.hoisted(() => ({ ecriture: true }))
+vi.mock('../../../auth/AuthContext', async (orig) => ({
+  ...(await orig<typeof import('../../../auth/AuthContext')>()),
+  usePeut: () => droits.ecriture,
+}))
+
+afterEach(() => { vi.restoreAllMocks(); droits.ecriture = true })
 
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -152,4 +159,14 @@ test('nouveau fichier du mois reçu pendant le contrôle : bandeau qui ouvre le 
   expect(bandeau).toHaveTextContent('3 modification(s) déjà faite(s)')
   fireEvent.click(within(bandeau).getByRole('button', { name: 'Choisir le fichier à garder' }))
   expect(onOuvrirLot).toHaveBeenCalledWith('BrutFinal0926.csv', 7)
+})
+
+test('consultation seule : fichiers listés sans action, publication automatique non modifiable', async () => {
+  droits.ecriture = false
+  rendre((u) => u.includes('publication-auto')
+    ? json(200, { actif: true })
+    : json(200, { actif: true, fichiers: [fichier('BrutFinal0826.csv', 'a_traiter'), fichier('Brut0926.csv', 'en_verification', { lot_id: 4 })] }))
+  await screen.findByText('BrutFinal0826.csv')
+  expect(screen.queryByRole('button', { name: /Analyser|Voir|Corriger/ })).toBeNull()
+  expect(await screen.findByRole('checkbox', { name: 'Publication automatique' })).toBeDisabled()
 })

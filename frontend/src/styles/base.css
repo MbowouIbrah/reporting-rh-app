@@ -2677,3 +2677,4 @@ table.points td .ancienne { text-decoration: line-through; color: var(--navy-3);
   .admin-liste .kpis { grid-template-columns: minmax(0, 1fr); }
   .admin-liste .fiche .ligne2 { grid-template-columns: minmax(0, 1fr); }
 }
+.admin-liste .fiche .lecture-seule { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }

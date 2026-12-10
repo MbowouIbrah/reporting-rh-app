@@ -50,6 +50,6 @@ test('droit Référentiels seul : seul le groupe Paramétrage', async () => {
 })
 
 test('l’Administration s’ouvre sur son accueil dès qu’un de ses droits est accordé', () => {
-  expect(accesAdmin((p) => p === 'users:write')).toBe('/admin')
+  expect(accesAdmin((p) => p === 'users:read')).toBe('/admin')
   expect(accesAdmin(() => false)).toBeUndefined()
 })
