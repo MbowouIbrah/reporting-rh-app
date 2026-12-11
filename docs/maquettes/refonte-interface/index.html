@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette — refonte de l'interface (système de design v2)</title>
+<link rel="stylesheet" href="../../../frontend/src/styles/tokens.css">
+<style>
+  /* ---------- Banc d'essai (hors application) ---------- */
+  *, *::before, *::after { box-sizing: border-box; }
+  body { margin: 0; padding: 16px 24px 80px; background: #e9eaef; font-family: var(--font-body); color: var(--ink); font-size: var(--fs-md); }
+  .banc { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; max-width: 1280px; margin: 0 auto 12px; padding: 10px 14px; background: var(--paper); border: 1px solid var(--rule); font-size: var(--fs-sm); }
+  .banc b { color: var(--navy); margin-right: 4px; }
+  .banc fieldset { border: 0; margin: 0; padding: 0; display: inline-flex; gap: 4px; align-items: center; }
+  .banc legend { float: left; font-weight: 600; color: var(--navy); margin-right: 6px; padding: 0; }
+  .banc label { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--rule-strong); border-radius: 8px; cursor: pointer; }
+  .banc label:has(input:checked) { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .banc input { position: absolute; opacity: 0; pointer-events: none; }
+  .banc label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .ecran { max-width: 1280px; margin: 0 auto; border: 1px solid var(--rule-strong); box-shadow: 0 8px 24px rgba(14,17,38,.08); }
+  .ecran.mobile { max-width: 390px; }
+  .notes { max-width: 1280px; margin: 12px auto 0; padding: 12px 16px; background: var(--paper); border: 1px solid var(--rule); font-size: var(--fs-sm); line-height: 1.5; }
+  .notes h2 { margin: 0 0 6px; font-size: var(--fs-md); color: var(--navy); }
+  .notes ul { margin: 0 0 8px; padding-left: 18px; }
+  .notes .lien-avant { font: inherit; color: var(--navy); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+  dialog.avant { max-width: min(1240px, 95vw); max-height: 92vh; padding: 0; border: 1px solid var(--rule-strong); }
+  dialog.avant::backdrop { background: rgba(14,17,38,.6); }
+  dialog.avant header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--paper); border-bottom: 1px solid var(--rule); font-weight: 600; color: var(--navy); }
+  dialog.avant img { display: block; width: 100%; }
+
+  /* ---------- Application : système de design v2 ---------- */
+  .app { --barre-h: 56px; position: relative; height: 760px; overflow: auto; background: var(--surface-sunken); scroll-padding-top: calc(var(--barre-h) + 8px); }
+  .mobile .app { height: 780px; --barre-h: 52px; }
+  .app.photo { background: linear-gradient(rgba(245,245,245,.86), rgba(245,245,245,.86)), url('../../../frontend/public/images/fond.webp') center / cover fixed; }
+  .app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .app button, .app input, .app select { font: inherit; color: inherit; }
+
+  /* Barre d'application : une ligne, indicateur d'onglet = filet rouge */
+  .barre { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 28px; height: var(--barre-h); padding: 0 24px; background: var(--paper); border-bottom: 1px solid var(--rule); }
+  .marque { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; color: var(--navy); white-space: nowrap; }
+  .marque img { height: 26px; }
+  .nav { display: flex; align-self: stretch; gap: 4px; flex: 1; }
+  .nav a { position: relative; display: inline-flex; align-items: center; padding: 0 12px; color: var(--navy-2); font-weight: 500; text-decoration: none; white-space: nowrap; border-radius: 8px 8px 0 0; }
+  .nav a:hover { background: var(--surface-hover); }
+  .nav a[aria-current="page"] { color: var(--navy); font-weight: 600; }
+  .nav a[aria-current="page"]::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; height: 3px; background: var(--red); }
+  .compte { display: flex; align-items: center; gap: 14px; margin-left: auto; white-space: nowrap; }
+  .icone { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; background: none; cursor: pointer; border-radius: 8px; color: var(--navy); }
+  .icone:hover { background: var(--surface-hover); }
+  .pastille { position: absolute; top: 3px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; background: var(--red); color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
+  .nom-compte { font-weight: 500; color: var(--navy); }
+  .barre .btn-menu { display: none; }
+  .mobile .barre { gap: 8px; padding: 0 12px; }
+  .mobile .nav, .mobile .nom-compte { display: none; }
+  .mobile .barre .btn-menu { display: inline-flex; }
+  .tiroir { position: sticky; top: var(--barre-h); z-index: 29; display: none; background: var(--paper); border-bottom: 1px solid var(--rule-strong); box-shadow: var(--shadow-2, 0 6px 16px rgba(0,0,0,.08)); }
+  .tiroir.ouvert { display: block; }
+  .tiroir a { display: flex; align-items: center; min-height: 44px; padding: 0 16px; color: var(--navy); text-decoration: none; border-left: 3px solid transparent; }
+  .tiroir a[aria-current="page"] { border-left-color: var(--red); font-weight: 600; background: var(--surface-sunken); }
+
+  /* En-tête de page unique */
+  .entete { background: var(--paper); border-bottom: 1px solid var(--rule); }
+  .entete-in { max-width: 1232px; margin: 0 auto; padding: 16px 24px 0; }
+  .mobile .entete-in { padding: 12px 12px 0; }
+  .fil { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; font-size: var(--fs-sm); color: var(--muted); }
+  .fil ol { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .fil li + li::before { content: '›'; margin-right: 6px; color: var(--muted-2); }
+  .fil a { color: var(--muted); }
+  .fil [aria-current] { color: var(--navy); font-weight: 500; }
+  .titre-ligne { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .titre-ligne h1 { margin: 0; font-size: var(--fs-2xl); font-weight: 600; color: var(--navy); letter-spacing: -0.01em; line-height: 1.2; }
+  .sous-titre { margin: 4px 0 0; color: var(--muted); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .entete-bas { padding-bottom: 16px; }
+  .entete-onglets { margin-top: 12px; }
+
+  /* Boutons */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--navy); background: var(--paper); color: var(--navy); font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: none; }
+  .btn:hover { background: var(--surface-hover); }
+  .btn.principal { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn.principal:hover { background: var(--red-deep); border-color: var(--red-deep); }
+  .btn.compact { min-height: 30px; padding: 0 10px; font-size: var(--fs-sm); }
+  .btn.lien { border-color: transparent; background: none; padding: 0 6px; text-decoration: underline; }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn.retour { min-height: 30px; padding: 0 10px; border-color: var(--rule-strong); font-size: var(--fs-sm); }
+
+  /* Filtres : dans la bande d'en-tête */
+  .filtres { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+  .champ { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); cursor: pointer; }
+  .champ span { color: var(--muted); }
+  .champ b { font-weight: 600; color: var(--navy); }
+  .champ::after { content: ''; width: 8px; height: 8px; margin-left: 4px; border-right: 1.5px solid var(--navy); border-bottom: 1.5px solid var(--navy); transform: translateY(-2px) rotate(45deg); }
+  .champ.large { flex: 1; min-width: 220px; justify-content: flex-start; }
+  .perimetre { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
+  .perimetre b { color: var(--navy); }
+  .btn-filtres { display: none; }
+  .mobile .btn-filtres { display: inline-flex; margin-top: 12px; }
+  .mobile .filtres { display: none; }
+  .mobile .filtres.ouvert { display: flex; flex-direction: column; align-items: stretch; }
+  .mobile .perimetre { margin-left: 0; }
+
+  /* Onglets de page : même indicateur que la barre */
+  .onglets { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+  .onglets button { position: relative; min-height: 40px; padding: 0 12px; border: 0; background: none; color: var(--navy-2); font-weight: 500; cursor: pointer; white-space: nowrap; border-radius: 8px 8px 0 0; }
+  .onglets button:hover { background: var(--surface-hover); }
+  .onglets button[aria-selected="true"] { color: var(--navy); font-weight: 600; }
+  .onglets button[aria-selected="true"]::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; height: 3px; background: var(--red); }
+
+  /* Contenu */
+  .page { max-width: 1232px; margin: 0 auto; padding: 20px 24px 32px; }
+  .mobile .page { padding: 12px; }
+  .contexte { margin: 0 0 12px; color: var(--muted); }
+  .contexte b { color: var(--navy); font-weight: 600; }
+  h2.section { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 24px 0 10px; font-size: var(--fs-base); font-weight: 600; color: var(--navy); }
+  h2.section small { font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
+  .panneau { background: var(--paper); border: 1px solid var(--rule); }
+  .panneau-tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--rule); }
+  .panneau-tete h3 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--navy); }
+  .panneau-corps { padding: 16px; }
+
+  /* Tuiles : libellé, chiffre, variation */
+  .tuiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .tuiles.trois { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mobile .tuiles, .mobile .tuiles.trois { grid-template-columns: 1fr; gap: 8px; }
+  .tuile { display: block; padding: 14px 16px; background: var(--paper); border: 1px solid var(--rule); color: inherit; text-decoration: none; text-align: left; width: 100%; cursor: pointer; }
+  .tuile:hover { border-color: var(--rule-strong); background: #fcfcfd; }
+  .tuile .lib { display: flex; justify-content: space-between; color: var(--navy-2); font-weight: 500; }
+  .tuile .lib::after { content: '›'; color: var(--muted-2); }
+  .tuile .val { display: block; margin-top: 6px; font-size: var(--fs-xl); font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+  .tuile .val small { font-size: var(--fs-sm); font-weight: 500; color: var(--muted); margin-left: 3px; }
+  .tuile .det { display: block; margin-top: 4px; font-size: var(--fs-sm); color: var(--muted); }
+  .tuile ul { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid var(--rule); font-size: var(--fs-sm); }
+  .tuile li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+  .tuile li span:last-child { font-variant-numeric: tabular-nums; }
+  .var { font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
+  .var.baisse { color: var(--error); } .var.hausse { color: var(--success); } .var.stable { color: var(--muted); }
+  .absent { color: var(--muted); font-weight: 400; }
+
+  /* Tableau unique : table.dense */
+  .defile { overflow-x: auto; }
+  table.dense { width: 100%; border-collapse: collapse; background: var(--paper); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+  table.dense th, table.dense td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  table.dense thead th { position: sticky; top: 0; background: var(--navy); color: #fff; font-weight: 600; border-bottom: 0; }
+  table.dense .n { text-align: right; }
+  table.dense tbody tr:hover td { background: var(--surface-hover); }
+  table.dense tr.groupe td { background: var(--paper-3); font-weight: 600; color: var(--navy); }
+  table.dense tr.hors td { color: var(--muted); }
+  table.dense tr.courant td { font-weight: 600; }
+  table.dense tr.courant td:first-child { box-shadow: inset 3px 0 0 var(--navy); }
+  table.dense tfoot td { background: var(--rapport-total); font-weight: 600; color: var(--navy); border-top: 2px solid var(--navy); }
+  table.dense tfoot tr + tr td { border-top: 0; background: var(--paper); font-weight: 500; }
+  table.dense td.act { text-align: right; width: 1%; }
+  table.dense tbody tr.choisi td { background: var(--info-soft); }
+  table.dense tr.choisi .t-neutre { color: var(--navy-3); }
+  table.dense tr.cliquable { cursor: pointer; }
+  .mobile table.dense th:first-child, .mobile table.dense td:first-child { position: sticky; left: 0; z-index: 1; background: inherit; }
+  .mobile table.dense tbody td:first-child { background: var(--paper); }
+  .mobile table.dense thead th:first-child { background: var(--navy); z-index: 2; }
+  .barre-part { display: inline-block; height: 8px; background: var(--navy-3); vertical-align: middle; margin-right: 8px; }
+
+  /* Badge : même statut = même couleur */
+  .badge { display: inline-flex; align-items: center; padding: 2px 8px; font-size: var(--fs-xs); font-weight: 600; line-height: 18px; white-space: nowrap; }
+  .badge.ok { background: var(--success-soft); color: var(--success); }
+  .badge.att { background: var(--warning-soft); color: var(--warning); }
+  .badge.neutre { background: var(--paper-3); color: var(--muted); }
+  .badge.err { background: var(--error-soft); color: var(--error); }
+  .t-att { color: var(--warning); font-weight: 500; }
+  .t-neutre { color: var(--muted); }
+
+  /* Graphe simple */
+  .graphe { display: flex; align-items: flex-end; gap: 10px; height: 180px; padding: 0 8px; border-bottom: 1px solid var(--rule-strong); }
+  .graphe div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; font-size: var(--fs-xs); color: var(--muted); }
+  .graphe i { display: block; width: 70%; max-width: 36px; background: var(--navy); }
+  .graphe i.compare { background: var(--rule-strong); }
+  .axe { display: flex; gap: 10px; padding: 4px 8px 0; font-size: var(--fs-xs); color: var(--muted); }
+  .axe span { flex: 1; text-align: center; }
+  .legende { display: flex; gap: 16px; margin-top: 8px; font-size: var(--fs-xs); color: var(--muted); }
+  .legende span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; background: var(--navy); vertical-align: -1px; }
+  .legende span.c::before { background: var(--rule-strong); }
+
+  /* Héros du détail */
+  .heros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 32px; }
+  .heros .val { font-size: var(--fs-kpi); font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .heros .val small { font-size: var(--fs-md); color: var(--muted); font-weight: 500; margin-left: 4px; }
+  .heros .det { color: var(--muted); font-size: var(--fs-sm); margin-top: 4px; }
+
+  /* Mise en page admin */
+  .grille-2 { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+  .mobile .grille-2 { grid-template-columns: 1fr; }
+  .recherche { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .recherche input { min-height: 36px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 8px; width: 280px; max-width: 100%; background: var(--paper); }
+  .recherche .compte-lignes { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
+  .fiche dl { display: grid; grid-template-columns: 130px 1fr; gap: 8px 12px; margin: 0; }
+  .fiche dt { color: var(--muted); }
+  .fiche dd { margin: 0; color: var(--navy); }
+  .fiche .actions { margin-top: 16px; }
+  .carte-admin { padding: 14px 16px; background: var(--paper); border: 1px solid var(--rule); color: inherit; text-decoration: none; display: block; }
+  .carte-admin:hover { border-color: var(--rule-strong); }
+  .carte-admin .lib { display: flex; justify-content: space-between; color: var(--navy-2); font-weight: 600; }
+  .carte-admin .val { display: block; margin-top: 6px; font-size: var(--fs-xl); font-weight: 600; color: var(--navy); }
+  .carte-admin .val small { font-size: var(--fs-sm); color: var(--muted); font-weight: 500; }
+  .carte-admin .det { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); }
+  .carte-admin .suite { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: var(--fs-sm); }
+
+  /* États */
+  .squelette { display: grid; gap: 12px; }
+  .squelette i { display: block; height: 18px; background: linear-gradient(90deg, var(--paper-3), #ececf0, var(--paper-3)); background-size: 200% 100%; animation: luire 1.2s linear infinite; }
+  .squelette i.haut { height: 84px; }
+  @keyframes luire { to { background-position: -200% 0; } }
+  @media (prefers-reduced-motion: reduce) { .squelette i { animation: none; } }
+  .etat { padding: 20px 16px; background: var(--paper); border: 1px solid var(--rule); }
+  .etat p { margin: 0 0 12px; }
+  .etat.erreur { border-left: 3px solid var(--error); }
+  .etat strong { display: block; margin-bottom: 4px; color: var(--navy); }
+  .note-bas { margin-top: 12px; color: var(--muted); font-size: var(--fs-sm); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<div class="banc" role="group" aria-label="Commandes de la maquette">
+  <b>Maquette — système de design v2</b>
+  <fieldset><legend>Écran</legend>
+    <label><input type="radio" name="ecran" value="budget" checked>Budget réalisé</label>
+    <label><input type="radio" name="ecran" value="detail">Détail d'un indicateur</label>
+    <label><input type="radio" name="ecran" value="charges">Répartition des charges</label>
+    <label><input type="radio" name="ecran" value="admin">Administration</label>
+    <label><input type="radio" name="ecran" value="sites">Sites</label>
+    <label><input type="radio" name="ecran" value="utilisateurs">Utilisateurs</label>
+  </fieldset>
+  <fieldset><legend>Largeur</legend>
+    <label><input type="radio" name="largeur" value="bureau" checked>Bureau</label>
+    <label><input type="radio" name="largeur" value="mobile">Mobile</label>
+  </fieldset>
+  <fieldset><legend>Fond</legend>
+    <label><input type="radio" name="fond" value="uni" checked>Uni (proposé)</label>
+    <label><input type="radio" name="fond" value="photo">Photo (actuel)</label>
+  </fieldset>
+  <fieldset><legend>État</legend>
+    <label><input type="radio" name="etat" value="donnees" checked>Données</label>
+    <label><input type="radio" name="etat" value="chargement">Chargement</label>
+    <label><input type="radio" name="etat" value="vide">Vide</label>
+    <label><input type="radio" name="etat" value="erreur">Erreur</label>
+  </fieldset>
+</div>
+
+<div class="ecran" id="ecran">
+  <div class="app" id="app"></div>
+</div>
+
+<section class="notes" id="notes" aria-live="polite"></section>
+
+<dialog class="avant" id="avant">
+  <header><span id="avant-titre">Écran actuel</span><button class="btn compact" id="avant-fermer">Fermer</button></header>
+  <div id="avant-corps"></div>
+</dialog>
+
+<script>
+const S = { ecran: 'budget', largeur: 'bureau', fond: 'uni', etat: 'donnees', menu: false, filtres: false, onglet: 'ms', choisi: null }
+const $ = (s, r = document) => r.querySelector(s)
+
+const NAV = [
+  ['budget', 'Budget réalisé'], ['graphes', 'Graphes'], ['charges', 'Répartition des charges'],
+  ['individuel', 'Individuel'], ['admin', 'Administration'],
+]
+const navActif = () => ({ detail: 'budget', sites: 'admin', utilisateurs: 'admin' }[S.ecran] || S.ecran)
+
+function barre() {
+  const liens = NAV.map(([k, l]) => `<a href="#" data-aller="${k}" ${navActif() === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')
+  return `
+  <header class="barre">
+    <span class="marque"><img src="../../../frontend/public/images/cfao_logo.png" alt="CFAO Mobility">Reporting RH</span>
+    <nav class="nav" aria-label="Rapports">${liens}</nav>
+    <div class="compte">
+      <button class="icone" aria-label="Notifications, 3 non lues"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="pastille">3</span></button>
+      <span class="nom-compte">Administrateur RH</span>
+      <button class="icone" aria-label="Mon compte"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.5a6.5 6.5 0 0 1 11 0"/></svg></button>
+      <button class="btn compact btn-menu" aria-expanded="${S.menu}" aria-controls="tiroir" data-menu>Menu</button>
+    </div>
+  </header>
+  <nav class="tiroir ${S.menu ? 'ouvert' : ''}" id="tiroir" aria-label="Rapports (menu)">${liens}</nav>`
+}
+
+function entete({ titre, sousTitre = '', fil = null, actions = '', bas = '' }) {
+  const filHtml = fil ? `<div class="fil"><button class="btn retour" data-aller="${fil[0][0]}">← Retour</button>
+    <nav aria-label="Fil d'Ariane"><ol>${fil.map(([k, l], i) => i < fil.length - 1
+      ? `<li><a href="#" data-aller="${k}">${l}</a></li>` : `<li><span aria-current="page">${l}</span></li>`).join('')}</ol></nav></div>` : ''
+  return `<div class="entete"><div class="entete-in ${bas ? '' : 'entete-bas'}">
+    ${filHtml}
+    <div class="titre-ligne"><div><h1>${titre}</h1>${sousTitre ? `<p class="sous-titre">${sousTitre}</p>` : ''}</div>
+    ${actions ? `<div class="actions">${actions}</div>` : ''}</div>
+    ${bas}
+  </div></div>`
+}
+
+function filtres(employe = false) {
+  return `<button class="btn compact btn-filtres" aria-expanded="${S.filtres}" data-filtres>Filtres (2)</button>
+  <div class="filtres entete-bas ${S.filtres ? 'ouvert' : ''}" role="group" aria-label="Filtres">
+    <button class="champ"><span>Période :</span><b>févr. 2026</b></button>
+    <button class="champ"><span>Comparer à :</span><b>janv. 2026</b></button>
+    <button class="champ large"><span>Site :</span><b>Douala, Yaoundé</b></button>
+    ${employe ? '<button class="champ"><span>Employé :</span><b>Tous</b></button>' : ''}
+    <button class="champ"><span>Filtres :</span><b>1 sur 9</b></button>
+    <span class="perimetre"><b>Périmètre :</b> tous les salariés</span>
+  </div>`
+}
+
+const v = (t, sens) => `<span class="var ${sens}">${sens === 'baisse' ? '▼' : sens === 'hausse' ? '▲' : '■'} ${t}</span>`
+
+function contenu(html, lignes = 6) {
+  if (S.etat === 'chargement') return `<div class="squelette" aria-busy="true" aria-label="Chargement">${'<i class="haut"></i>'.repeat(2)}${'<i></i>'.repeat(lignes)}</div>`
+  if (S.etat === 'vide') return `<div class="etat"><strong>Aucune donnée pour févr. 2026.</strong><p>La paie de ce mois n'est pas encore publiée.</p><button class="btn compact">Voir janv. 2026</button></div>`
+  if (S.etat === 'erreur') return `<div class="etat erreur" role="alert"><strong>Les chiffres n'ont pas pu être chargés.</strong><p>Vérifiez la connexion, puis réessayez.</p><button class="btn compact">Réessayer</button></div>`
+  return html
+}
+
+/* ---------- Écrans ---------- */
+const E = {}
+
+E.budget = () => {
+  const tuiles = [
+    ['Chiffre d\'affaires', '1 284,6', 'M', v('+4,2 %', 'hausse'), 'detail'],
+    ['Marge', '312,9', 'M', 'taux de marge 24,4 %', 'detail'],
+    ['Masse salariale', '186,3', 'M', v('−2,1 %', 'baisse'), 'detail'],
+    ['Commissions', '14,8', 'M', v('+11,0 %', 'hausse'), 'detail'],
+    ['Primes de productivité', '6,2', 'M', v('0,0 %', 'stable'), 'detail'],
+    ['Effectif global', '412', '', v('+3', 'hausse'), 'detail'],
+    ['CA par salarié', '3,12', 'M', v('+3,4 %', 'hausse'), 'detail'],
+    ['Part des MAD', '18 %', '', 'sites déportés', 'detail'],
+  ].map(([l, val, u, det, k]) => `<a href="#" class="tuile" data-aller="${k}"><span class="lib">${l}</span>
+      <span class="val">${val}${u ? `<small>${u} FCFA</small>` : ''}</span><span class="det">${det}</span></a>`).join('')
+  const mois = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin']
+  const lignes = mois.map((m, i) => i < 2
+    ? `<tr class="${i === 1 ? 'courant' : ''}"><td>${m} 2026</td><td class="n">${i ? '1 284,6' : '1 232,8'}</td><td class="n">${i ? '312,9' : '301,4'}</td><td class="n">${i ? '24,4 %' : '24,4 %'}</td><td class="n">${i ? '186,3' : '190,3'}</td><td class="n">${i ? '14,8' : '13,3'}</td><td class="n">${i ? '6,2' : '6,2'}</td></tr>`
+    : `<tr class="hors"><td>${m} 2026</td>${'<td class="n">—</td>'.repeat(6)}</tr>`).join('')
+  return entete({ titre: 'Budget réalisé', bas: filtres() }) + `<main class="page">` + contenu(`
+    <p class="contexte">Chiffres de <b>févr. 2026</b>, évolution par rapport à <b>janv. 2026</b>. Montants en millions de FCFA.</p>
+    <div class="tuiles">${tuiles}</div>
+    <h2 class="section">Suivi mensuel · févr. 2026 <small>Mois grisés : hors période, non comptés dans les totaux.</small></h2>
+    <div class="defile"><table class="dense">
+      <thead><tr><th>Mois</th><th class="n">CA</th><th class="n">Marge</th><th class="n">% marge</th><th class="n">Masse salariale</th><th class="n">Commissions</th><th class="n">Primes prod.</th></tr></thead>
+      <tbody>${lignes}</tbody>
+      <tfoot><tr><td>Total févr. 2026</td><td class="n">2 517,4</td><td class="n">614,3</td><td class="n">24,4 %</td><td class="n">376,6</td><td class="n">28,1</td><td class="n">12,4</td></tr>
+      <tr><td>Évolution</td><td class="n">${v('+4,2 %', 'hausse')}</td><td class="n">${v('+3,8 %', 'hausse')}</td><td class="n">—</td><td class="n">${v('−2,1 %', 'baisse')}</td><td class="n">${v('+11,0 %', 'hausse')}</td><td class="n">${v('0,0 %', 'stable')}</td></tr></tfoot>
+    </table></div>`, 10) + `</main>`
+}
+
+E.detail = () => {
+  const kpis = [['ca', 'Chiffre d\'affaires'], ['marge', 'Marge'], ['cas', 'CA par salarié'], ['ms', 'Masse salariale'], ['com', 'Commissions'], ['pri', 'Primes de productivité'], ['eff', 'Effectif global'], ['mad', 'Part des MAD']]
+  const onglets = `<div class="onglets entete-onglets" role="tablist" aria-label="Indicateurs">${kpis.map(([k, l]) =>
+    `<button role="tab" aria-selected="${S.onglet === k}" data-onglet="${k}">${l}</button>`).join('')}</div>`
+  const nom = kpis.find(([k]) => k === S.onglet)[1]
+  const barres = [[62, 0], [58, 64], [0, 0], [0, 0], [0, 0], [0, 0]].map(([a, b], i) =>
+    `<div>${a ? `<span>${a === 62 ? '190,3' : '186,3'}</span><i style="height:${a * 2}%"></i>` : ''}</div>`).join('')
+  const rep = [['Commerce VN', '78,2', '74,5', '+5,0 %', 42], ['SAV PL', '51,4', '50,1', '+2,6 %', 28], ['Supply Chain', '33,9', '38,7', '−12,4 %', 18], ['Administration', '22,8', '27,0', '−15,6 %', 12]]
+    .map(([s, a, b, e, p]) => `<tr><td>${s}</td><td class="n">${a}</td><td class="n">${b}</td><td class="n">${v(e, e.startsWith('−') ? 'baisse' : 'hausse')}</td><td><span class="barre-part" style="width:${p * 2}px"></span>${p} %</td></tr>`).join('')
+  return entete({
+    titre: nom, fil: [['budget', 'Budget réalisé'], ['detail', nom]],
+    sousTitre: 'Famille : coûts salariaux · cumul févr. 2026 comparé à janv. 2026 · tout le groupe',
+    actions: '<button class="btn">Copier le lien</button><button class="btn">Exporter (Excel)</button>', bas: onglets,
+  }) + `<main class="page">` + contenu(`
+    <div class="panneau panneau-corps heros">
+      <div><div class="val">186,3<small>M FCFA</small></div><div class="det">${v('−2,1 %', 'baisse')} · janv. 2026 : 190,3 M</div></div>
+      <div><div class="det">Front office</div><b>64 %</b></div><div><div class="det">Back office</div><b>36 %</b></div>
+    </div>
+    <h2 class="section">Évolution mois par mois</h2>
+    <div class="panneau panneau-corps"><div class="graphe" role="img" aria-label="Masse salariale : janvier 190,3 M, février 186,3 M">${barres}</div>
+      <div class="axe">${['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin'].map((m) => `<span>${m}</span>`).join('')}</div>
+      <div class="legende"><span>2026</span><span class="c">Objectif</span></div></div>
+    <h2 class="section">Répartition par service</h2>
+    <div class="defile"><table class="dense">
+      <thead><tr><th>Service</th><th class="n">Févr. 2026</th><th class="n">Janv. 2026</th><th class="n">Évolution</th><th>Part de févr. 2026</th></tr></thead>
+      <tbody>${rep}</tbody>
+      <tfoot><tr><td>Total</td><td class="n">186,3</td><td class="n">190,3</td><td class="n">${v('−2,1 %', 'baisse')}</td><td>100 %</td></tr></tfoot>
+    </table></div>`, 8) + `</main>`
+}
+
+E.charges = () => {
+  const cartes = [
+    ['Types de charge', '186,3', 'M FCFA', v('−2,1 %', 'baisse'), [['Brut réel', '142,7'], ['Charges sociales', '31,2'], ['Avantages', '12,4']]],
+    ['Sites', '10', 'sites', '2 principaux', [['Douala', '112,4'], ['Yaoundé', '58,1'], ['Autres (8)', '15,8']]],
+    ['Services', '13', 'services', '7 en hausse · 6 en baisse', [['Commerce VN', '78,2'], ['SAV PL', '51,4'], ['Supply Chain', '33,9']]],
+    ['Marques', '—', '', 'liste des marques attendue', []],
+    ['Coût par vente', '0,42', 'M FCFA', 'charges ÷ ventes', [['Ventes du mois', '442']]],
+    ['Effectifs', '412', 'pers.', '9 entrées · 6 sorties', [['CDI', '371'], ['CDD', '29'], ['Stage', '12']]],
+  ].map(([l, val, u, det, li]) => `<a href="#" class="tuile"><span class="lib">${l}</span>
+    <span class="val">${val === '—' ? '<span class="absent">—</span>' : val}${u ? `<small>${u}</small>` : ''}</span><span class="det">${det}</span>
+    ${li.length ? `<ul>${li.map(([a, b]) => `<li><span>${a}</span><span>${b}</span></li>`).join('')}</ul>` : ''}</a>`).join('')
+  return entete({ titre: 'Répartition des charges', actions: '<button class="btn">Exporter en PDF</button>', bas: filtres(true) })
+    + `<main class="page">` + contenu(`
+    <p class="contexte">Chiffres de <b>févr. 2026</b>, évolution par rapport à <b>janv. 2026</b>. Montants en millions de FCFA.</p>
+    <div class="tuiles trois">${cartes}</div>
+    <p class="note-bas">▲▼ comparé à janv. 2026 ; couleur seulement pour les écarts forts (≥ 20 %). Ouvrir une carte pour le détail.</p>`, 6) + `</main>`
+}
+
+E.admin = () => {
+  const mois = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin']
+  const c = (s) => s === 'ok' ? '<span class="badge ok">Validé</span>' : s === 'm' ? '<span class="t-att">Manquant</span>' : '<span class="t-neutre">En attente</span>'
+  const lignes = mois.map((m, i) => {
+    const paie = i < 2 ? 'ok' : 'm'; const reste = i < 2 ? 'm' : 'a'
+    return `<tr><td>${m}</td><td>${c(paie)}</td><td>${c(reste)}</td><td>${c(reste)}</td><td>${c(reste)}</td><td>${c(reste)}</td><td><span class="badge att">Incomplet</span></td><td class="t-neutre">—</td></tr>`
+  }).join('')
+  return entete({ titre: 'Administration', sousTitre: 'Données à renseigner, référentiels et comptes de l\'année 2026.' }) + `<main class="page">` + contenu(`
+    <div class="tuiles trois">
+      <a href="#" class="carte-admin"><span class="lib">Renseigner des données <span aria-hidden="true">›</span></span><span class="val">0/11 <small>mois validés</small></span><span class="det">en 2026</span><span class="suite"><span class="badge att">11 à traiter</span></span></a>
+      <a href="#" class="carte-admin"><span class="lib">Employés <span aria-hidden="true">›</span></span><span class="val">412 <small>actifs</small></span><span class="det">fin février 2026 · 9 arrivées · 6 départs</span><span class="suite"><span class="badge ok">Fiches complètes</span></span></a>
+      <a href="#" class="carte-admin" data-aller="utilisateurs"><span class="lib">Utilisateurs <span aria-hidden="true">›</span></span><span class="val">11 <small>actifs</small></span><span class="det">sur 11 comptes</span><span class="suite"><span class="badge ok">Aucun compte à suivre</span></span></a>
+    </div>
+    <h2 class="section">Structure</h2>
+    <div class="tuiles">
+      <a href="#" class="tuile" data-aller="sites"><span class="lib">Sites</span><span class="val">10</span><span class="det">10 principaux · 0 agence · 0 déporté</span></a>
+      <a href="#" class="tuile"><span class="lib">Départements</span><span class="val">3</span><span class="det">Equipment · Supply Chain · Winpart</span></a>
+      <a href="#" class="tuile"><span class="lib">Services</span><span class="val">13</span><span class="det">dont 3 productifs</span></a>
+      <a href="#" class="tuile"><span class="lib">Postes</span><span class="val">1</span><span class="det"><span class="t-att">1 poste à classer</span></span></a>
+    </div>
+    <h2 class="section">Données de 2026 <a href="#" class="btn lien compact">Voir toutes les lignes (feuille Données)</a></h2>
+    <div class="defile"><table class="dense">
+      <thead><tr><th>Mois</th><th>Paie</th><th>Résultats financiers</th><th>Résultats d'activité</th><th>Objectifs</th><th>Budgets</th><th>État</th><th>Validé le</th></tr></thead>
+      <tbody>${lignes}</tbody></table></div>`, 8) + `</main>`
+}
+
+E.sites = () => {
+  const sites = [['Bertoua', 4], ['Douala', 186], ['Garoua', 22], ['Ngaoundéré', 9], ['Yaoundé', 141]]
+  const lignes = sites.map(([s, n]) => `<tr><td>${s}</td><td class="n">${n}</td><td class="t-neutre">Nom du site seulement</td><td><span class="badge ok">Actif</span></td><td class="act"><button class="btn compact">Modifier</button></td></tr>`).join('')
+  return entete({
+    titre: 'Sites', fil: [['admin', 'Administration'], ['sites', 'Sites']], sousTitre: 'Site principal, agences et sites déportés.',
+    actions: '<button class="btn principal">Nouveau site</button>',
+  }) + `<main class="page">` + contenu(`
+    <div class="defile"><table class="dense">
+      <thead><tr><th><button class="btn lien compact" style="color:#fff;padding:0">Site ▲</button></th><th class="n">Employés actifs</th><th>Noms dans le fichier de paie</th><th>Statut</th><th class="act"><span class="sr">Actions</span></th></tr></thead>
+      <tbody><tr class="groupe"><td colspan="5">Site principal (5)</td></tr>${lignes}
+      <tr class="groupe"><td colspan="5">Sites déportés (1)</td></tr>
+      <tr><td>Kribi</td><td class="n">0</td><td class="t-neutre">KRIBI PORT</td><td><span class="badge err">Inactif</span></td><td class="act"><button class="btn compact">Modifier</button></td></tr></tbody>
+    </table></div>`, 7) + `</main>`
+}
+
+E.utilisateurs = () => {
+  const u = [['Administrateur RH (vous)', 'Administrateur RH', 'Toutes les données'], ['DRH', 'Lecteur global', 'Toutes les données'], ['DOP', 'Lecteur global', 'Toutes les données'],
+    ['Super administrateur', 'Super administrateur', 'Toutes les données'], ['DOP Equipment', 'Lecteur de périmètre', 'Equipment, Winpart'], ['Directeur commercial VN', 'Lecteur de périmètre', 'Commerce VN'],
+    ['Directeur technique', 'Lecteur de périmètre', 'SAV PL']]
+  const lignes = u.map(([n, r, d], i) => `<tr class="cliquable ${S.choisi === i ? 'choisi' : ''}" data-choisir="${i}" tabindex="0" aria-selected="${S.choisi === i}">
+    <td><b>${n}</b><br><span class="t-neutre">${r}</span></td><td>${d}</td><td><span class="badge ok">Actif</span></td></tr>`).join('')
+  const fiche = S.choisi === null ? '' : `<aside class="panneau fiche" aria-label="Fiche du compte"><div class="panneau-tete"><h3>${u[S.choisi][0]}</h3><button class="btn compact" data-fermer>Fermer</button></div>
+    <div class="panneau-corps"><dl><dt>Modèle</dt><dd>${u[S.choisi][1]}</dd><dt>Données visibles</dt><dd>${u[S.choisi][2]}</dd><dt>Adresse</dt><dd>compte${S.choisi}@exemple.invalid</dd><dt>Statut</dt><dd><span class="badge ok">Actif</span></dd></dl>
+    <div class="actions"><button class="btn principal">Modifier</button><button class="btn">Réinitialiser le mot de passe</button></div></div></aside>`
+  return entete({
+    titre: 'Utilisateurs', fil: [['admin', 'Administration'], ['utilisateurs', 'Utilisateurs']],
+    sousTitre: 'Comptes de connexion : qui accède à l\'application et ce que chacun voit.', actions: '<button class="btn principal">Nouveau compte</button>',
+  }) + `<main class="page">` + contenu(`
+    <div class="recherche"><label class="sr" for="rech">Rechercher</label><input id="rech" type="search" placeholder="Nom, adresse ou fonction"><span class="compte-lignes">11 utilisateurs</span></div>
+    <div class="${fiche ? 'grille-2' : ''}"><div class="defile"><table class="dense">
+      <thead><tr><th>Nom</th><th>Données visibles</th><th>Statut</th></tr></thead><tbody>${lignes}</tbody></table></div>${fiche}</div>
+    <p class="note-bas">Choisir une ligne ouvre la fiche du compte à droite.</p>`, 8) + `</main>`
+}
+
+E.graphes = E.individuel = () => entete({ titre: 'Hors maquette' }) + `<main class="page"><div class="etat"><strong>Écran non maquetté.</strong><p>Il suivra les mêmes règles : en-tête unique, filtres dans la bande, tableaux table.dense.</p><button class="btn compact" data-aller="budget">Revenir au Budget réalisé</button></div></main>`
+
+/* ---------- Notes de revue par écran ---------- */
+const NOTES = {
+  budget: ['budget-realise', ['Titre en casse de phrase, même en-tête que toutes les pages ; filtres sur une ligne dans la bande blanche.', 'Tuiles : libellé, chiffre, variation, dans cet ordre ; la phrase « évolution par rapport à … » est dite une fois au-dessus.', 'Unité dite une fois (« millions de FCFA ») ; total et évolution en pied de tableau ; mois hors période grisés.']],
+  detail: ['budget-realise_ms', ['« ← Retour » et fil d\'Ariane au même endroit que l\'administration.', 'Onglets des indicateurs : même indicateur rouge que la barre d\'application.', 'Tableaux au modèle unique (en-tête marine) au lieu des tableaux gris clair ; en-têtes de période explicites (févr. / janv. au lieu de « 2026 / 2026 »).']],
+  charges: ['charges', ['Cartes au modèle des tuiles (libellé, chiffre, détail, liste) ; « — » pour l\'absent au lieu d\'un trait gras.', 'Plus de grande zone vide sous les cartes : la page s\'arrête à son contenu.']],
+  admin: ['admin', ['Titre et sous-titre dans la même bande que les autres pages.', 'Statuts : badge pour l\'état (Validé, Incomplet), texte simple pour « Manquant » et « En attente » : fini le triangle répété 40 fois.', 'Structure en tuiles cliquables, comme le reste ; plus de filets de couleur différents en haut des cartes.']],
+  sites: ['admin_sites', ['En-tête de tableau sans flèches de tri fantômes : seule la colonne triée l\'indique.', 'Statut en badge (Actif vert, Inactif rouge) ; « Modifier » compact en fin de ligne, toujours visible.']],
+  utilisateurs: ['admin_utilisateurs', ['Plus de panneau pointillé vide : le tableau prend toute la largeur, la fiche s\'ouvre à droite quand on choisit un compte (cliquer une ligne).', 'Un seul en-tête de tableau (plus de bandeau « UTILISATEURS » au-dessus des colonnes) ; recherche sans libellé en majuscules.']],
+}
+const COMMUN = ['Barre d\'application : onglet actif souligné de rouge au lieu de la pastille rouge pleine (rouge réservé au bouton principal et aux alertes).', 'Fond uni derrière les données (bascule « Fond » pour comparer avec la photo actuelle).', 'Mobile : barre sur une ligne, menu repliable, filtres derrière « Filtres (2) », tuiles sur une colonne, première colonne des tableaux figée.']
+
+function rendre() {
+  const app = $('#app')
+  $('#ecran').className = 'ecran' + (S.largeur === 'mobile' ? ' mobile' : '')
+  app.className = 'app' + (S.fond === 'photo' ? ' photo' : '')
+  app.innerHTML = barre() + E[S.ecran]()
+  const [img, points] = NOTES[S.ecran] || [null, []]
+  $('#notes').innerHTML = `<h2>Ce qui change sur cet écran</h2><ul>${points.map((p) => `<li>${p}</li>`).join('')}</ul>
+    <h2>Commun à tous les écrans</h2><ul>${COMMUN.map((p) => `<li>${p}</li>`).join('')}</ul>
+    ${img ? `<button class="lien-avant" data-avant="${img}">Voir l'écran actuel (capture du 11/12)</button>${S.ecran === 'budget' ? ' · <button class="lien-avant" data-avant="budget-realise-390">version mobile actuelle</button>' : ''}` : ''}`
+}
+
+document.addEventListener('change', (e) => {
+  const { name, value } = e.target
+  if (name in S) { S[name] = value; S.menu = false; S.filtres = false; if (name === 'ecran') S.choisi = null; rendre() }
+})
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-aller],[data-menu],[data-filtres],[data-onglet],[data-choisir],[data-fermer],[data-avant]')
+  if (!t) return
+  e.preventDefault()
+  if (t.dataset.aller) { if (!E[t.dataset.aller]) return; S.ecran = t.dataset.aller; S.menu = false; S.choisi = null; const r = document.querySelector(`input[name=ecran][value=${S.ecran}]`); if (r) r.checked = true; rendre(); $('#app').scrollTop = 0; return }
+  if ('menu' in t.dataset) { S.menu = !S.menu; rendre(); return }
+  if ('filtres' in t.dataset) { S.filtres = !S.filtres; rendre(); return }
+  if (t.dataset.onglet) { S.onglet = t.dataset.onglet; rendre(); $(`[data-onglet=${S.onglet}]`).focus(); return }
+  if (t.dataset.choisir) { S.choisi = +t.dataset.choisir; rendre(); return }
+  if ('fermer' in t.dataset) { S.choisi = null; rendre(); return }
+  if (t.dataset.avant) {
+    const f = t.dataset.avant.endsWith('-390') ? t.dataset.avant : `${t.dataset.avant}-1440`
+    $('#avant-corps').innerHTML = `<img src="avant/${f}.jpg" alt="Capture de l'écran actuel">`
+    $('#avant').showModal()
+  }
+})
+document.addEventListener('keydown', (e) => {
+  const tr = e.target.closest && e.target.closest('[data-choisir]')
+  if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); S.choisi = +tr.dataset.choisir; rendre(); $(`[data-choisir="${S.choisi}"]`).focus() }
+  const tab = e.target.closest && e.target.closest('[role=tab]')
+  if (tab && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+    const tabs = [...document.querySelectorAll('[role=tab]')]; const i = tabs.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : -1)
+    const n = tabs[(i + tabs.length) % tabs.length]; S.onglet = n.dataset.onglet; rendre(); $(`[data-onglet=${S.onglet}]`).focus()
+  }
+})
+$('#avant-fermer').addEventListener('click', () => $('#avant').close())
+rendre()
+</script>
+</body>
+</html>
