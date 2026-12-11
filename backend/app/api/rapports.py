@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.montants import somme
 from app.db.session import get_db
 from app.exports import graphiques as graphes_xlsx
 from app.exports import xlsx
@@ -87,15 +88,15 @@ def _activite_tous(lignes) -> dict:
     def valeurs(nom):
         return [L.indicateurs[nom] for L in lignes if nom in L.indicateurs]
 
-    def somme(nom):
+    def total(nom):
         v = valeurs(nom)
-        return sum(v, Decimal(0)) if v else None
+        return somme(v) if v else None
 
     prod = valeurs(moteur.PRODUCTIVITE)
-    return {"ventes": somme(moteur.VENTES), "clients": somme(moteur.CLIENTS),
-            "productivite": sum(prod, Decimal(0)) / len(prod) if prod else None,
-            "ca_individuel": somme(moteur.CA_INDIVIDUEL),
-            "marge_individuelle": somme(moteur.MARGE_INDIVIDUELLE)}
+    return {"ventes": total(moteur.VENTES), "clients": total(moteur.CLIENTS),
+            "productivite": somme(prod) / len(prod) if prod else None,
+            "ca_individuel": total(moteur.CA_INDIVIDUEL),
+            "marge_individuelle": total(moteur.MARGE_INDIVIDUELLE)}
 
 
 @router.get("/periodes")
@@ -918,7 +919,7 @@ def individuel_tous(
     zero = Decimal(0)
 
     def montant(L, col: str) -> Decimal:
-        return sum((L.montants.get(r, zero) for r in COLONNES_INDIVIDUEL[col]), zero)
+        return somme(L.montants.get(r, zero) for r in COLONNES_INDIVIDUEL[col])
 
     def comptee(pd, col: str) -> bool:
         return not all(r in pd.exclues for r in COLONNES_INDIVIDUEL[col])
@@ -937,10 +938,10 @@ def individuel_tous(
             derniere = lignes[-1]
             mois.append({
                 "annee": a, "mois": m, "present": True, "effectif": len(lignes),
-                "montants": {c: sum((montant(L, c) for L in lignes), zero) for c in rubriques},
+                "montants": {c: somme(montant(L, c) for L in lignes) for c in rubriques},
                 "staff": {c: sum(1 for L in lignes if montant(L, c) != 0) for c in rubriques},
-                "total": sum((montant(L, c) for L in lignes for c in rubriques
-                              if comptee(pd, c)), zero),
+                "total": somme(montant(L, c) for L in lignes for c in rubriques
+                              if comptee(pd, c)),
                 "deporte": any(L.type_site == "deporte" for L in lignes),
                 "activite": _activite_tous(lignes),
             })

@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.api.budgets import MODELES, LigneIn, _valeurs, ecrire_budgets, valider_lignes
 from app.api.periodes import MARGE_SANS_CA, periode_ou_ouvrir
+from app.core.montants import somme
 from app.db.session import get_db
 from app.kpi import formules as f
 from app.kpi import niveaux as nv
@@ -49,7 +50,7 @@ def _txt(v) -> str | None:
 
 def _somme(vals) -> str | None:
     vals = [Decimal(v) for v in vals if v is not None]
-    return format(sum(vals, Decimal(0)), "f") if vals else None
+    return format(somme(vals), "f") if vals else None
 
 
 def _reprise(db: Session, annee: int, mois: int) -> dict | None:

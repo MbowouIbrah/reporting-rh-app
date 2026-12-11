@@ -7,6 +7,7 @@ import csv
 import io
 from decimal import Decimal
 
+from app.core.montants import ajouter
 from app.imports.lecture import norm
 from app.imports.paie import DEPARTEMENT, PROFIL, SOURCES, _cellule, _decoder
 from app.imports.regles import nombre
@@ -40,7 +41,7 @@ def totaux(contenu: bytes) -> list[list]:
             if r is None:
                 montant = False
                 break
-            total += r[0]
+            total = ajouter(total, r[0])
         if montant:
             sortie.append([" ".join(h.split()), format(total, "f")])
     return sortie

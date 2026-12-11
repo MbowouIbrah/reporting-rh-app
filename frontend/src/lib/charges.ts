@@ -1,5 +1,6 @@
 /** Page « Répartition des charges » : formats d'affichage et règles de sélection des cartes (fonctions pures). */
 import type { Charges, ChargesPersonne, EffectifContrat, LigneActivite, LigneCharge, LigneChargeBase, Val } from '../api/types'
+import { celluleCsv } from './csv'
 
 export const NB = ' '
 
@@ -307,12 +308,6 @@ export const contextePersonne = (p: ChargesPersonne) =>
 
 /* ---------- Export de la liste (CSV lisible par Excel) ---------- */
 
-/** Un texte qui commence par = + - @ serait lu comme une formule : une apostrophe le neutralise (les nombres restent tels quels). */
-const cellule = (v: string | number | null) => {
-  let s = v == null ? '' : String(v)
-  if (/^[=+@-]/.test(s) && !/^[+-]?\d+(,\d+)?$/.test(s)) s = `'${s}`
-  return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
 const decVirgule = (v: Val) => (v == null || v === 'n/a' ? '' : v.replace('.', ','))
 
 export function csvPersonnes(lignes: ChargesPersonne[]): string {
@@ -321,7 +316,7 @@ export function csvPersonnes(lignes: ChargesPersonne[]): string {
     [
       p.matricule, p.nom, p.service, p.site, p.activite, p.contrat, p.poste,
       decVirgule(p.m1), decVirgule(p.m), decVirgule(p.var), p.entree ? 'Entrée' : p.sortie ? 'Sortie' : '',
-    ].map(cellule).join(';'),
+    ].map(celluleCsv).join(';'),
   )
-  return '﻿' + [tete.map(cellule).join(';'), ...corps].join('\r\n') + '\r\n'
+  return '﻿' + [tete.map(celluleCsv).join(';'), ...corps].join('\r\n') + '\r\n'
 }

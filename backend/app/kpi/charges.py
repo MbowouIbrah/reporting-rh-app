@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from itertools import zip_longest
 
+from app.core.montants import ajouter, somme
 from app.kpi.moteur import ABSENCES, ZERO, Budgets, Ligne, PeriodeData, cell
 
 # Rubriques de la famille « Primes » (QUESTIONS_CLIENT F5) : sur un mois seul comparé au mois
@@ -116,7 +117,7 @@ def _appaires(n: Sequence[PeriodeData | None], n1: Sequence[PeriodeData | None]
 
 def _somme(pds: list[PeriodeData], mesure: Callable[[PeriodeData], Decimal]) -> Decimal | None:
     """Cumul d'une mesure sur les mois qui ont des données ; None sans aucun mois."""
-    return sum((mesure(pd) for pd in pds), ZERO) if pds else None
+    return somme(mesure(pd) for pd in pds) if pds else None
 
 
 # Montant d'une ligne de paie sur un mois, et filtre de lignes : de quoi découper le total.
@@ -140,7 +141,7 @@ def _par_personne(pds: list[PeriodeData], valeur: Valeur, garde: Garde) -> dict[
     for pd in pds:
         for L in pd.lignes:
             if garde(L):
-                out[L.salarie_id] += valeur(pd, L)
+                out[L.salarie_id] = ajouter(out[L.salarie_id], valeur(pd, L))
     return out
 
 
@@ -157,7 +158,7 @@ def _somme_budget(bud: list[Budgets], lire: Callable[[Budgets], Decimal | None])
     """Budget cumulé sur les mois de la période (un mois sans budget saisi ne compte pas) ;
     None si aucun mois n'en a."""
     vals = [v for b in bud if (v := lire(b)) is not None]
-    return sum(vals, ZERO) if vals else None
+    return somme(vals) if vals else None
 
 
 def _valeurs(pds: list[PeriodeData], attr: str, garde: Garde) -> list[str]:
@@ -183,8 +184,8 @@ def _ligne(libelle: str, mois_n: list[PeriodeData], mois_n1: list[PeriodeData], 
     entrées (payées en N, pas en N-1), sorties (l'inverse), budget et réalisation du budget."""
     a = _par_personne(mois_n, valeur, garde)
     b = _par_personne(mois_n1, valeur, garde)
-    m = sum(a.values(), ZERO)
-    m1 = sum(b.values(), ZERO) if mois_n1 else None
+    m = somme(a.values())
+    m1 = somme(b.values()) if mois_n1 else None
     payes, payes1 = _payes(a), _payes(b)
     eff1 = len(payes1) if mois_n1 else None
     ecart, ecart_pct = _var_effectif(len(payes), eff1)
@@ -202,7 +203,7 @@ def _budget_total(lignes: list[dict], total: Decimal | None) -> dict | None:
     n'a pas de budget."""
     if total is None or not lignes or any(x["budget"] is None for x in lignes):
         return None
-    budget = sum((x["budget"] for x in lignes), ZERO)
+    budget = somme(x["budget"] for x in lignes)
     return {"budget": budget, "ecart_budget": total - budget if budget else None,
             "realisation": total / budget if budget else None}
 
@@ -294,8 +295,8 @@ def rapport(n: Sequence[PeriodeData | None], n1: Sequence[PeriodeData | None],
         "effectif": {"n": len(payes), "n1": eff1, "var": ecart, "var_pct": ecart_pct},
         "entrees": len(payes - payes1) if mois_n1 else None,
         "sorties": len(payes1 - payes) if mois_n1 else None,
-        "hors_total": {"montant": sum((pd.rubrique(r) for pd in mois_n for r in rubriques
-                                       if r in pd.exclues), ZERO),
+        "hors_total": {"montant": somme(pd.rubrique(r) for pd in mois_n for r in rubriques
+                                       if r in pd.exclues),
                        "nb_rubriques": len(hors)},
         "axes": axes,
         "effectifs_contrat": [
@@ -353,7 +354,7 @@ def personnes(n: Sequence[PeriodeData | None], n1: Sequence[PeriodeData | None],
 
     a = _par_personne(mois_n, mesure, garde)
     b = _par_personne(mois_n1, mesure, garde)
-    ligne = sum(a.values(), ZERO)
+    ligne = somme(a.values())
     fiche: dict[int, Ligne] = {}
     for pd in (*mois_n1, *mois_n):  # les mois de N écrasent ceux de N-1
         for L in pd.lignes:

@@ -14,6 +14,7 @@ from itertools import combinations
 
 from openpyxl.utils import get_column_letter
 
+from app.core.montants import somme
 from app.imports.lecture import (
     MAX_LIGNES_VIDES,
     Feuille,
@@ -227,6 +228,8 @@ def nombre(v) -> tuple[Decimal, bool] | None:
         if isinstance(v, int):
             return Decimal(v), False
         if isinstance(v, float):
+            # Nombre d'un xlsx : Excel ne stocke que des doubles (15 à 17 chiffres) ; repr() rend la
+            # valeur exacte du fichier, sans perte par rapport à ce qu'Excel contient.
             d = Decimal(repr(v))
             return (d, False) if d.is_finite() else None
         if isinstance(v, Decimal):
@@ -402,7 +405,7 @@ def _ecarts_mois_precedent(par_matricule, by_num: dict[int, Ligne], refs: Refs, 
 
 
 def somme_brut(montants: dict[str, Decimal]) -> Decimal:
-    return sum((montants.get(c, Decimal(0)) for c in COMPOSANTES_BRUT), Decimal(0))
+    return somme(montants.get(c, Decimal(0)) for c in COMPOSANTES_BRUT)
 
 
 def _profil(L: Ligne, g, cols: dict[str, int], add) -> None:

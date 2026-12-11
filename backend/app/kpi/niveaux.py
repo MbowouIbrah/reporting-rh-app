@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
+from app.core.montants import somme
+
 ZERO = Decimal(0)
 NIVEAUX = ("global", "site", "service", "cellule")
 GROUPES: dict[str, tuple[str, ...]] = {
@@ -153,9 +155,9 @@ def totaliser(cases: tuple[CaseResolue, ...] | list[CaseResolue],
         if not vals:
             total = None
         elif ind in MOYENNE:
-            total = sum(vals, ZERO) / len(vals)
+            total = somme(vals) / len(vals)
         else:
-            total = sum(vals, ZERO)
+            total = somme(vals)
         totaux[ind] = Total(total, len(vals) < len(cases), len(vals), len(cases))
     return totaux
 

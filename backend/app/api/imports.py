@@ -14,7 +14,7 @@ from app.api.rapports import _mensuel
 from app.core import heure
 from app.db.session import get_db
 from app.exports.formules import neutraliser
-from app.imports import coffre, dossier, service
+from app.imports import coffre, dossier, garde, service
 from app.imports.lecture import MAX_OCTETS
 from app.imports.regles import BLOQUANT
 from app.models.donnees import Salarie
@@ -26,21 +26,23 @@ router = APIRouter(prefix="/imports", tags=["imports"])
 
 
 @router.post("", status_code=201)
-async def creer_lot(
+def creer_lot(
     fichier: UploadFile, reprise: str | None = Query(None, pattern="^(reprendre|recommencer)$"),
     annee: int | None = Query(None, ge=2000, le=2100), mois: int | None = Query(None, ge=1, le=12),
     confirme: bool = Query(False, description="Mois confirmé après un problème de fichier"),
     p: Principal = Depends(current_principal), db: Session = Depends(get_db)
 ):
+    """Synchrone : l'analyse du fichier tourne hors de la boucle d'événements."""
     authorize(p, "import:write")
-    contenu = await fichier.read(MAX_OCTETS + 1)
+    contenu = fichier.file.read(MAX_OCTETS + 1)
     nom = fichier.filename or "import.xlsx"
     # Original au coffre dans la même transaction que le lot : validé avec lui, annulé avec un envoi
     # refusé (erreur levée avant toute validation).
     if len(contenu) <= MAX_OCTETS:
         coffre.ranger(db, nom, contenu, "manuel", p.user_id)
-    lot = service.analyser(db, p.user_id, nom, contenu, reprise, annee, mois,
-                           confirme=confirme and bool(annee and mois))
+    with garde.ANALYSES:
+        lot = service.analyser(db, p.user_id, nom, contenu, reprise, annee, mois,
+                               confirme=confirme and bool(annee and mois))
     db.commit()
     return service.lot_dict(lot)
 

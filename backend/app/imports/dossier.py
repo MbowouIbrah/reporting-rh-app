@@ -8,7 +8,9 @@ l'administrateur n'a pas validé (flux de validation inchangé). Détection à l
 transmet pas les avis du système : IMPORT_SCRUTATION_SECONDES > 0 relit alors le dossier à ce rythme."""
 
 import logging
+import os
 import queue
+import stat
 import threading
 import time
 from datetime import UTC, datetime
@@ -83,6 +85,24 @@ def _confiner(racine: Path, nom: str) -> Path:
     return chemin
 
 
+class _NonOrdinaire(Exception):
+    """Nom du dépôt qui n'est pas un fichier ordinaire à un seul lien."""
+
+
+def _lire_sans_lien(chemin: Path) -> bytes:
+    """Lit le fichier sans suivre de lien symbolique (O_NOFOLLOW) et vérifie, sur le descripteur ouvert,
+    qu'il s'agit d'un fichier ordinaire à un seul lien : un nom remplacé entre le contrôle et
+    l'ouverture n'est jamais lu. O_NOFOLLOW n'existe que sous POSIX (production Linux) : sous
+    Windows, seul le contrôle du descripteur s'applique."""
+    drapeaux = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(chemin, drapeaux)
+    with os.fdopen(fd, "rb") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            raise _NonOrdinaire
+        return f.read(MAX_OCTETS + 1)
+
+
 # ---- état d'un fichier ----
 def _lots_par_empreinte(db: Session, empreintes: set[str]) -> dict[str, list[tuple[int, str]]]:
     """Empreinte -> [(lot, statut)], le plus récent d'abord ; statut « fichier » pour un lot en attente
@@ -150,7 +170,7 @@ def _retirer(chemin: Path, sha: str) -> Path | bool:
     try:
         chemin.replace(retrait)
     except OSError:
-        LOG.warning("Fichier %s reçu mais encore dans le dépôt (verrouillé) : retrait au prochain passage",
+        LOG.warning("Fichier %r reçu mais encore dans le dépôt (verrouillé) : retrait au prochain passage",
                     chemin.name)
         return False
     try:
@@ -182,15 +202,15 @@ def _refuser(db: Session, racine: Path, chemin: Path, raison: str, nom: str | No
             dest = dest_dir / f"{Path(nom).stem} {datetime.now(UTC):%Y%m%d-%H%M%S}{Path(nom).suffix}"
         chemin.replace(dest)
     except OSError:
-        LOG.warning("Fichier refusé %s : déplacement impossible, nouvel essai au prochain passage", nom)
+        LOG.warning("Fichier refusé %r : déplacement impossible, nouvel essai au prochain passage", nom)
         return
-    LOG.warning("Fichier %s refusé (%s) : rangé dans %s/", nom, raison, REFUSES)
+    LOG.warning("Fichier %r refusé (%s) : rangé dans %s/", nom, raison, REFUSES)
     try:
         notifications.fichier_refuse(db, nom, raison)
         db.commit()
     except Exception:
         db.rollback()
-        LOG.exception("Notification du fichier refusé %s impossible", nom)
+        LOG.exception("Notification du fichier refusé %r impossible", nom)
 
 
 def recevoir(db: Session, nom: str, dossier: str | Path | None = None) -> FichierSource | None:
@@ -203,14 +223,17 @@ def recevoir(db: Session, nom: str, dossier: str | Path | None = None) -> Fichie
     try:
         chemin = _confiner(racine, nom)
         if not _stable(chemin):
-            LOG.info("Fichier %s en cours d'écriture : repris plus tard", nom)
+            LOG.info("Fichier %r en cours d'écriture : repris plus tard", nom)
             return None
-        with chemin.open("rb") as f:
-            contenu = f.read(MAX_OCTETS + 1)
+        contenu = _lire_sans_lien(chemin)
     except HTTPException:
         return None
+    except _NonOrdinaire:
+        LOG.warning("Fichier %r refusé : pas un fichier ordinaire (lien ou plusieurs noms)", nom)
+        _refuser(db, racine, chemin, "pas un fichier ordinaire (lien ou fichier à plusieurs noms)")
+        return None
     except OSError:
-        LOG.warning("Fichier %s illisible : repris plus tard", nom)
+        LOG.warning("Fichier %r illisible : repris plus tard", nom)
         return None
     if not paie.est_csv(nom):
         _refuser(db, racine, chemin, "format non pris en charge : seul l'export de paie .csv est lu")
@@ -235,13 +258,13 @@ def recevoir(db: Session, nom: str, dossier: str | Path | None = None) -> Fichie
         attendu = cle in _RETRAIT_EN_ATTENTE
         _RETRAIT_EN_ATTENTE.discard(cle)
     if not nouveau and not attendu:
-        LOG.info("Fichier %s déjà reçu le %s (%s) : retiré du dépôt", nom, source.recu_le, source.nom)
+        LOG.info("Fichier %r déjà reçu le %s (%r) : retiré du dépôt", nom, source.recu_le, source.nom)
         try:
             notifications.fichier_deja_recu(db, nom, source.nom, source.recu_le)
             db.commit()
         except Exception:
             db.rollback()
-            LOG.exception("Notification du fichier déjà reçu %s impossible", nom)
+            LOG.exception("Notification du fichier déjà reçu %r impossible", nom)
     return source
 
 
@@ -308,7 +331,7 @@ def traiter_recu(db: Session, source_id: int, annee: int | None = None, mois: in
             return None
     contenu = coffre.contenu(db, sha)
     if contenu is None:
-        LOG.error("Original du fichier %s absent ou altéré au coffre", nom)
+        LOG.error("Original du fichier %r absent ou altéré au coffre", nom)
         if auto:
             return None
         raise HTTPException(409, "Original du fichier introuvable : déposez-le de nouveau.")
@@ -323,15 +346,15 @@ def traiter_recu(db: Session, source_id: int, annee: int | None = None, mois: in
         db.rollback()
         if not auto:
             raise
-        LOG.info("Fichier %s non analysé : %s", nom, e.detail)
+        LOG.info("Fichier %r non analysé : %r", nom, e.detail)
         return None
     except Exception:
         db.rollback()
         if not auto:
             raise
-        LOG.exception("Analyse du fichier %s en échec", nom)
+        LOG.exception("Analyse du fichier %r en échec", nom)
         return None
-    LOG.info("Fichier %s analysé : lot %s (%s)", nom, lot.id,
+    LOG.info("Fichier %r analysé : lot %s (%s)", nom, lot.id,
              (lot.stats or {}).get("fichier", {}).get("code") or lot.statut)
     try:
         notifications.lot_recu(db, lot)

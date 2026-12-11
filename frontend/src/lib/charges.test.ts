@@ -8,10 +8,10 @@ const personne = (nom: string): ChargesPersonne => ({
 })
 
 test('export CSV : une apostrophe neutralise les textes qui commencent par = + - @', () => {
-  const csv = csvPersonnes(['=SOMME(A1)', '+33 1', '-x', '@cmd', 'Ann'].map(personne))
+  const csv = csvPersonnes(['=SOMME(A1)', '+A1', '-x', '@cmd', 'Ann'].map(personne))
   const lignes = csv.split('\r\n')
   expect(lignes[1]).toContain(";'=SOMME(A1);")
-  expect(lignes[2]).toContain(";'+33 1;")
+  expect(lignes[2]).toContain(";'+A1;")
   expect(lignes[3]).toContain(";'-x;")
   expect(lignes[4]).toContain(";'@cmd;")
   expect(lignes[5]).toContain(';Ann;')

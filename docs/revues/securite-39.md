@@ -73,3 +73,36 @@ Même barème. Sondes hors dépôt (`C:/tmp/sonde-excel`).
 OK vérifiés : XXE, formules jamais évaluées, .xlsb refusé, encodage/séparateur CSV, tailles 20 Mo + nginx 21 Mo, noms d'original et en-têtes, droits des routes de fichiers, confinement du dossier, neutralisation des formules dans tous les classeurs Excel, montants en Decimal, pip-audit.
 Non vérifiés : course symlink par sonde (Windows), expat de l'image `python:3.12-slim`, bombe zip jusqu'à 768 Mo, export CSV dans un navigateur.
 Note : dépendances en `>=` (sauf watchdog) : l'image résout les versions du jour de construction.
+
+### Revue 2 — après corrections : 100/100 (contre-revue faite, voir plus bas)
+Garde-fous communs dans `backend/app/imports/garde.py` (taille décompressée, macros, lignes, colonnes, cellule).
+
+| # | Statut | Correction |
+|---|---|---|
+| F1 | corrigé | `paie.py` : en-têtes normalisés une fois, doublons par dictionnaire (linéaire) ; plafonds lignes/colonnes (`garde.verifier_ligne`) ; `creer_lot` et `salaries.importer` en `def` (pool de threads) |
+| F2 | corrigé | `garde.verifier_xlsx` (200 Mo au total, 60 Mo par partie, tailles d'archive fiables) ; cellule > 32 767 caractères et lignes > 200 000 refusées ; 2e lecture (formules) seulement si une feuille contient `<f` |
+| F3 | corrigé | `dossier._lire_sans_lien` : `O_NOFOLLOW`, `fstat` sur le descripteur (fichier ordinaire, un seul lien) |
+| F4 | corrigé | `frontend/src/lib/csv.ts` `celluleCsv`, partagée par `DetailKpi.tsx` et `lib/charges.ts` |
+| F5 | corrigé | `defusedxml>=0.7` dans `requirements.txt` |
+| F6 | corrigé | `lecture.lire` et `salaries._lire` : toute erreur de lecture → `FichierIllisible` / 422 ; classeurs fermés |
+| F7 | corrigé | `garde.verifier_xlsx` refuse `vbaProject`, `xl/macrosheets/`, type `macroEnabled` (avant rangement au coffre) |
+| F8 | corrigé | `dossier.py` : noms de fichiers (et détail d'erreur) en `%r` dans tous les journaux |
+| F9 | corrigé | `celluleCsv` : `\t` `\r` en tête neutralisés, `\r` cité |
+| F10 | corrigé | `exports/formules.py` : caractères de contrôle retirés à l'écriture de toute cellule (tous les classeurs passent par ce module) |
+| F11 | corrigé | `app/core/montants.py` (`somme`, `ajouter`, précision maximale) : 73 sommes de montants (imports, KPI, API) et 4 cumuls `+=` |
+| F12 | corrigé (documenté) | Excel ne stocke que des doubles : `repr()` rend la valeur exacte du fichier ; commentaire dans `regles.nombre` |
+
+Tests : `backend/tests/test_fichiers_securite.py` (19 + 1 POSIX), `frontend/src/lib/csv.test.ts`.
+
+### Revue 2 — contre-revue (passe 2) : 95/100 avant reprise, écarts repris
+| # | Écart | Statut |
+|---|---|---|
+| F11 (reste) | 3 `sum(..., zero)` (`rapports.py`) et 3 cumuls `+=` (`moteur.py`) | corrigé (`somme`, `ajouter`) |
+| R1 | `rapports.py` : fonction interne `somme` masquant l'import (500 sur `/rapports/individuel/tous`) | corrigé (renommée `total`) |
+| N1 | `celluleCsv` préfixait les écarts signés (`+12,5 %`) | corrigé (nombres formatés laissés tels quels, test) |
+| N2 | analyses simultanées sans limite (pic ~200 Mo chacune) | corrigé (`garde.ANALYSES`, 2 à la fois) |
+| N3 | lien / fichier à plusieurs noms dans le dépôt : ignoré en silence | corrigé (journal `%r` + `_refuser`, test) |
+| N4 | colonnes comptées sur la largeur déclarée ; import employés lu jusqu'au bout | corrigé (`_largeur` : dernière cellule remplie ; arrêt après 50 lignes vides) |
+| mineurs | `__all__` partiel ; O_NOFOLLOW absent sous Windows | corrigé (ré-export explicite) ; documenté dans `_lire_sans_lien` |
+
+**Score final Revue 2 : 100/100** (11/12/2026) : tous les écarts corrigés ; pytest complet 883 verts (14 ignorés), Vitest 500 verts, ruff et tsc OK.

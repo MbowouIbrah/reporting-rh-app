@@ -11,6 +11,7 @@ import { useFiltres } from '../hooks/useFiltres'
 import { baseAnnuel, dec, exact, perimetre, taux, vide } from '../lib/annuel'
 import { MOIS_COURTS, pct, SEP } from '../lib/format'
 import { indice, libelleTexte, lireMois } from '../lib/periode'
+import { celluleCsv } from '../lib/csv'
 
 /** Les 8 indicateurs du Budget réalisé, dans l'ordre des cartes (maquette budget-realise-v3). */
 export const KPIS = [
@@ -333,10 +334,7 @@ function construire(a: Annuel, id: IdKpi, perTab: string, perCmp: string, filtre
 /** Export tableur : CSV séparé par « ; », UTF-8 avec BOM (Excel l'ouvre tel quel), montants exacts à virgule. */
 type Cel = string | Val | undefined
 function telechargerCsv(nom: string, lignes: Cel[][]) {
-  const cel = (v: Cel) => {
-    const t = v == null ? '' : v.replace(/[  ]/g, ' ')
-    return /[;"\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
-  }
+  const cel = (v: Cel) => celluleCsv(v == null ? '' : v.replace(/[  ]/g, ' '))
   const csv = '﻿' + lignes.map((l) => l.map(cel).join(';')).join('\r\n')
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
   const lien = document.createElement('a')

@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.montants import somme
 from app.db.session import get_db
 from app.imports.lecture import norm
 from app.kpi.chargement import rubriques_exclues
@@ -396,7 +397,7 @@ def _dernier_fichier(db: Session) -> tuple[dict | None, bool]:
 def _somme(textes) -> str | None:
     """Somme exacte des totaux connus ; None si aucun (colonnes absentes ou d'unité autre)."""
     connus = [Decimal(t) for t in textes if t is not None]
-    return format(sum(connus, Decimal(0)), "f") if connus else None
+    return format(somme(connus), "f") if connus else None
 
 
 def colonnes_du_fichier(db: Session) -> dict:

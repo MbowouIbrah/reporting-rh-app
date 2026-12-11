@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import notifications
+from app.core.montants import ajouter, somme
 from app.imports import colonnes_paie, fichier, journal, paie
 from app.imports.lecture import Feuille, FichierIllisible, lire
 from app.imports.regles import (
@@ -898,7 +899,7 @@ def _somme_composantes(row, cols) -> Decimal | None:
         if j < len(row) and texte(row[j]):
             if (m := _montant(row, cols, c)) is None:
                 return None
-            total += m
+            total = ajouter(total, m)
     return total
 
 
@@ -1564,7 +1565,7 @@ def apercu(db: Session, lot_id: int) -> dict:
             "nouveaux_salaries": sorted(nouveaux),
             "creations": _creations(db, lot),
             "employes": {"total": len(tous), "nouveaux": len(nouveaux), "existants": len(tous - nouveaux)},
-            "total_lot": str(sum((Decimal(x["total_apres"]) for x in lignes), Decimal(0))),
+            "total_lot": str(somme(Decimal(x["total_apres"]) for x in lignes)),
             "absents": absents[:100], "nb_absents": len(absents) - nb_sorties, "nb_sorties": nb_sorties,
             "mouvements": mouvements,
             "lignes": lignes}

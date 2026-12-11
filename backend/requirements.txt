@@ -9,6 +9,7 @@ pydantic-settings>=2.4
 pyjwt>=2.9
 bcrypt>=4.2
 openpyxl>=3.1
+defusedxml>=0.7
 python-multipart>=0.0.9
 watchdog==7.1.0
 tzdata>=2024.1  # fuseaux pour zoneinfo (image slim sans base système)

@@ -8,6 +8,8 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.montants import ajouter
+from app.imports.garde import verifier_ligne
 from app.imports.lecture import MAX_MO, MAX_OCTETS, Feuille, FichierIllisible, norm
 from app.imports.regles import (
     CIVILITE_COLONNE,
@@ -91,6 +93,7 @@ def lire_csv(contenu: bytes, rubriques: list[str], liens: dict[str, str], annee:
     lignes: list[tuple[int, list[str]]] = []
     try:
         for row in lecteur:
+            verifier_ligne(lecteur.line_num, row)
             if entete is None:
                 entete = row
             elif any(c.strip() for c in row):
@@ -100,12 +103,13 @@ def lire_csv(contenu: bytes, rubriques: list[str], liens: dict[str, str], annee:
     if not entete:
         raise FichierIllisible("Fichier CSV vide.")
     # Première colonne portant chaque nom : une colonne en double n'est pas additionnée deux fois.
-    position: dict[str, int] = {}
-    doubles: list[str] = []
-    for j, h in enumerate(entete):
-        if norm(h) in position and norm(h) and h.strip() not in doubles:
-            doubles.append(h.strip())
-        position.setdefault(norm(h), j)
+    # En-têtes normalisés une seule fois (coût linéaire même avec des milliers de doublons).
+    normes = [norm(h) for h in entete]
+    par_nom: dict[str, list[int]] = {}
+    for j, n in enumerate(normes):
+        par_nom.setdefault(n, []).append(j)
+    position = {n: js[0] for n, js in par_nom.items()}
+    doubles = {n: js for n, js in par_nom.items() if n and len(js) > 1}
     manquantes = [lib for cle, lib in SOURCES.items() if cle not in position]
     if manquantes and (sep := _separateur(entete)):
         raise FichierIllisible(f"Les colonnes sont séparées par {sep} et non par des points-virgules (« ; ») : "
@@ -116,9 +120,9 @@ def lire_csv(contenu: bytes, rubriques: list[str], liens: dict[str, str], annee:
     # Colonne lue présente plusieurs fois avec des valeurs différentes : seule la première compte, on le dit.
     lues = set(SOURCES) | set(PROFIL) | {DEPARTEMENT} | set(liens)
     avis = []
-    for h in doubles:
-        js = [j for j, x in enumerate(entete) if norm(x) == norm(h)]
-        if norm(h) in lues and any(len({_cellule(r, j) for j in js}) > 1 for _n, r in lignes):
+    for n, js in doubles.items():
+        if n in lues and any(len({_cellule(r, j) for j in js}) > 1 for _n, r in lignes):
+            h = entete[js[0]].strip()
             avis.append(("COLONNE_EN_DOUBLE", f"La colonne « {h} » apparaît {len(js)} fois avec des valeurs "
                                               "différentes : seule la première est lue."))
     if latin1:
@@ -138,7 +142,7 @@ def lire_csv(contenu: bytes, rubriques: list[str], liens: dict[str, str], annee:
             r = nombre(brut)
             if r is None:
                 return brut  # texte gardé tel quel : le contrôle du montant le signale sur la ligne
-            total += r[0]
+            total = ajouter(total, r[0])
             vu = True
         return total if vu else None
 
@@ -150,7 +154,7 @@ def lire_csv(contenu: bytes, rubriques: list[str], liens: dict[str, str], annee:
     sortie = []
     departements: dict[str, str] = {}
     for num, row in lignes:
-        v = {cle: _cellule(row, j) for cle, j in position.items() if cle in SOURCES}
+        v = {cle: _cellule(row, position[cle]) for cle in SOURCES}
         noms = " ".join(x for x in (v["nom"], v["prenom"]) if x)
         dep = _cellule(row, position.get(DEPARTEMENT))
         if dep and v["intitule service"]:

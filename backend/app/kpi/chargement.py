@@ -9,6 +9,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.montants import somme
 from app.kpi import niveaux as nv
 from app.kpi.moteur import (
     CA_INDIVIDUEL,
@@ -198,7 +199,7 @@ def _saisies_visibles(db: Session, scope: Scope, pid: int) -> tuple[tuple[Saisie
 
 def _total(saisies: tuple[Saisie, ...], indicateur: str) -> Decimal | None:
     vals = [s.valeur for s in saisies if s.indicateur == indicateur]
-    return sum(vals, Decimal(0)) if vals else None
+    return somme(vals) if vals else None
 
 
 def texte_montant(v: Decimal) -> str:

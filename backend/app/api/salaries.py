@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.imports import modeles
-from app.imports.lecture import MAX_OCTETS, norm
+from app.imports.garde import ANALYSES, FichierIllisible, verifier_ligne, verifier_xlsx
+from app.imports.lecture import MAX_LIGNES_VIDES, MAX_OCTETS, norm
 from app.models.donnees import Salarie
 from app.models.referentiel import Activite, Poste, RefAlias, Service, Site, TypeContrat
 from app.repos import presence as pr
@@ -206,13 +207,30 @@ def modele(p: Principal = Depends(current_principal), db: Session = Depends(get_
 
 def _lire(contenu: bytes) -> list[tuple[int, dict]]:
     try:
+        verifier_xlsx(contenu)
         wb = load_workbook(io.BytesIO(contenu), read_only=True, data_only=True)
+    except FichierIllisible as e:
+        raise HTTPException(422, str(e)) from e
     except Exception as e:
         raise HTTPException(422, "Fichier Excel illisible") from e
+    try:
+        return _lignes_employes(wb)
+    except FichierIllisible as e:
+        raise HTTPException(422, str(e)) from e
+    except HTTPException:
+        raise
+    except Exception as e:  # XML corrompu découvert en cours de lecture
+        raise HTTPException(422, "Fichier Excel illisible") from e
+    finally:
+        wb.close()
+
+
+def _lignes_employes(wb) -> list[tuple[int, dict]]:
     ws = wb["EMPLOYES"] if "EMPLOYES" in wb.sheetnames else wb.worksheets[0]
     cles = {norm(t): t for t in modeles.EMPLOYES_ENTETES}
-    entete, lignes = None, []
+    entete, lignes, vides = None, [], 0
     for num, row in enumerate(ws.iter_rows(values_only=True), start=1):
+        verifier_ligne(num, row)
         if entete is None:
             noms = [norm(v) if v is not None else "" for v in row]
             if "matricule" in noms and "noms" in noms:
@@ -221,7 +239,11 @@ def _lire(contenu: bytes) -> list[tuple[int, dict]]:
                 break
             continue
         if all(v is None or str(v).strip() == "" for v in row):
+            vides += 1
+            if vides >= MAX_LIGNES_VIDES:
+                break
             continue
+        vides = 0
         lignes.append((num, {h: v for h, v in zip(entete, row, strict=False) if h}))
     if entete is None:
         raise HTTPException(422, "En-tête introuvable (Matricule, Noms)")
@@ -229,16 +251,19 @@ def _lire(contenu: bytes) -> list[tuple[int, dict]]:
 
 
 @router.post("/import")
-async def importer(fichier: UploadFile, simuler: bool = Query(True),
-                   p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+def importer(fichier: UploadFile, simuler: bool = Query(True),
+             p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Synchrone : la lecture du classeur tourne hors de la boucle d'événements."""
     authorize(p, "saisie:write")
-    contenu = await fichier.read(MAX_OCTETS + 1)
+    contenu = fichier.file.read(MAX_OCTETS + 1)
     if len(contenu) > MAX_OCTETS:
         raise HTTPException(413, "Fichier trop volumineux")
     idx = Index(db)
     existants = {s.matricule_norm: s for s in db.scalars(select(Salarie))}
     crees, modifies, anomalies, vus = [], [], [], set()
-    for num, r in _lire(contenu):
+    with ANALYSES:
+        lignes = _lire(contenu)
+    for num, r in lignes:
         mat = str(r.get("Matricule") or "").strip()
         nom = str(r.get("Noms") or "").strip()
         if not mat or not nom:
