@@ -21,7 +21,10 @@ const REFERENTIELS: Record<string, unknown> = {
   departement: { valeurs: [{ id: 1, libelle: 'Equipment', actif: true }, { id: 2, libelle: 'Winpart', actif: true }] },
   site: { valeurs: [{ id: 1, libelle: 'Douala', actif: true }, { id: 2, libelle: 'Yaoundé', actif: true }, { id: 3, libelle: 'Garoua', actif: true }] },
 }
-const PERMS = ['users:read', 'users:write']
+// Actions de l'administrateur RH connecté (tous les droits) ; SUPER : celles du super administrateur.
+const PERMS = ['audit:read', 'import:read', 'import:write', 'marge:read', 'nominatif:read', 'periode:write', 'perimetre:read', 'perimetre:write',
+  'referentiel:read', 'referentiel:write', 'report:read', 'report:write', 'saisie:read', 'saisie:write', 'users:read', 'users:write']
+const SUPER = ['audit:read', 'import:read', 'marge:read', 'nominatif:read', 'perimetre:read', 'referentiel:read', 'report:read', 'saisie:read', 'users:read', 'users:write']
 
 const servir = (a: Appel) => {
   if (a.method === 'PUT') {
@@ -194,16 +197,33 @@ test('suppression annulée : la fiche revient', async () => {
   expect((await liste()).getByRole('row', { name: /Chef Sav/ })).not.toHaveClass('a-supprimer')
 })
 
-test('son propre compte : données, gestion des comptes et statut verrouillés, pas de suppression', async () => {
+test('son propre compte : droits, données et statut verrouillés, pas de suppression', async () => {
   monter(page, PERMS, servir)
   const f = await ouvrir('Admin RH')
   expect(within(f.getByRole('group', { name: 'Périmètres' })).getByLabelText('Tout')).toBeDisabled()
   expect(within(await f.findByRole('group', { name: 'Sites' })).getByLabelText('Douala')).toBeDisabled()
   expect(f.getByRole('checkbox', { name: /Gérer les comptes/ })).toBeDisabled()
-  expect(f.getByRole('checkbox', { name: /Consulter le journal/ })).toBeEnabled()
+  expect(f.getByRole('checkbox', { name: /Consulter le journal/ })).toBeDisabled()
   expect(f.getByRole('checkbox', { name: 'Compte actif' })).toBeDisabled()
   expect(f.queryByRole('button', { name: 'Supprimer ce compte' })).toBeNull()
   expect(f.getByRole('link', { name: 'Changer mon mot de passe' })).toBeInTheDocument()
+})
+
+test('super administrateur : droits qu’il n’a pas grisés', async () => {
+  monter(page, SUPER, servir)
+  const f = await ouvrir('Élise Directrice')
+  expect(f.getByRole('checkbox', { name: /Importer la paie/ })).toBeDisabled()
+  expect(f.getByRole('checkbox', { name: /Voir les noms/ })).toBeEnabled()
+  expect(f.getByLabelText('Nom')).toBeEnabled()
+})
+
+test('compte qui a des droits que l’on n’a pas : consultation seule, pas de suppression', async () => {
+  // Connecté avec les seules actions de gestion des comptes : Élise (noms, marge) est plus puissante.
+  monter(page, ['users:read', 'users:write'], servir)
+  const f = await ouvrir('Élise Directrice')
+  expect(f.getByText(/consultation seule/)).toBeInTheDocument()
+  expect(f.getByLabelText('Nom')).toBeDisabled()
+  expect(f.queryByRole('button', { name: 'Supprimer ce compte' })).toBeNull()
 })
 
 test('changement de compte refusé tant que la fiche est modifiée', async () => {

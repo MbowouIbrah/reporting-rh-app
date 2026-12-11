@@ -22,7 +22,7 @@ import Etat, { etatErreur } from '../../components/Etat'
 import { Link } from 'react-router-dom'
 import { Bouton, Champ } from '../../components/Kit'
 import { MDP_MIN } from '../../lib/connexion'
-import { CATALOGUE, GESTION_COMPTES, LECTURE, MODELES, exigeTout } from '../../lib/droits'
+import { CATALOGUE, LECTURE, MODELES, exigeTout, peutAccorder } from '../../lib/droits'
 
 const COLONNES = ['Nom', 'Données visibles', 'Statut']
 // Mêmes règles que le serveur (admin.py) : messages immédiats, le serveur reste l'autorité.
@@ -227,6 +227,7 @@ function useValeurs(dim: 'service' | 'site' | 'departement', choisis: string[]):
 function FicheCompte({
   compte,
   soi,
+  mesDroits,
   onCree,
   onEnregistre,
   onFermer,
@@ -235,6 +236,7 @@ function FicheCompte({
 }: {
   compte?: Compte
   soi: boolean
+  mesDroits: readonly string[]
   onCree: (c: Compte) => void
   onEnregistre: () => void
   onFermer: () => void
@@ -245,6 +247,8 @@ function FicheCompte({
   const creer = useCreerCompte()
   const modifier = useModifierCompte()
   const nouveau = compte === undefined
+  // Le serveur refuse de modifier ou supprimer un compte qui a des droits qu’on n’a pas (403).
+  const protege = !nouveau && !soi && compte.permissions.some((c) => !peutAccorder(mesDroits, c))
   const qc = useQueryClient()
   const [initiale, setInitiale] = useState<Fiche>(() => ficheDe(compte))
   const [fiche, setFiche] = useState<Fiche>(initiale)
@@ -316,7 +320,8 @@ function FicheCompte({
   const rienVisible = !fiche.tout && !fiche.perimetres.length && !fiche.services.length && !fiche.sites.length && !fiche.departements.length
   const raison = (code: string) => {
     if (code === LECTURE) return 'Toujours accordée'
-    if (soi && code === GESTION_COMPTES) return 'Vous ne pouvez pas retirer ce droit à votre propre compte'
+    if (soi) return 'Vos propres droits se modifient depuis un autre compte qui gère les comptes'
+    if (!peutAccorder(mesDroits, code)) return 'Vous ne pouvez accorder que des droits que vous avez'
     if (exigeTout(code) && !fiche.tout) return 'Exige toutes les données (« Tout » coché)'
     return null
   }
@@ -332,6 +337,8 @@ function FicheCompte({
             ))}
           </div>
         )}
+        {protege && <p className="note">Ce compte a des droits que vous n’avez pas : consultation seule.</p>}
+        <fieldset className={protege ? 'lecture-seule' : undefined} disabled={protege}>
         <fieldset>
           <legend>Identité</legend>
           <div className="admin-form">
@@ -375,7 +382,7 @@ function FicheCompte({
 
         <fieldset>
           <legend>Données visibles</legend>
-          {soi && <p className="note">Votre propre accès aux données ne se modifie pas ici (évite de perdre l’accès).</p>}
+          {soi && <p className="note">Vos propres données visibles se modifient depuis un autre compte qui gère les comptes.</p>}
           {perimetres.isError && <p className="champ-erreur" role="alert">Liste des périmètres indisponible</p>}
           <Cases
             titre="Périmètres"
@@ -442,6 +449,7 @@ function FicheCompte({
           </ul>
           {!fiche.tout && <p className="note">Cases grisées : cochez « Tout » dans les données visibles pour les accorder.</p>}
         </fieldset>
+        </fieldset>
 
         {erreurApi && <p className="champ-erreur fiche-erreur" role="alert">{erreurApi}</p>}
         {(nouveau || modifie) && (
@@ -463,7 +471,7 @@ function FicheCompte({
             </Bouton>
           </div>
         )}
-        {!nouveau && !modifie && !soi && (
+        {!nouveau && !modifie && !soi && !protege && (
           <div className="fiche-barre fiche-barre-discrete">
             <Bouton onClick={() => onSupprimer(compte)}>Supprimer ce compte</Bouton>
           </div>
@@ -582,6 +590,7 @@ export default function Utilisateurs() {
                 key={choisi?.id ?? 'nouveau'}
                 compte={choisi}
                 soi={choisi?.id === me?.id}
+                mesDroits={me?.permissions ?? []}
                 onCree={(c) => {
                   setEnCours(false)
                   setSelection(c.id)

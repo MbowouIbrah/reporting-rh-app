@@ -17,7 +17,7 @@ from app.repos import presence as pr
 from app.repos.scope import scope_for
 from app.security import audit
 from app.security.deps import current_principal
-from app.security.policy import Principal, authorize
+from app.security.policy import Principal, authorize, masquer_noms
 
 router = APIRouter(prefix="/salaries", tags=["salaries"])
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -116,7 +116,7 @@ def presence(
     """Employés concernés par la période (payés au moins un mois, ou partis pendant), avec leur
     présence et les compteurs Tous · Actifs · À compléter · Départs · Arrivées. Période par
     défaut : le dernier mois des données. Périmètre et filtres appliqués ici."""
-    authorize(p, "saisie:write")
+    authorize(p, "saisie:read")
     idx = Index(db)
     avec = pr.mois_avec_donnees(db)
     premier, dernier = min(avec, default=None), max(avec, default=None)
@@ -147,6 +147,8 @@ def presence(
                        "depuis": pr.texte(x.depuis if x else None),
                        "derniere_paie": pr.texte(x.derniere_paie if x else None),
                        "present": bool(x and x.present)})
+    masquer_noms(p, noms)
+    masquer_noms(p, lignes)
     compteurs = {"tous": len(lignes), "actifs": sum(r["paye_fin"] for r in lignes),
                  "completer": sum(r["service"] is None for r in lignes),
                  "departs": sum(r["departs"] for r in lignes),

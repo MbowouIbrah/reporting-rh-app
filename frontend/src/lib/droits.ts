@@ -20,6 +20,21 @@ export const CATALOGUE: PermissionCat[] = [
   { code: 'consultation', libelle: 'Tout consulter sans modifier', explication: 'Ouvrir toutes les pages d’administration sans rien pouvoir modifier.', porteeTout: true },
 ]
 export const ACCORDABLES = CATALOGUE.filter((p) => p.code !== LECTURE).map((p) => p.code)
+/** Actions ouvertes par chaque permission (copie de `CATALOGUE` dans backend/app/security/policy.py). */
+const ACTIONS: Record<string, readonly string[]> = {
+  lecture: ['report:read', 'perimetre:read'],
+  nominatif: ['nominatif:read'],
+  marge: ['marge:read'],
+  import: ['import:read', 'import:write'],
+  saisie: ['saisie:read', 'saisie:write', 'periode:write', 'report:write'],
+  referentiel: ['referentiel:read', 'referentiel:write', 'perimetre:write'],
+  comptes: ['users:read', 'users:write'],
+  journal: ['audit:read'],
+  consultation: ['import:read', 'saisie:read', 'referentiel:read'],
+}
+/** Le serveur refuse d'accorder une permission dont on n'a pas toutes les actions (403) : même règle à l'écran. */
+export const peutAccorder = (mesActions: readonly string[], code: string) =>
+  (ACTIONS[code] ?? [code]).every((a) => mesActions.includes(a))
 export const exigeTout = (code: string) => CATALOGUE.some((p) => p.code === code && p.porteeTout)
 
 /** Modèles de pré-remplissage d'un nouveau compte (reprise des anciens rôles). */

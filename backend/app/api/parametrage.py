@@ -464,7 +464,7 @@ def lire_rubriques(
 ):
     """Page Rubriques : groupes par nature, mois remplis sur l'année (périmètre du compte),
     colonnes de paie additionnées, « jamais remplie » (aucune valeur visible, toutes années)."""
-    authorize(p, "referentiel:write")
+    authorize(p, "referentiel:read")
     scope = scope_for(db, p)
     annees = annees_remplies(db, scope)
     if annee is None:

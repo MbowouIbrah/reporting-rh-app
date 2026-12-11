@@ -46,56 +46,103 @@ LECTURES = [
 ]
 
 
+# Routes appelées par les pages ouvertes en consultation : 200 exigé (paramètres valides).
+LECTURES += [
+    "/donnees?annee=2026&mois=1", "/donnees/tableau", "/salaries/presence",
+    "/referentiels/service/liste", "/referentiels/site/liste", "/referentiels/poste/liste",
+    "/parametrage/rubriques/liste", "/parcours?annee=2026&mois=1",
+]
+LECTURES.remove("/donnees")  # sans annee/mois : 422 avant l'autorisation
+
+
 def test_routes_de_lecture_ouvertes(super_client):
     c, _ = super_client
     for chemin in LECTURES:
         r = c.get(API + chemin)
-        assert r.status_code not in (401, 403), (chemin, r.status_code, r.text)
+        assert r.status_code == 200, (chemin, r.status_code, r.text)
 
 
-# Le corps est valide quand c'est simple ; sinon le refus vient de `authorize`, appelé avant
-# toute lecture du lot. 403 est exigé : une 422 masquerait un droit accordé par erreur.
-ECRITURES = [
-    ("post", "/imports/1/decisions", {"decisions": []}),
-    ("post", "/imports/1/valider", None),
-    ("post", "/imports/1/annuler", None),
-    ("post", "/imports/1/modifications/1/annuler", None),
-    ("post", "/periodes", {"annee": 2026, "mois": 1}),
-    ("delete", "/imports/1/lignes/1", None),
-    ("delete", "/perimetres/1", None),
-    ("delete", "/parametrage/correspondance-paie/1", None),
-    ("delete", "/referentiels/service/alias/1", None),
-]
+# Routes d'écriture propres au compte connecté (session, préférences, notifications).
+PERSONNELLES = {
+    ("auth.py", f) for f in ("login", "connexion_par_lien", "refresh", "mot_de_passe_oublie",
+                             "reinitialiser", "changer_mot_de_passe", "logout", "ecrire_preference")
+} | {("notifications.py", f) for f in ("tout_lu", "ecrire_preferences", "desabonner", "lue")}
 
 
-def test_routes_d_ecriture_refusees(super_client):
+def test_toute_route_d_ecriture_exige_une_action_d_ecriture():
+    """Le super administrateur n'a que users:write : toute route POST/PUT/PATCH/DELETE doit
+    demander une action :write, sinon une lecture seule y passerait."""
+    import ast
+    from pathlib import Path
+
+    fichiers = sorted((Path(__file__).resolve().parents[1] / "app" / "api").glob("*.py"))
+    assert len(fichiers) > 5
+    vues, fautives = set(), []
+    for f in fichiers:
+        for n in ast.parse(f.read_text(encoding="utf-8")).body:
+            if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            if not any(isinstance(d, ast.Call) and getattr(d.func, "attr", "") in
+                       ("post", "put", "patch", "delete") for d in n.decorator_list):
+                continue
+            if (f.name, n.name) in PERSONNELLES:
+                vues.add((f.name, n.name))
+                continue
+            actions = [c.args[1].value for c in ast.walk(n)
+                       if isinstance(c, ast.Call) and getattr(c.func, "id", "") == "authorize"
+                       and len(c.args) > 1 and isinstance(c.args[1], ast.Constant)]
+            if not any(a.endswith(":write") for a in actions):
+                fautives.append(f"{f.name}:{n.name}")
+    assert fautives == []
+    assert vues == PERSONNELLES  # une exemption qui ne correspond plus à rien se voit
+
+
+def test_n_accorde_que_ses_propres_droits(super_client):
     c, _ = super_client
-    for methode, chemin, corps in ECRITURES:
-        r = (c.delete(API + chemin) if methode == "delete"
-             else getattr(c, methode)(API + chemin, json=corps))
-        assert r.status_code == 403, (chemin, r.status_code, r.text)
-
-
-def test_gere_les_comptes(super_client):
-    c, _ = super_client
-    r = c.post(f"{API}/users", json={"email": courriel("lecteur"), "nom": "L", "password": PW,
+    r = c.post(f"{API}/users", json={"email": courriel("pirate"), "nom": "P", "password": PW,
+                                     "permissions": ["import", "saisie"], "portee": {"tout": True}})
+    assert r.status_code == 403, r.text
+    r = c.post(f"{API}/users", json={"email": courriel("lecteur2"), "nom": "L", "password": PW,
                                      "permissions": ["nominatif"], "portee": {"tout": True}})
     assert r.status_code == 201, r.text
+    r = c.put(f"{API}/users/{r.json()['id']}", json={"permissions": ["nominatif", "referentiel"]})
+    assert r.status_code == 403, r.text
 
 
-def test_ne_peut_pas_s_accorder_l_import(super_client):
-    c, _ = super_client
-    moi = c.get(f"{API}/auth/me").json()["id"]
-    r = c.put(f"{API}/users/{moi}", json={"permissions": sorted(PERMS_SUPER | {"import"})})
-    assert r.status_code == 409
-    # renvoyer ses droits inchangés avec une autre modification reste permis
-    r = c.put(f"{API}/users/{moi}", json={"nom": "Super 2", "permissions": sorted(PERMS_SUPER),
-                                          "portee": {"tout": True}})
-    assert r.status_code == 200, r.text
+def test_ne_touche_pas_un_compte_plus_puissant(super_client):
+    c, admin = super_client
+    aid = admin.get(f"{API}/auth/me").json()["id"]
+    for r in (c.put(f"{API}/users/{aid}", json={"password": "Autre-mdp-2026!"}),
+              c.put(f"{API}/users/{aid}", json={"permissions": ["nominatif"]}),
+              c.put(f"{API}/users/{aid}", json={"actif": False}),
+              c.put(f"{API}/users/{aid}", json={"email": courriel("vole")}),
+              c.delete(f"{API}/users/{aid}")):
+        assert r.status_code == 403, r.text
+    assert admin.get(f"{API}/auth/me").status_code == 200
 
 
-def test_synthese_admin_complete(super_client):
-    c, _ = super_client
-    r = c.get(f"{API}/admin/synthese")
-    assert r.status_code == 200, r.text
-    assert {"donnees", "employes", "utilisateurs", "structure"} <= r.json().keys()
+def test_noms_masques_sans_voir_les_noms(db, make_client):
+    """« Tout consulter » sans « Voir les noms » : lignes servies, noms retirés."""
+    admin = make_client(ADMIN)
+    r = admin.post(f"{API}/users", json={
+        "email": courriel("consult.sans.noms"), "nom": "C", "password": PW,
+        "permissions": ["consultation"], "portee": {"tout": True}})
+    assert r.status_code == 201, r.text
+    mot_de_passe_choisi(db, courriel("consult.sans.noms"))
+    c = make_client(courriel("consult.sans.noms"))
+    lignes = []
+    for chemin, cle in (("/donnees/tableau", "lignes"), ("/salaries/presence", "employes"),
+                        ("/salaries/presence", "noms")):
+        r = c.get(API + chemin)
+        assert r.status_code == 200, (chemin, r.text)
+        lignes += r.json()[cle]
+    assert all(x.get("nom") is None for x in lignes)
+
+
+def test_masquer_noms():
+    from app.security.policy import masquer_noms
+
+    sans = Principal(1, "c@x", frozenset({"consultation"}), Portee(tout=True))
+    avec = Principal(1, "c@x", frozenset({"consultation", "nominatif"}), Portee(tout=True))
+    assert masquer_noms(sans, [{"nom": "A", "matricule": "1"}]) == [{"nom": None, "matricule": "1"}]
+    assert masquer_noms(avec, [{"nom": "A"}]) == [{"nom": "A"}]

@@ -1,4 +1,4 @@
-﻿import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { PW, courriel } from './identites'
 
 async function connecter(page: Page, email: string) {
@@ -108,13 +108,18 @@ test('fiche individuelle puis déconnexion', async ({ page }) => {
 
 test('super administrateur : toutes les pages d’administration en consultation, comptes modifiables', async ({ page }) => {
   await connecter(page, courriel('super'))
+  // Toute donnée qu'une page ouverte en consultation demande doit être servie (aucun 403).
+  const refus: string[] = []
+  page.on('response', (r) => { if (r.url().includes('/api/') && r.status() === 403) refus.push(r.url()) })
   const ecriture = /^(Nouveau|Nouvelle|Nouvel|Désactiver|Réactiver|Enregistrer|Importer|Remplacer|Saisir|Modifier|Traiter|Analyser|Corriger)/
   for (const chemin of ['saisie', 'donnees', 'employes', 'sites', 'services', 'postes', 'rubriques', 'correspondance']) {
     await page.goto(`admin/${chemin}`)
     await expect(page.getByText('Consultation seule')).toBeVisible()
     await expect(page.locator('main .page-ecran').getByRole('button', { name: ecriture })).toHaveCount(0)
     await expect(page.locator('main .page-ecran').getByRole('link', { name: /^Renseigner/ })).toHaveCount(0)
+    await page.waitForLoadState('networkidle')
   }
+  expect(refus).toEqual([])
   // Fiche ouverte en lecture : champs désactivés, seul « Fermer » au pied.
   await page.goto('admin/correspondance')
   await page.locator('main .page-ecran').getByRole('button', { name: /^Voir / }).first().click()

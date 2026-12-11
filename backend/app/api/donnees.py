@@ -22,7 +22,7 @@ from app.models.donnees import Montant, Periode, Salarie, SituationMensuelle
 from app.models.referentiel import Activite, Poste, Rubrique, Service, Site, TypeContrat
 from app.repos.scope import scope_for
 from app.security.deps import current_principal
-from app.security.policy import Principal, authorize, is_allowed
+from app.security.policy import Principal, authorize, is_allowed, masquer_noms
 
 router = APIRouter(prefix="/donnees", tags=["donnees"])
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -47,7 +47,8 @@ def _rubrique_dict(r: Rubrique) -> dict:
     return {"libelle": r.libelle, "unite": r.unite, "nature": r.nature}
 
 
-def _lignes(db: Session, annee: int, mois: int, avec_marge: bool = True) -> list[dict]:
+def _lignes(db: Session, annee: int, mois: int, avec_marge: bool = True,
+            avec_noms: bool = True) -> list[dict]:
     per = db.scalar(select(Periode).where(Periode.annee == annee, Periode.mois == mois))
     if per is None:
         return []
@@ -73,7 +74,7 @@ def _lignes(db: Session, annee: int, mois: int, avec_marge: bool = True) -> list
     for sit, sal in db.execute(q):
         m = montants.get(sit.id, {})
         out.append({
-            "matricule": sal.matricule, "nom": sal.nom,
+            "matricule": sal.matricule, "nom": sal.nom if avec_noms else None,
             "poste": lib["Poste"].get(sit.poste_id),
             "type_contrat": lib["Type Contrat"][sit.type_contrat_id],
             "activite": lib["Activité"][sit.activite_id], "site": lib["Site"][sit.site_id],
@@ -93,7 +94,7 @@ def donnees_du_mois(annee: int = Query(ge=2000, le=2100), mois: int = Query(ge=1
     marge = is_allowed(p, "marge:read")
     return {"annee": annee, "mois": mois,
             "rubriques": [_rubrique_dict(r) for r in _rubriques(db, marge)],
-            "lignes": _lignes(db, annee, mois, marge)}
+            "lignes": _lignes(db, annee, mois, marge, is_allowed(p, "nominatif:read"))}
 
 
 def _colonnes_activite(db: Session, avec_marge: bool) -> list[dict]:
@@ -121,7 +122,7 @@ def tableau(annee: int | None = Query(None, ge=2000, le=2100),
             matricule: str | None = Query(None, max_length=50),
             p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Feuille DONNEES : une ligne par employé et par mois, dans le périmètre du demandeur."""
-    authorize(p, "saisie:write")
+    authorize(p, "saisie:read")
     scope = scope_for(db, p)
     marge = is_allowed(p, "marge:read")
     colonnes = list(charger_refs(db).rubriques)
@@ -131,9 +132,9 @@ def tableau(annee: int | None = Query(None, ge=2000, le=2100),
             "colonnes_activite": _colonnes_activite(db, marge),
             "filtres": options_tableau(db, scope, {"annee": annee, "mois": mois, "service": service,
                                                     "site": site, "matricule": matricule}),
-            "lignes": charger_tableau(db, scope, annee=annee, mois=mois, service=service,
-                                      site=site, recherche=q, matricule=matricule,
-                                      avec_marge=marge)}
+            "lignes": masquer_noms(p, charger_tableau(
+                db, scope, annee=annee, mois=mois, service=service, site=site, recherche=q,
+                matricule=matricule, avec_marge=marge))}
 
 
 @router.get("/modele.xlsx")
@@ -154,6 +155,7 @@ def modele_mensuel(annee: int | None = Query(None, ge=2000, le=2100),
         return Response(modeles.modele_mensuel(annee, mois, rubriques, refs, []), media_type=XLSX,
                         headers={"Content-Disposition": f'attachment; filename="{nom}"'})
     existantes = {x["matricule"]: x for x in _lignes(db, annee, mois, marge)}
+    voit_noms = is_allowed(p, "nominatif:read")
     fiche = [(m, c, _libelles(db, m)) for m, c in (
         (Poste, "poste_id"), (TypeContrat, "type_contrat_id"), (Activite, "activite_id"),
         (Site, "site_id"), (Service, "service_id"))]
@@ -171,7 +173,7 @@ def modele_mensuel(annee: int | None = Query(None, ge=2000, le=2100),
             attrs = [lib.get(getattr(sal, c)) for _m, c, lib in fiche]
             vals = [None] * (len(rubriques) + 1)
         mat = "" if est_sans_matricule(sal.matricule) else sal.matricule
-        lignes.append([mat, sal.nom, *attrs, *vals])
+        lignes.append([mat, sal.nom if voit_noms else None, *attrs, *vals])
     contenu = modeles.modele_mensuel(annee, mois, rubriques, refs, lignes)
     return Response(contenu, media_type=XLSX, headers={
         "Content-Disposition": f'attachment; filename="donnees_{annee}_{mois:02d}.xlsx"'})

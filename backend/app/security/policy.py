@@ -118,6 +118,21 @@ def is_allowed(principal: Principal, action: str, resource: Resource | None = No
     return False
 
 
+def actions_ouvertes(permissions: frozenset[str] | set[str], tout: bool) -> frozenset[str]:
+    """Actions qu'ouvre un jeu de permissions (sans ressource : le périmètre n'y change rien)."""
+    p = Principal(0, "", frozenset(permissions), Portee(tout=tout, perimetres=frozenset({0})))
+    return frozenset(a for a in ACTIONS if is_allowed(p, a))
+
+
+def masquer_noms(principal: Principal, lignes):
+    """Noms des salariés retirés (None) sans « Voir les noms » ; rend la même collection."""
+    if not is_allowed(principal, "nominatif:read"):
+        for x in lignes:
+            if "nom" in x:
+                x["nom"] = None
+    return lignes
+
+
 def authorize(principal: Principal, action: str, resource: Resource | None = None) -> None:
     if not is_allowed(principal, action, resource):
         raise HTTPException(status_code=403, detail="Accès refusé")

@@ -151,7 +151,7 @@ def liste_admin(
     """Pages Sites, Services, Postes : chaque élément avec ses employés actifs (périmètre du
     compte), ses noms du fichier de paie, son groupe et les comptes limités à lui ;
     avis de la page."""
-    authorize(p, "referentiel:write")
+    authorize(p, "referentiel:read")
     if dimension not in refs.DIMENSIONS:
         raise HTTPException(404, "Dimension inconnue")
     model = _modele(dimension)

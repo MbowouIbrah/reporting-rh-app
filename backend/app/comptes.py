@@ -2,7 +2,7 @@
 
 Complément de l'écran Administration > Utilisateurs, sur le serveur :
 `docker compose exec api python -m app.comptes ...`. Mêmes règles que l'API
-(droits, 8 caractères, au moins un compte actif qui gère les comptes) ; chaque écriture est
+(droits, 8 caractères, au moins un compte actif qui a tous les droits) ; chaque écriture est
 tracée au journal d'audit avec un utilisateur vide (console).
 
 Mot de passe : saisi au clavier (jamais en argument, pour ne pas finir dans l'historique),

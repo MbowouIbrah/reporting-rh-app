@@ -26,6 +26,7 @@ from app.security.policy import (
     PERMISSIONS,
     Principal,
     Resource,
+    actions_ouvertes,
     authorize,
     is_allowed,
 )
@@ -164,16 +165,38 @@ def _perimetre_dict(p: Perimetre) -> dict:
     }
 
 
+def _actions(u: Utilisateur) -> frozenset[str]:
+    q = to_principal(u)
+    return actions_ouvertes(q.permissions, q.portee.tout)
+
+
+TOUTES_ACTIONS = actions_ouvertes(frozenset(ACCORDABLES), True)
+
+
 def _est_admin_actif(u: Utilisateur) -> bool:
-    """Compte actif qui gère les comptes (la permission exige « toutes les données »)."""
-    return u.actif and is_allowed(to_principal(u), "users:write")
+    """Compte actif qui a tous les droits : lui seul peut tout accorder à nouveau."""
+    return u.actif and _actions(u) >= TOUTES_ACTIONS
 
 
 def _exiger_autre_admin(db: Session, u: Utilisateur) -> None:
-    """Garde : au moins un compte actif doit encore gérer les comptes après l'opération."""
+    """Garde : au moins un compte actif doit encore avoir tous les droits après l'opération."""
     autres = db.scalars(select(Utilisateur).where(Utilisateur.id != u.id)).all()
     if not any(_est_admin_actif(x) for x in autres):
-        raise HTTPException(409, "Il doit rester au moins un compte qui gère les comptes")
+        raise HTTPException(409, "Il doit rester au moins un compte actif qui a tous les droits")
+
+
+def _borner_droits(p: Principal, permissions: list[str], tout: bool) -> None:
+    """On n'accorde que ce qu'on a : sinon un compte qui gère les comptes contournerait
+    ses propres limites en créant ou modifiant un second compte."""
+    if not actions_ouvertes(frozenset(permissions), tout) <= actions_ouvertes(p.permissions,
+                                                                             p.portee.tout):
+        raise HTTPException(403, "Vous ne pouvez accorder que des droits que vous avez")
+
+
+def _exiger_droits_inclus(p: Principal, u: Utilisateur) -> None:
+    """Un compte qui a des droits que l'on n'a pas ne se modifie ni ne se supprime."""
+    if not _actions(u) <= actions_ouvertes(p.permissions, p.portee.tout):
+        raise HTTPException(403, "Ce compte a des droits que vous n'avez pas")
 
 
 def _flush(db: Session) -> None:
@@ -205,6 +228,7 @@ def create_user(
 ):
     authorize(p, "users:write")
     _check_droits(db, body.permissions, body.portee)
+    _borner_droits(p, body.permissions, body.portee.tout)
     check_password(body.password)
     u = Utilisateur(
         email=body.email.strip().lower(),
@@ -234,13 +258,13 @@ def update_user(
         raise HTTPException(404, "Utilisateur introuvable")
     if body.password is not None and u.id == p.user_id:
         raise HTTPException(422, "Pour votre propre compte, utilisez le changement de mot de passe")
+    _exiger_droits_inclus(p, u)
     avant = _user_dict(u)
     if body.permissions is not None or body.portee is not None:
-        _check_droits(
-            db,
-            body.permissions if body.permissions is not None else avant["permissions"],
-            body.portee or PorteeIn(**avant["portee"]),
-        )
+        perms = body.permissions if body.permissions is not None else avant["permissions"]
+        portee = body.portee or PorteeIn(**avant["portee"])
+        _check_droits(db, perms, portee)
+        _borner_droits(p, perms, portee.tout)
     etait_admin = _est_admin_actif(u)
     # La session porte l'id du compte : changer l'adresse ne déconnecte personne.
     if body.email is not None:
@@ -264,7 +288,7 @@ def update_user(
                 409, "Vos propres droits se modifient depuis un autre compte qui gère les comptes")
     if etait_admin and not _est_admin_actif(u):
         if u.id == p.user_id:
-            raise HTTPException(409, "Impossible de se retirer à soi-même la gestion des comptes")
+            raise HTTPException(409, "Impossible de désactiver son propre compte")
         _exiger_autre_admin(db, u)
     _flush(db)
     audit.record(db, p.user_id, "update", "utilisateur", u.id, avant, _user_dict(u))
@@ -282,6 +306,7 @@ def delete_user(
     u = db.get(Utilisateur, user_id)
     if u is None:
         raise HTTPException(404, "Utilisateur introuvable")
+    _exiger_droits_inclus(p, u)
     if _est_admin_actif(u):
         _exiger_autre_admin(db, u)
     audit.record(db, p.user_id, "delete", "utilisateur", u.id, _user_dict(u), None)

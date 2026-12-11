@@ -349,7 +349,7 @@ def apercu_mois(lot_id: int, corps: ValidationIn | None = None,
                 p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Reporting mensuel tel qu'il sera une fois le lot rendu disponible : validation jouée
     dans un point de sauvegarde puis annulée. Mêmes calculs que l'écran Mensuel, rien d'écrit."""
-    authorize(p, "import:read")
+    authorize(p, "import:write")
     lot = _lot(db, lot_id)
     if lot.statut != "pret":
         raise HTTPException(409, f"Lot au statut « {lot.statut} » : aperçu impossible")
