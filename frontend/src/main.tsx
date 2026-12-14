@@ -13,9 +13,8 @@ import '@fontsource/dm-sans/latin-600.css'
 import '@fontsource/dm-sans/latin-700.css'
 import '@fontsource/dm-sans/latin-800.css'
 import '@fontsource/jetbrains-mono/latin-500.css'
-import './styles/base.css'
-import './styles/mouvement.css'
-import './styles/interactions.css'
+import './styles/tokens.css'
+import './v2/socle.css'
 
 
 const queryClient = new QueryClient({

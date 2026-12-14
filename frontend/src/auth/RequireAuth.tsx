@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { accesAdmin } from '../components/EnteteAdmin'
-import BandeauConnexion from '../components/BandeauConnexion'
-import Etat, { etatErreur } from '../components/Etat'
+import { accesAdmin } from '../lib/droits'
+import Etat from '../v2/Etat'
 import { useAuth } from './AuthContext'
 
 export default function RequireAuth({ perm, children }: { perm?: string | string[]; children: ReactNode }) {
@@ -15,10 +14,19 @@ export default function RequireAuth({ perm, children }: { perm?: string | string
   // Le bandeau sonde le serveur et relance /auth/me à son retour.
   if (panne)
     return (
-      <main className="page">
-        <Etat type={etatErreur(panne)} titre="Connexion impossible" onRetry={reessayer} enCours={verification} />
-        <BandeauConnexion />
-      </main>
+      <div className="app"><main className="page">
+        <Etat
+          type="erreur"
+          titre="Connexion impossible."
+          texte="Le serveur n'a pas répondu. Vérifiez la connexion, puis réessayez."
+          detail="Si le problème continue, signalez-le à l'administrateur RH."
+          actions={
+            <button type="button" className="btn principal compact" onClick={reessayer} disabled={verification}>
+              {verification ? 'Vérification…' : 'Réessayer'}
+            </button>
+          }
+        />
+      </main></div>
     )
   if (!me) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />
   if (me.doit_changer_mdp) return <Navigate to={`/changer-mot-de-passe?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />

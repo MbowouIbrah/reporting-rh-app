@@ -1,33 +1,32 @@
-import { lazy, Suspense } from 'react'
+import type { ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import RequireAuth from './auth/RequireAuth'
-import { DROITS_ADMIN } from './components/EnteteAdmin'
-import Layout from './components/Layout'
-import LimiteErreur from './components/LimiteErreur'
 import VersCharges from './components/VersCharges'
+import { DROITS_ADMIN } from './lib/droits'
 import ChangerMotDePasse from './pages/ChangerMotDePasse'
-import Charges from './pages/Charges'
-import Individuel from './pages/Individuel'
-import Login from './pages/Login'
-import Reinitialiser from './pages/Reinitialiser'
 import ConnexionRapide from './pages/ConnexionRapide'
 import Desabonnement from './pages/Desabonnement'
-import Accueil from './pages/admin/Accueil'
-import Correspondance from './pages/admin/Correspondance'
-import Donnees from './pages/admin/Donnees'
-import Employes from './pages/admin/Employes'
-import Postes from './pages/admin/Postes'
-import Rubriques from './pages/admin/Rubriques'
-import Services from './pages/admin/Services'
-import Sites from './pages/admin/Sites'
-import Saisie from './pages/admin/Saisie'
-import Utilisateurs from './pages/admin/Utilisateurs'
-import Resume from './pages/Resume'
-import DetailKpi from './pages/DetailKpi'
-import { chargerGraphes, chargerRapport } from './lib/pagesDifferees'
+import Login from './pages/Login'
+import Reinitialiser from './pages/Reinitialiser'
+import Coque from './v2/Coque'
+import PagePasFaite from './v2/PagePasFaite'
 
-const Graphes = lazy(chargerGraphes)
-const Rapport = lazy(chargerRapport)
+/** Écran réservé à un droit (ou à l'un d'une liste). */
+const Reserve = ({ perm, children }: { perm: string | string[]; children: ReactNode }) => (
+  <RequireAuth perm={perm}>{children}</RequireAuth>
+)
+
+const ADMIN: [string, string][] = [
+  ['donnees', 'saisie:read'],
+  ['saisie', 'saisie:read'],
+  ['employes', 'saisie:read'],
+  ['sites', 'referentiel:read'],
+  ['services', 'referentiel:read'],
+  ['postes', 'referentiel:read'],
+  ['rubriques', 'referentiel:read'],
+  ['correspondance', 'referentiel:read'],
+  ['utilisateurs', 'users:read'],
+]
 
 export default function App() {
   return (
@@ -37,114 +36,25 @@ export default function App() {
       <Route path="/connexion-rapide" element={<ConnexionRapide />} />
       <Route path="/desabonnement" element={<Desabonnement />} />
       <Route path="/changer-mot-de-passe" element={<ChangerMotDePasse />} />
-      <Route
-        path="/rapport"
-        element={
-          <RequireAuth>
-            <LimiteErreur page>
-              <Suspense fallback={null}>
-                <Rapport />
-              </Suspense>
-            </LimiteErreur>
-          </RequireAuth>
-        }
-      />
-      <Route
-        element={
-          <RequireAuth>
-            <Layout />
-          </RequireAuth>
-        }
-      >
-        <Route path="/resume" element={<Resume />} />
-        <Route path="/budget-realise" element={<Resume />} />
-        <Route path="/resume/:kpi" element={<DetailKpi />} />
-        <Route path="/budget-realise/:kpi" element={<DetailKpi />} />
-        <Route path="/charges" element={<Charges />} />
+      <Route path="/rapport" element={<RequireAuth><PagePasFaite /></RequireAuth>} />
+      <Route element={<RequireAuth><Coque /></RequireAuth>}>
+        <Route path="/resume" element={<PagePasFaite />} />
+        <Route path="/budget-realise" element={<PagePasFaite />} />
+        <Route path="/resume/:kpi" element={<PagePasFaite />} />
+        <Route path="/budget-realise/:kpi" element={<PagePasFaite />} />
+        <Route path="/charges" element={<PagePasFaite />} />
         <Route path="/mensuel" element={<VersCharges />} />
         <Route path="/annuel" element={<VersCharges />} />
-        <Route
-          path="/graphes"
-          element={
-            // Le temps du chargement du code, un écran vide de même taille (la page ne rétrécit pas) : la page dessine ensuite sa propre structure.
-            <LimiteErreur>
-              <Suspense fallback={<section className="page-ecran page-etroite" />}>
-                <Graphes />
-              </Suspense>
-            </LimiteErreur>
-          }
-        />
-        <Route
-          path="/individuel"
-          element={
-            <RequireAuth perm="nominatif:read">
-              <Individuel />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <RequireAuth perm={DROITS_ADMIN}>
-              <Accueil />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/admin/donnees"
-          element={
-            <RequireAuth perm="saisie:read">
-              <Donnees />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/admin/saisie"
-          element={
-            <RequireAuth perm="saisie:read">
-              <Saisie />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/admin/employes"
-          element={
-            <RequireAuth perm="saisie:read">
-              <Employes />
-            </RequireAuth>
-          }
-        />
-        {([['sites', Sites], ['services', Services], ['postes', Postes], ['rubriques', Rubriques]] as const).map(([page, Page]) => (
-          <Route
-            key={page}
-            path={`/admin/${page}`}
-            element={
-              <RequireAuth perm="referentiel:read">
-                <Page />
-              </RequireAuth>
-            }
-          />
+        <Route path="/graphes" element={<PagePasFaite />} />
+        <Route path="/individuel" element={<Reserve perm="nominatif:read"><PagePasFaite /></Reserve>} />
+        <Route path="/admin" element={<Reserve perm={DROITS_ADMIN}><PagePasFaite /></Reserve>} />
+        {ADMIN.map(([page, perm]) => (
+          <Route key={page} path={`/admin/${page}`} element={<Reserve perm={perm}><PagePasFaite /></Reserve>} />
         ))}
         <Route path="/admin/referentiels" element={<Navigate to="/admin/sites" replace />} />
-        {/* Ancienne page « Imports de la paie » : fondue dans « Renseigner des données », ouverte sur le mois le plus urgent. */}
+        {/* Ancienne page « Imports de la paie » : fondue dans « Renseigner des données ». */}
         <Route path="/admin/imports" element={<Navigate to="/admin/saisie" replace />} />
         <Route path="/admin/colonnes" element={<Navigate to="/admin/rubriques" replace />} />
-        <Route
-          path="/admin/correspondance"
-          element={
-            <RequireAuth perm="referentiel:read">
-              <Correspondance />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/admin/utilisateurs"
-          element={
-            <RequireAuth perm="users:read">
-              <Utilisateurs />
-            </RequireAuth>
-          }
-        />
         <Route path="/admin/*" element={<Navigate to="/admin" replace />} />
       </Route>
       <Route path="*" element={<Navigate to="/resume" replace />} />

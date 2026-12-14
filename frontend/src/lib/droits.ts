@@ -44,3 +44,9 @@ export const MODELES = [
   { code: 'global', fonction: 'Lecteur global', tout: true, permissions: ['nominatif', 'marge'] },
   { code: 'perimetre', fonction: 'Lecteur de périmètre', tout: false, permissions: [] as string[] },
 ]
+
+/** Droits qui ouvrent l'Administration : un seul suffit. */
+export const DROITS_ADMIN = ['saisie:read', 'users:read', 'referentiel:read']
+
+/** Entrée de l'Administration si l'un de ses droits est accordé. */
+export const accesAdmin = (can: (perm: string) => boolean) => (DROITS_ADMIN.some(can) ? '/admin' : undefined)
