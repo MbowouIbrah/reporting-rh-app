@@ -907,7 +907,9 @@ def annuel(
             "formation": pd.rubrique(FORMATION),
             "carburant": pd.rubrique(CARBURANT),
             "credit_telephonique": pd.rubrique(CREDIT_TEL),
-            "remuneration": remuneration_globale(pd),
+            "remuneration": (remu := remuneration_globale(pd)),
+            # part de la rémunération globale hors masse salariale (graphe empilé)
+            "remuneration_hors_ms": remu - pd.ms,
             "effectif_contrat": par_contrat(pd),
         }
 

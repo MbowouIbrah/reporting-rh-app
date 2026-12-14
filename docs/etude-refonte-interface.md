@@ -89,7 +89,7 @@ Validés par l'utilisateur sur Budget réalisé (11/12). **Règle** : tout écra
 | **Arrivée en cascade** | Fondu + montée 3 px, 240 ms, courbe d'entrée, dans l'ordre de lecture : cartes rang par rang (30 ms par carte), puis tableau ligne par ligne (50 ms par ligne) ; cascade totale < 700 ms. | `.arrive`, `--d` | — |
 | **États de valeur** | « — » avec infobulle « Non disponible pour ces filtres » ; « Non calculable » ; badge « partiel ». | `tiret`, `.partiel` | `Etat`, `Badge` |
 | **Titre de page** | Titre compact (`--fs-xl`), ligne de hauteur fixe (36 px) avec ou sans actions. Sous-page : puce de retour « ‹ Parent » (28 px, contour `--rule-strong`, rayon 8 px, survol = fond `--surface-hover` + chevron qui recule en ressort, jamais de soulignement) puis le titre ; `nav` « Fil d'Ariane ». | `titreDetail()`, `.titre-fil`, `.tf-parent` | `EntetePage` (prop `parent`) |
-| **Bande d'indicateurs** | Sous l'en-tête du détail : 1re ligne des cartes de Budget (nom + valeur, même source), même ordre ; choisi = filet marine bas + `aria-current="page"` ; clic = changement de contenu seul ; mobile : défilement horizontal, choisi centré. | `bande()`, `cartesBudget()` | `BandeKpi` |
+| **Bande d'indicateurs** | Sous l'en-tête du détail : 1re ligne des cartes de Budget (nom + valeur, même source), même ordre ; choisi = filet marine bas + `aria-current="page"` ; clic = changement de contenu seul ; mobile : défilement horizontal, choisi centré. | `bande()`, `cartesBudget()` | `Bande` (`components/Bande.tsx`, 39-j ; Graphes, puis détail et Répartition) |
 | **Transition de page** | View Transitions : `view-transition-name` par indicateur (carte ↔ élément de bande) et pour le titre parent ; aller : contraction 240 ms puis fondu du reste ; retour : inverse ; dans la bande : fondu 150 ms ; `prefers-reduced-motion` ou API absente : direct. | `allerEcran()` (seul passage d'un écran à l'autre, état remis à zéro), `naviguer()`, `.vt-*` | `naviguerAvecTransition` |
 | **Zone défilante** | Composant unique `.zd` (§11) : barre masquée dans les zones internes (gardée pour la page), ombre au bord tant qu'il reste du contenu (sous l'en-tête et après la 1re colonne figés), flèches au survol, focusable si débordement ; en-tête, 1re colonne et total toujours figés, opaques et immobiles, quel que soit le défilement ; en-tête de la 1re colonne au-dessus des autres en-têtes. | `equiperDefilement()`, CSS `.zd*` | `ZoneDefilante` |
 | **Butée élastique** | Règles §13 : étirement depuis le bord atteint (1 + 6 % × (1 − e^(−effort/160))), retour 320 ms ; jamais de rebond natif dans une zone (`overscroll-behavior: none`) ; seules les cellules mobiles s'étirent ; enchaînement zone → page après une pause de 200 ms ; clavier et mouvement réduit : arrêt net. | `ELAST`, `auBout()`, `elastique()`, `etirerPage` | module unique (page = window) |
@@ -97,6 +97,7 @@ Validés par l'utilisateur sur Budget réalisé (11/12). **Règle** : tout écra
 | **Résumé et graphe du détail** | Résumé = 3 lignes de la carte + composition ; un seul graphe mensuel (barres / aire / lignes, N-1 gris pointillé, objectif marine pointillé) ; répartitions 2 par rang, totaux alignés, 6 lignes visibles max. | `resume()`, `grapheMois()`, `repartitions()` | `GrapheMois`, `Repartition` |
 | **Bandeau de contexte** | Règles §14 : ligne de 40 px collée sous la barre dès que la bande d'indicateurs sort de l'écran (indicateur, valeur, période comparée, nombre de filtres, « ↑ Haut de page » avec focus sur le titre) ; opaque, fondu 150 ms (aucun si mouvement réduit), immobile pendant l'étirement, absent sous 500 px de haut ; en-têtes figés et `scroll-padding-top` décalés de 40 px ; mobile : nom, période, flèche. Rien d'autre de figé que la barre. | `contexteLecture()`, `equiperContexte()`, CSS `.ctx` | `BandeauContexte` |
 | **Bulle de guide** | Étude `etude-guide-utilisateur.md` §5 : fond assombri des fenêtres (`--voile`) avec un trou à angles droits bordé de 2 px blancs, qui glisse en 240 ms ; bulle de 360 px, ombre des menus (`--ombre-menu`), en-tête « Chapitre · page k sur N » et points carrés marine (cerclés quand ils restent à voir), bloc « Exemple » (filet marine à gauche, fond `--paper-2`), titre focalisé, Précédent / Suivant, Passer en haut ; bulle bornée à la partie visible de la fenêtre ; sous l'élément, sinon au-dessus, sinon à côté ; mobile : en bas, pleine largeur ; reste de l'appli `inert`, focus gardé, ← → Échap ; étape dont l'élément manque : retirée, compteur recalculé ; mouvement réduit : ni glissement ni défilement animé. | `VISITES`, `TUTOS`, `allerEtape()`, `positionner()`, CSS `.guide*` | `BulleGuide`, `AccueilGuide`, `GuideProvider` |
+| **Carte de graphe** | Portage du banc validé (15 formes, styles A/B/C) : objectif tracé dès qu'il existe (repère constant ou pointillé mensuel), état vide « Pas de données pour ces filtres », case « Choisir » de l'export, volet « Voir les données » (`table.dense`, un seul ouvert) ; valeurs affichées venues du serveur (piles et totaux compris). | `FORMES_G`, `carteG()` | `CarteGraphe` (`components/graphes/`) |
 | **Menu Aide** | Bouton « ? » dans la barre, avant la cloche ; menu déroulant des notifications réutilisé, en quatre parties à intertitres : Sur cet écran (une phrase + tutoriels de l'écran), Visite guidée (« Refaire la visite », Faite le … / À faire), Apprendre à faire, Besoin d'aide ; point rouge sur le bouton tant que la visite n'est pas faite. | `menuAide()`, `ECRAN_AIDE`, CSS `.ga*`, `.pastille.point` | `MenuAide` |
 
 ## 6. Impacts
@@ -183,7 +184,7 @@ Validés par l'utilisateur sur Budget réalisé (11/12). **Règle** : tout écra
 | Effectif global | `effectif` (une courbe par contrat) |
 | Primes de productivité, CA par salarié, Part des MAD | Pas de graphe dédié : `GrapheMois` avec la série de l'indicateur (même composant, autre série). Attention : le graphe « primes » de la page Graphiques additionne toutes les primes, pas seulement la productivité. |
 
-Code (4c) : sortir `Carte`, `GrapheMois` et les rendus `ms` / `effectif` de `Graphes.tsx` vers `components/graphes/`, les appeler depuis les deux pages ; supprimer le `Graphe` SVG de `DetailKpi.tsx`.
+Code (4c) : sortir `Carte`, `GrapheMois` et les rendus `ms` / `effectif` de `Graphes.tsx` vers `components/graphes/`, les appeler depuis les deux pages ; supprimer le `Graphe` SVG de `DetailKpi.tsx`. *Révisé au §17 ter : la page Graphes passe sur `CarteGraphe` ; le détail le reprendra à sa tranche.*
 
 ### 10.7 Impacts et risques
 - API : aucune (tout est déjà dans `/rapports/annuel`) ; à vérifier en 4c pour la série mensuelle de la part des MAD et du CA par salarié (sinon calcul côté serveur à ajouter, jamais côté front).
@@ -286,6 +287,13 @@ Une seule loi pour la page et toutes les zones internes (tableaux, bande des KPI
 
 **Risques** : la liste des 3 premiers disparaît des cartes (atténué : 1re ligne du tableau, élément principal sur la carte Sites) ; tableau large à 8 colonnes sur mobile (1re colonne figée, défilement horizontal).
 
+## 15 bis. Répartition des charges : ce qui est codé (39-k, 14/12)
+
+- **Page** : en-tête commun (« Répartition des charges », Exporter en PDF, filtres en bas), ligne de contexte « Chiffres de A, évolution par rapport à B ».
+- **Cartes** : la liste des 3 éléments est gardée (DECISIONS du 11/12) ; ligne 2 « Évolution » (la période est dite dans le contexte) ; ligne de pied sous un filet : Types, Sites, Services « Budget réalisé » (taux du serveur, « — » et raison du serveur si le budget est incomplet), Coût par vente « Ventes », Effectifs « Entrées · sorties » ; Marques inactive (« Liste des marques attendue du client (QR.2) »). Couleur des écarts seulement à partir de 20 %.
+- **Sous-page** (`#type`, `#site`, `#service`, `#act`, `#eff`) : puce « ‹ Répartition des charges », titre = axe (activité : « Coût par vente »), actions « Copier le lien » et « Exporter (Excel) » (montants exacts du serveur), bande des six axes (Marques désactivée), contexte « … Montants en FCFA. » ; focus sur le titre à chaque changement d'axe. Tableau de l'axe : « Évolution », « Total » ; activité : période comparée puis sélectionnée, ligne « Charges (FCFA) ».
+- **Reste** : « Charges ÷ CA » non fourni par le serveur (non affiché) ; bandeau de contexte au défilement, `ZoneDefilante` et transitions de page pas encore codés dans l'appli (étape commune ultérieure, avec le Détail) ; style « carte KPI validée » (chevron, filet au survol) à porter avec les cartes du Budget.
+
 ## 16. Individuel (4b3bis, 11/12)
 
 **Besoin** : lire les charges de personnel d'un salarié, d'un groupe ou de tout le périmètre, mois par mois et rubrique par rubrique, avec l'activité commerciale en regard. Contenu inchangé (rubriques, ordre global B6, hors total B1, Brut réel et ses 4 composantes, bascule Montants / Effectif, activité, droit marge). Seule la présentation change.
@@ -345,7 +353,7 @@ Une seule loi pour la page et toutes les zones internes (tableaux, bande des KPI
 6. **Groupes perso** : « Personnaliser… » ouvre le panneau actuel (créer, renommer, choisir 4 graphes au plus par groupe, supprimer) ; inchangé hors style.
 7. **Vide** : indicateur sans donnée = carte gardée, graphe remplacé par « Pas de données pour ces filtres » (pas de case vide dans la grille).
 
-**Impacts** : présentation seulement. Code (4c) : `MenuGroupes` et `SnapSections` remplacés par la bande de cartes ; graphes sur `GrapheMois` ; export et personnalisation gardés.
+**Impacts** : présentation seulement. Code (4c) : `MenuGroupes` et `SnapSections` remplacés par la bande de cartes ; graphes sur `CarteGraphe` (§17 ter, au lieu de `GrapheMois`) ; export et personnalisation gardés.
 
 ### 17 bis. Choix des graphes (revue du 11/12)
 
@@ -372,6 +380,28 @@ Une seule loi pour la page et toutes les zones internes (tableaux, bande des KPI
 **Effet sur le Détail** : même moteur `grapheMois` → bulle au survol en plus ; courbe d'effectif étiquetée au dernier point seulement.
 
 **Risques** : perte de l'effet « un écran par groupe » (atténué : titres de section) ; page longue avec beaucoup de groupes perso (atténué : chargement progressif).
+
+### 17 ter. Graphes dans l'appli (39-j, 14/12)
+
+**Existant touché** : `pages/Graphes.tsx` (rendus recharts propres à chaque graphe, `MenuGroupes`, `SnapSections`, tableau unique « Voir les données en tableau ») ; `pages/Rapport.tsx` l'importe pour le PDF. Réutilisés tels quels : `EntetePage`, `FiltresPeriode`, `ExportPdf onGraphiques`, `PersonnaliserGroupes`, `lib/groupesGraphes.ts`, `useMontageDiffere`, `table.dense`.
+
+**Options**
+| Option | Pour | Contre |
+|---|---|---|
+| A. Restyler les rendus actuels | Peu de code déplacé | 20 rendus à reprendre un par un ; diffère du banc validé |
+| **B. Porter `CarteBanc` du banc en composant `CarteGraphe`, une forme par graphe** | Identique au banc validé ; un seul composant pour 20 graphes | Adapter le banc à l'objectif par mois et aux données absentes |
+
+**Choix : B.**
+1. `components/graphes/CarteGraphe.tsx` : portage à l'identique de `CarteBanc` (+ CSS), avec l'**objectif par mois** (constant : ligne de repère ; variable : ligne pointillée ; écarts calculés mois par mois), l'**état vide** « Pas de données pour ces filtres » (carte gardée), sans animation dans le rapport PDF ou si « réduire les animations ».
+2. **Forme par graphe** : `FORMES_G` de la maquette pour les 5 groupes d'origine ; groupe personnalisé : masse salariale b5, effectif c2, productivité c3, ventes c5, sinon la forme du groupe d'origine. Forme 5 sans objectif dans les données : forme 1 du même style.
+3. **Rémunération globale** (b2) empilée : « Masse salariale » + « Hors masse salariale » (la rémunération = masse salariale + rubriques hors total, `kpi/moteur.py`) ; la part hors masse salariale est calculée par le serveur (champ `remuneration_hors_ms` de la série annuelle, Decimal) ; le total de la pile est la rémunération elle-même. Objectif de rémunération tracé en rouge.
+4. **Effectif** (a2) : une pile par type de contrat (liste dynamique).
+5. **Comparaison A/B** : forme a1 (barres jumelles A, B en marine clair) ; a3 pour les ratios et l'effectif total (courbes pleines) ; N-1 masqué.
+6. **Groupes** : composant `components/Bande.tsx` (maquette `bande()`), réutilisable par Répartition des charges ; choix dans l'URL `?groupe=` (ne modifie plus le réglage) ; « Tous les groupes » = groupes cochés dans « Personnaliser… », à la suite, titre de section par groupe ; bande collante sous la barre de l'appli. `MenuGroupes` et `SnapSections` ne servent plus à cette page.
+7. **En-tête** : `EntetePage` « Graphes », actions « Personnaliser… » et « Exporter » (menu actuel : graphiques dynamiques ou PDF), filtres dans la bande blanche ; ligne de contexte « Mois de 2026, comparés à 2025. » ; défilement normal de la page.
+8. **Voir les données** : volet `table.dense` à côté du graphe (à gauche pour la colonne de droite, sous le graphe pour une carte pleine largeur ou sous 1100 px) ; un seul ouvert ; Fermer ou Échap.
+
+**Impacts** : un champ ajouté à la série annuelle (`remuneration_hors_ms`) ; aucun droit modifié. Toute forme trace l'objectif s'il existe (b4, c4, a3, c3 compris). Rapport PDF : pas de bande ni de volet, groupes cochés, sans animation. **Risques** : 20 cartes recharts en « Tous les groupes » (atténué : montage différé à l'approche de l'écran).
 
 ## 18. Administration : revue complète (13/12)
 
@@ -458,3 +488,25 @@ Mesure des styles réels (Playwright, 1440 px) des 12 écrans d'administration c
 Écarts gardés, voulus : en-tête plus bas sans filtres ; cases de saisie (marges de 4 px) ; feuille Données encadrée (§18 bis) ; cellules sur deux lignes dans Utilisateurs (nom + modèle).
 - **Aucune apparition brusque** (`doux()`, View Transitions) : chaque bloc de la page glisse vers sa nouvelle place et change de taille en 240 ms (accordéon depuis le haut) quand on ouvre/ferme une fiche, un groupe, change de mois, d'onglet, de niveau ou d'étape ; la fiche entre par la droite et sort en fondu ; passage d'un écran d'administration à un autre sans lien parent : fondu 150 ms ; avertissement « Quitter sans enregistrer ? », volet des fichiers reçus, message bas d'écran (entrée et sortie), survols de boutons et de lignes : transitions aux jetons. Mouvement réduit : direct.
 - **Étendu à tous les écrans (13/12)** : même `doux()` pour le menu mobile (tiroir), les menus Notifications / Mon compte (fondu + glissé de 6 px, au-dessus de la page pendant la transition), les filtres (replier, ouvrir en mobile), l'aide d'Individuel, les onglets d'indicateur, les lignes d'arbre (`ouvrir()`, la ligne cliquée reste sous le pointeur ; le défilement doux attend la fin de la transition), la pagination, et dans Graphes l'export, le choix des graphes, les données sous un graphe et les bascules. L'en-tête de page et la barre du haut sont des blocs nommés, la barre reste au-dessus. Une transition lancée pendant une autre reprend la main sans perdre ses noms. Mouvement réduit : direct.
+
+## 19. Budget réalisé : conformité exacte à la maquette (39-l, 14/12)
+
+Demande du 14/12 : la page et son détail reproduits à l'identique (visuel et comportements), rien reporté. Référence : `docs/maquettes/refonte-interface/index.html` (lignes citées). Chaque point est vérifié par capture comparée (1440 px) ou par test.
+
+**Page Budget réalisé** (`E.budget` l.1510)
+1. En-tête commun : `h1` « Budget réalisé » (`view-transition-name: titre-budget`), filtres dans la bande blanche (`entete()` l.1296).
+2. Filtres `filtresHtml()` l.1317 et CSS `.fz*` : ligne « Filtres : Tous | Période ↔ Comparer à », grille en rangs de 5 au plus équilibrés, bande « Périmètre : n filtres appliqués · … » + Réinitialiser ; défaut en gris, choisi en gras, « +n » ; repli à 2,5 s ou au 1er défilement (`apercuFiltres()` l.2919).
+3. Ligne de contexte `p.contexte` : « Chiffres de **période**, évolution par rapport à **comparaison**. » ; porte l'état de chargement.
+4. Carte KPI commune (`carteKpi()` l.1496, CSS `.kpi` l.241-275) : 1re ligne nom (+ « partiel » + chevron ›) / valeur + « FCFA » en petit ; 2e ligne libellé / évolution ▲▼■ colorée (`.var`) ; pied avec filet : libellé / valeur ; « — » avec infobulle si absent ; survol = filet marine à gauche + ombre, chevron en ressort ; aucune fenêtre au survol (`BulleCases` retirée).
+5. Grille `grilleKpi()` l.1477 : 8 cartes = 4 colonnes de paires verticales, ordre de lecture ca, marge, com, pri, ms, eff, mad, cas ; contenu des cartes = `cartesBudget()` l.1460.
+6. Chargement progressif (`progressif()`, `D()`, `etatCharge()` l.1385-1397, CSS l.837-849) : cadre tout de suite, pavés gris fixes à la place des valeurs, rien les 300 premières ms, texte à 1 s, message « lent » à 10 s, recharge = mêmes pavés, barre fine en surimpression, `role=status`.
+7. Arrivée en cascade `.arrive --d` : 30 ms par carte dans l'ordre de lecture, puis 50 ms par ligne du tableau.
+8. Suivi mensuel : `h2.section` « Suivi mensuel · période » + note à droite (mois en gras / grisés) ; colonne Mois « janv. 2026 » en une colonne ; `tr.courant` gras + filet marine, `tr.hors` gris ; pied Total période / Total comparaison / Évolution (▲▼ colorée) ; note « Mois suivants (…) » sous le tableau.
+9. Transitions `naviguer()` l.2814 (aller / retour / même, CSS l.404-418) entre carte et détail, via `lib/mouvement.ts`.
+
+**Détail d'un indicateur** (`E.detail` l.1839)
+10. Titre avec puce de retour « ‹ Budget réalisé », bande des 8 indicateurs (même source que les cartes), choisi = filet marine bas.
+11. Bandeau de contexte `.ctx` (`contexteLecture()` l.1821, `equiperContexte()` l.2932, CSS l.374-387).
+12. Résumé `resume()` l.1753 (3 lignes de la carte + composition), graphe mensuel unique, répartitions `repartitions()` l.1771 (2 par rang, 6 lignes visibles).
+
+**Données** : les valeurs restent celles du serveur ; seuls dessin et comportements changent. Un libellé de la maquette sans donnée côté serveur s'affiche « — » (jamais de calcul de KPI ajouté au navigateur).

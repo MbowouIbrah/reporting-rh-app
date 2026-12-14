@@ -634,6 +634,8 @@ def test_annuel_nouvelles_rubriques_en_serie_sans_objectif():
     assert (s["assurance"], s["formation"], s["carburant"], s["credit_telephonique"]) == (
         40, 30, 20, 10)
     assert r["serie_n"][1]["assurance"] is None
+    assert s["remuneration_hors_ms"] == s["remuneration"] - s["ms"]
+    assert isinstance(s["remuneration_hors_ms"], D)
     assert r["serie_n1"][0]["assurance"] == 4 and r["serie_n1"][0]["formation"] == 0
     assert set(s["objectifs"]) >= {"ms", "frais_mission", "commissions", "remuneration"}
     assert "assurance" not in s["objectifs"]  # ces rubriques n'ont pas d'objectif
