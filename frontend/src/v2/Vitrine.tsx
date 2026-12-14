@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Badge from './Badge'
 import Bouton from './Bouton'
 import EnteteEcran from './EnteteEcran'
 import { SEP } from '../lib/format'
 import Onglets from './Onglets'
+import Progressif, { LigneContexte, Val } from './Progressif'
+import { useChargement } from './useChargement'
 
-type Vue = 'boutons' | 'badges' | 'tableau'
+type Vue = 'boutons' | 'badges' | 'tableau' | 'etats'
 
 const LIGNES: [string, number, number][] = [
   ['Siège', 1248, 1190],
@@ -22,7 +24,6 @@ const evo = (n: number, n1: number) => {
 /** Vitrine des composants globaux v2 (développement seulement) : pour les comparer à la maquette. */
 export default function Vitrine() {
   const [vue, setVue] = useState<Vue>('boutons')
-  const tot = LIGNES.reduce((s, [, n, n1]) => [s[0] + n, s[1] + n1], [0, 0])
   return (
     <>
       <EnteteEcran
@@ -45,6 +46,7 @@ export default function Vitrine() {
                 { cle: 'boutons', libelle: 'Boutons' },
                 { cle: 'badges', libelle: 'Badges' },
                 { cle: 'tableau', libelle: 'Tableau' },
+                { cle: 'etats', libelle: 'États' },
               ]}
             />
           </div>
@@ -70,37 +72,86 @@ export default function Vitrine() {
             ))}
           </div>
         )}
-        {vue === 'tableau' && (
-          <table className="dense">
-            <thead>
-              <tr>
-                <th>Site</th>
-                <th className="n">2026</th>
-                <th className="n">2025</th>
-                <th className="n">Évolution</th>
-              </tr>
-            </thead>
-            <tbody>
-              {LIGNES.map(([l, n, n1]) => (
-                <tr key={l}>
-                  <td>{l}</td>
-                  <td className="n">{fmt(n)}</td>
-                  <td className="n">{fmt(n1)}</td>
-                  <td className="n">{evo(n, n1)}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td>Total</td>
-                <td className="n">{fmt(tot[0])}</td>
-                <td className="n">{fmt(tot[1])}</td>
-                <td className="n">{evo(tot[0], tot[1])}</td>
-              </tr>
-            </tfoot>
-          </table>
-        )}
+        {vue === 'tableau' && <Tableau />}
+        {vue === 'etats' && <DemoEtats />}
       </main>
+    </>
+  )
+}
+
+/** Tableau type : les valeurs passent par <Val> (pavés pendant un chargement progressif). */
+function Tableau() {
+  const tot = LIGNES.reduce((s, [, n, n1]) => [s[0] + n, s[1] + n1], [0, 0])
+  return (
+    <table className="dense">
+      <thead>
+        <tr>
+          <th>Site</th>
+          <th className="n">2026</th>
+          <th className="n">2025</th>
+          <th className="n">Évolution</th>
+        </tr>
+      </thead>
+      <tbody>
+        {LIGNES.map(([l, n, n1], i) => (
+          <tr key={l}>
+            <td>{l}</td>
+            <td className="n"><Val ms={i * 50}>{fmt(n)}</Val></td>
+            <td className="n"><Val ms={i * 50}>{fmt(n1)}</Val></td>
+            <td className="n"><Val ms={i * 50}>{evo(n, n1)}</Val></td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>Total</td>
+          <td className="n"><Val ms={150}>{fmt(tot[0])}</Val></td>
+          <td className="n"><Val ms={150}>{fmt(tot[1])}</Val></td>
+          <td className="n"><Val ms={150}>{evo(tot[0], tot[1])}</Val></td>
+        </tr>
+      </tfoot>
+    </table>
+  )
+}
+
+type Scenario = 'premier' | 'lent' | 'filtre' | 'vide' | 'erreur'
+
+/** Rejoue les états d'un écran avec les temps de la maquette (simuler() l.1408). */
+function DemoEtats() {
+  const [occupe, setOccupe] = useState(false)
+  const [deja, setDeja] = useState(true)
+  const [fin, setFin] = useState<'donnees' | 'vide' | 'erreur'>('donnees')
+  const [lance, setLance] = useState<{ duree: number; n: number } | null>(null)
+  const chargement = useChargement(occupe, deja)
+  useEffect(() => {
+    if (!lance) return
+    const id = setTimeout(() => setOccupe(false), lance.duree)
+    return () => clearTimeout(id)
+  }, [lance])
+  const jouer = (s: Scenario) => {
+    setDeja(s === 'filtre')
+    setFin(s === 'vide' ? 'vide' : s === 'erreur' ? 'erreur' : 'donnees')
+    setOccupe(true)
+    setLance({ duree: s === 'lent' ? 12000 : s === 'filtre' ? 2500 : 4000, n: (lance?.n ?? 0) + 1 })
+  }
+  return (
+    <>
+      <div className="actions" style={{ marginBottom: 24 }}>
+        <Bouton compact onClick={() => jouer('premier')}>Premier chargement</Bouton>
+        <Bouton compact onClick={() => jouer('lent')}>Chargement lent (12 s)</Bouton>
+        <Bouton compact onClick={() => jouer('filtre')}>Changement de filtre</Bouton>
+        <Bouton compact onClick={() => jouer('vide')}>Vide</Bouton>
+        <Bouton compact onClick={() => jouer('erreur')}>Erreur</Bouton>
+      </div>
+      <Progressif
+        chargement={chargement}
+        erreur={fin === 'erreur'}
+        onReessayer={() => jouer('premier')}
+        vide={fin === 'vide' && { titre: 'Aucune donnée pour févr. 2026.', texte: 'La paie de cette période n’est pas encore publiée. Les chiffres apparaîtront ici dès sa publication.', actions: <><Bouton variante="principal" compact>Voir le dernier mois publié</Bouton><Bouton compact>Changer de période</Bouton></> }}
+      >
+        <LigneContexte periode="févr. 2026" comparaison="févr. 2025" />
+        <Tableau />
+      </Progressif>
     </>
   )
 }

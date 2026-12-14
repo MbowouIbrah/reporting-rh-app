@@ -1,0 +1,65 @@
+import { createContext, useContext, type CSSProperties, type ReactNode } from 'react'
+import Contenu, { type Vide } from './Contenu'
+import { annonceCharge, texteCharge, type Chargement } from './useChargement'
+
+const Ctx = createContext<Chargement>({ etat: 'donnees', attente: false, arrive: false })
+
+interface Props {
+  chargement: Chargement
+  erreur?: boolean
+  onReessayer?: () => void
+  vide?: Vide | false
+  children: ReactNode
+}
+
+/**
+ * Écran à chargement progressif (maquette, progressif() l.1395) : le cadre s'affiche tout de suite, seules les valeurs
+ * attendent (<Val>) ; barre fine en surimpression. Vide et erreur : comme Contenu.
+ */
+export default function Progressif({ chargement, erreur, onReessayer, vide, children }: Props) {
+  const { etat, attente } = chargement
+  if (!attente && (erreur || vide)) {
+    return (
+      <Contenu chargement={chargement} erreur={erreur} onReessayer={onReessayer} vide={vide}>
+        {children}
+      </Contenu>
+    )
+  }
+  return (
+    <Ctx.Provider value={chargement}>
+      <span className="sr-only" role="status">{annonceCharge(chargement)}</span>
+      {attente ? (
+        <div className={etat === 'attente' ? 'progressif att0' : 'progressif'} aria-busy="true">
+          {etat !== 'attente' && <div className="barre-charge" aria-hidden="true" />}
+          {children}
+        </div>
+      ) : (
+        children
+      )}
+    </Ctx.Provider>
+  )
+}
+
+/** Valeur attendue (maquette, D()) : pavé gris fixe pendant l'attente, puis arrivée en cascade (délai `ms`). */
+export function Val({ ms = 0, children }: { ms?: number; children: ReactNode }) {
+  const { attente, arrive } = useContext(Ctx)
+  if (attente) return <span className="attend" aria-hidden="true" />
+  if (arrive) return <span className="arrive" style={{ '--d': `${ms}ms` } as CSSProperties}>{children}</span>
+  return <>{children}</>
+}
+
+/** Ligne de contexte (maquette, .contexte) : période et comparaison, avec l'état du chargement en fin de ligne. */
+export function LigneContexte({ periode, comparaison }: { periode: ReactNode; comparaison?: ReactNode }) {
+  const { etat, attente } = useContext(Ctx)
+  return (
+    <p className="contexte">
+      Chiffres de <b>{periode}</b>
+      {comparaison && (
+        <>
+          , évolution par rapport à <b>{comparaison}</b>
+        </>
+      )}
+      .{attente && etat !== 'attente' && <span className={`charge-texte ${etat}`}>{texteCharge(etat)}</span>}
+    </p>
+  )
+}
