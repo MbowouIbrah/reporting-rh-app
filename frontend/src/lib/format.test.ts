@@ -1,4 +1,4 @@
-import { budgetValide, cls, clsCharge, comparer, compact, ecartAbsolu, fcfa, montantEntier, montantExact, montantSigneValide, montantValide, moyenne, pct, signe, somme, valeurBrute } from './format'
+import { budgetValide, cls, clsCharge, comparer, compact, ecartAbsolu, fcfa, ilYa, montantEntier, montantExact, montantSigneValide, montantValide, moyenne, pct, signe, somme, valeurBrute } from './format'
 
 test('fcfa : séparateur, absent et n/a', () => {
   expect(fcfa('1234567')).toBe('1\u00a0234\u00a0567')
@@ -119,4 +119,18 @@ test('heures dans le fuseau du serveur, réglable par le profil', async () => {
   reglerFuseau('UTC')
   expect(dateHeure('2026-12-10T08:41:00+00:00')).toBe('10/12 08:41')
   reglerFuseau('Africa/Douala')
+})
+
+test('ancienneté courte des notifications', () => {
+  const t = new Date('2026-03-10T12:00:00Z')
+  const avant = (ms: number) => new Date(t.getTime() - ms).toISOString()
+  const MIN = 60000, H = 60 * MIN, J = 24 * H
+  expect(ilYa(avant(20 * 1000), t)).toBe('À l’instant')
+  expect(ilYa(avant(5 * MIN), t)).toBe('Il y a 5 min')
+  expect(ilYa(avant(2 * H), t)).toBe('Il y a 2 h')
+  expect(ilYa(avant(30 * H), t)).toBe('Hier')
+  expect(ilYa(avant(3 * J), t)).toBe('Il y a 3 j')
+  expect(ilYa(avant(8 * J), t)).toBe('Il y a 1 sem.')
+  expect(ilYa(avant(65 * J), t)).toBe('Il y a 2 mois')
+  expect(ilYa('pas une date', t)).toBe('')
 })

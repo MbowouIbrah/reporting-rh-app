@@ -1,4 +1,4 @@
-/* Socle v2 : copié de docs/maquettes/refonte-interface/index.html (l.49-53, 55-360, 656-668, 817-861).
+/* Socle v2 : copié de docs/maquettes/refonte-interface/index.html (l.49-53, 55-360, 656-668, 789-802, 807, 817-861, 1086-1093).
    Seul écart : la racine .app occupe la fenêtre (aperçu réel de la maquette : height 100vh) au lieu du cadre de 760 px du banc. */
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; font-family: var(--font-body); color: var(--ink); font-size: var(--fs-md); background: var(--surface-sunken); }
@@ -14,7 +14,7 @@ body { margin: 0; font-family: var(--font-body); color: var(--ink); font-size: v
 .app { --conteneur: 1440px; --gouttiere: 24px; }
 .barre { position: sticky; top: 0; z-index: 30; height: var(--barre-h); background: var(--paper); border-bottom: 1px solid var(--rule); }
 .barre-in { display: flex; align-items: center; gap: 28px; height: 100%; max-width: var(--conteneur); margin: 0 auto; padding: 0 var(--gouttiere); }
-.marque { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; color: var(--navy); white-space: nowrap; }
+.marque { text-decoration: none; display: inline-flex; align-items: center; gap: 10px; font-weight: 600; color: var(--navy); white-space: nowrap; }
 .marque img { height: 26px; }
 .nav { display: flex; align-self: stretch; gap: 4px; flex: 1; }
 .nav a { position: relative; display: inline-flex; align-items: center; padding: 0 12px; color: var(--navy-2); font-weight: 500; text-decoration: none; white-space: nowrap; transition: color .15s; }
@@ -58,7 +58,7 @@ body { margin: 0; font-family: var(--font-body); color: var(--ink); font-size: v
 .mobile .deroulant, .mobile .deroulant.notifs { top: 100%; left: 0; right: 0; width: auto; }
 .mobile .barre .btn-menu { display: inline-flex; }
 @media (max-width: 959px) { .barre .nav { display: none; } .barre .btn-menu { display: inline-flex; } }
-@media (min-width: 960px) { .ecran:not(.mobile) .tiroir.ouvert { display: none; } }
+@media (min-width: 960px) { .tiroir.ouvert { display: none; } }
 .tiroir { position: sticky; top: var(--barre-h); z-index: 29; display: none; background: var(--paper); border-bottom: 1px solid var(--rule-strong); box-shadow: var(--shadow-2, 0 6px 16px rgba(0,0,0,.08)); }
 .tiroir.ouvert { display: block; }
 .tiroir a { display: flex; align-items: center; min-height: 44px; padding: 0 16px; color: var(--navy); text-decoration: none; border-left: 3px solid transparent; }
@@ -375,3 +375,33 @@ table.dense td.unite { color: var(--muted); }
   .arrive, .arrive-bloc { animation: none; }
 }
 
+
+/* Transitions douces (doux() : menus, tiroir, blocs) */
+html.vt-doux::view-transition-group(*) { animation-duration: var(--duree-moyenne); animation-timing-function: var(--courbe-standard); }
+html.vt-doux::view-transition-group(*.bloc) { overflow: clip; }
+html.vt-doux::view-transition-old(*.bloc), html.vt-doux::view-transition-new(*.bloc) { height: 100%; object-fit: none; object-position: left top; animation-duration: var(--duree-moyenne); animation-timing-function: var(--courbe-standard); }
+html.vt-doux::view-transition-old(root), html.vt-doux::view-transition-new(root) { animation-duration: var(--duree-courte); }
+html.vt-doux::view-transition-new(*.fiche):only-child { animation: var(--duree-moyenne) var(--courbe-entree) both fiche-entre; }
+html.vt-doux::view-transition-old(*.fiche):only-child { animation: var(--duree-courte) var(--courbe-sortie) both fiche-sort; }
+html.vt-doux::view-transition-group(*.haut) { z-index: 2; }
+html.vt-doux::view-transition-group(*.pop), html.vt-doux::view-transition-group(*.tiroir) { z-index: 3; }
+html.vt-doux::view-transition-new(*.pop):only-child, html.vt-doux::view-transition-new(*.tiroir):only-child { animation: var(--duree-courte) var(--courbe-entree) both pop-entre; }
+html.vt-doux::view-transition-old(*.pop):only-child, html.vt-doux::view-transition-old(*.tiroir):only-child { animation: var(--duree-courte) var(--courbe-sortie) both pop-sort; }
+@keyframes pop-entre { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes pop-sort { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes fiche-entre { from { opacity: 0; transform: translateX(24px); } }
+@keyframes fiche-sort { to { opacity: 0; transform: translateX(24px); } }
+.btn, .frise button, .onglets [role=tab], .segments button { transition: background-color var(--duree-courte) var(--courbe-standard), border-color var(--duree-courte) var(--courbe-standard), color var(--duree-courte) var(--courbe-standard), box-shadow var(--duree-courte) var(--courbe-standard); }
+
+/* Menu Aide */
+.ga-bouton svg { display: block; }
+.pastille.point { top: 8px; right: 8px; min-width: 8px; width: 8px; height: 8px; padding: 0; }
+.deroulant.ga { max-height: min(620px, calc(var(--app-h) - var(--barre-h) - 24px), calc(100vh - var(--barre-h) - 32px)); overflow: auto; overscroll-behavior: contain; }
+.ga-sec { margin: 0; padding: 12px 16px 4px; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.ga-phrase { margin: 0; padding: 0 16px 10px; border-bottom: 1px solid var(--rule); font-size: var(--fs-sm); }
+.ga ul { border-top: 1px solid var(--rule); }
+.ga-phrase + ul { border-top: 0; }
+.ga .pied { border-top: 1px solid var(--rule); }
+
+/* Cas non prévu par la maquette (4 notifications) : longue liste bornée, seule la liste défile ; titre et pied restent visibles. */
+#pop-notifs ul { max-height: min(420px, calc(100vh - var(--barre-h) - 160px)); overflow: auto; overscroll-behavior: contain; }

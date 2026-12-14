@@ -210,3 +210,19 @@ export function dateHeure(iso: string | null | undefined, annee = false, sep = '
 
 /** Réception d'un fichier : « 04/09 à 07:55 », ou « 04/09/2026 à 07:55 » avec l'année ; '' sans date. */
 export const recuLe = (iso: string | null | undefined, annee = false): string => dateHeure(iso, annee, ' à ')
+
+/** Ancienneté courte d'un événement (« Il y a 2 h », « Hier », « Il y a 1 sem. »), comme les notifications de la maquette. */
+export function ilYa(iso: string, maintenant: Date = new Date()): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const min = Math.max(0, Math.floor((maintenant.getTime() - d.getTime()) / 60000))
+  if (min < 1) return 'À l’instant'
+  if (min < 60) return `Il y a ${min} min`
+  const h = Math.floor(min / 60)
+  if (h < 24) return `Il y a ${h} h`
+  const j = Math.floor(h / 24)
+  if (j === 1) return 'Hier'
+  if (j < 7) return `Il y a ${j} j`
+  if (j < 30) return `Il y a ${Math.floor(j / 7)} sem.`
+  return `Il y a ${Math.max(1, Math.floor(j / 30))} mois`
+}

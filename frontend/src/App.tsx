@@ -47,6 +47,8 @@ export default function App() {
         <Route path="/annuel" element={<VersCharges />} />
         <Route path="/graphes" element={<PagePasFaite />} />
         <Route path="/individuel" element={<Reserve perm="nominatif:read"><PagePasFaite /></Reserve>} />
+        <Route path="/profil" element={<PagePasFaite />} />
+        <Route path="/preferences" element={<PagePasFaite />} />
         <Route path="/admin" element={<Reserve perm={DROITS_ADMIN}><PagePasFaite /></Reserve>} />
         {ADMIN.map(([page, perm]) => (
           <Route key={page} path={`/admin/${page}`} element={<Reserve perm={perm}><PagePasFaite /></Reserve>} />

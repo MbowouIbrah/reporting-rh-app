@@ -1,0 +1,215 @@
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useMarquerLue, useNotifications, useToutLu } from '../api/notifications'
+import { useAuth } from '../auth/AuthContext'
+import { doux } from '../lib/doux'
+import { accesAdmin } from '../lib/droits'
+import { ilYa } from '../lib/format'
+
+/** Onglets de la barre (maquette, NAV) ; « actif » reconnaît aussi les sous-pages et anciens chemins. */
+const ONGLETS: { to: string; label: string; perm?: string; actif: RegExp }[] = [
+  { to: '/resume', label: 'Budget réalisé', actif: /^\/(resume|budget-realise)(\/|$)/ },
+  { to: '/graphes', label: 'Graphes', actif: /^\/graphes(\/|$)/ },
+  { to: '/charges', label: 'Répartition des charges', actif: /^\/(charges|mensuel|annuel)(\/|$)/ },
+  { to: '/individuel', label: 'Individuel', perm: 'nominatif:read', actif: /^\/individuel(\/|$)/ },
+]
+
+type Pop = 'aide' | 'notifs' | 'compte' | null
+
+/** Initiales de l'avatar : premières lettres des deux premiers mots du nom (sinon de l'adresse). */
+export const initiales = (nom: string) =>
+  nom
+    .split(/[\s@.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((m) => m[0]!.toUpperCase())
+    .join('')
+
+/** Barre d'application (maquette, barre() l.1261) : marque, onglets selon les droits, Aide, notifications, compte, tiroir sous 960 px. */
+export default function BarreApp() {
+  const { me, can, logout } = useAuth()
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
+  const [pop, setPop] = useState<Pop>(null)
+  const [menu, setMenu] = useState(false)
+  const { data } = useNotifications()
+  const marquer = useMarquerLue()
+  const toutLu = useToutLu()
+  const racine = { get current() { return document.querySelector<HTMLElement>('.app') } }
+
+  const admin = accesAdmin(can)
+  const onglets = [
+    ...ONGLETS.filter((o) => !o.perm || can(o.perm)),
+    ...(admin ? [{ to: admin, label: 'Administration', actif: /^\/admin(\/|$)/ }] : []),
+  ]
+  const nom = me?.nom || me?.email || ''
+  const nonLues = data?.non_lues ?? 0
+
+  const basculer = (k: Exclude<Pop, null>) => {
+    doux(() => setPop((p) => (p === k ? null : k)))
+  }
+  const fermer = () => doux(() => { setPop(null); setMenu(false) })
+
+  // Ouverture : focus sur le premier élément du déroulant (maquette l.2997).
+  useEffect(() => {
+    if (pop) racine.current?.querySelector<HTMLElement>('.deroulant a, .deroulant button')?.focus()
+  }, [pop])
+
+  // Clic hors du déroulant, Échap : fermeture, focus rendu au bouton (maquette l.2998, 3052-3053).
+  useEffect(() => {
+    if (!pop && !menu) return
+    const clic = (e: MouseEvent) => {
+      const t = e.target as Element
+      if (pop && !t.closest('.deroulant') && !t.closest('[data-pop]')) doux(() => setPop(null))
+    }
+    const touche = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (menu) {
+        doux(() => setMenu(false))
+        racine.current?.querySelector<HTMLElement>('[data-menu]')?.focus()
+      } else if (pop) {
+        const k = pop
+        doux(() => setPop(null))
+        racine.current?.querySelector<HTMLElement>(`[data-pop=${k}]`)?.focus()
+      }
+    }
+    document.addEventListener('click', clic)
+    document.addEventListener('keydown', touche)
+    return () => {
+      document.removeEventListener('click', clic)
+      document.removeEventListener('keydown', touche)
+    }
+  }, [pop, menu])
+
+  // Passage au-dessus de 959 px : le tiroir se ferme (maquette l.3429).
+  useEffect(() => {
+    const mq = matchMedia('(max-width: 959px)')
+    const change = () => setMenu(false)
+    mq.addEventListener('change', change)
+    return () => mq.removeEventListener('change', change)
+  }, [])
+
+  // Changement d'écran : menus fermés.
+  useEffect(() => {
+    setPop(null)
+    setMenu(false)
+  }, [pathname])
+
+  const liens = onglets.map((o) => (
+    <Link key={o.to} to={o.to} aria-current={o.actif.test(pathname) ? 'page' : undefined}>
+      {o.label}
+    </Link>
+  ))
+  const ici = encodeURIComponent(pathname + search)
+  const aller = (to: string) => {
+    setPop(null)
+    navigate(to)
+  }
+
+  return (
+    <>
+      <header className="barre">
+        <div className="barre-in">
+          <Link to="/resume" className="marque" aria-label="Reporting RH, accueil">
+            <img src={`${import.meta.env.BASE_URL}images/cfao_logo.png`} alt="CFAO Mobility" />
+            <span className="marque-nom">Reporting RH</span>
+          </Link>
+          <nav className="nav" aria-label="Rapports">{liens}</nav>
+          <div className="compte">
+            <div className="ancre">
+              <button type="button" className="icone ga-bouton" aria-label="Aide" title="Aide" aria-expanded={pop === 'aide'} aria-controls="pop-aide" data-pop="aide" onClick={() => basculer('aide')}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.4v.6" /><path d="M12 16.8h.01" /></svg>
+              </button>
+              {pop === 'aide' && (
+                <div className="deroulant notifs ga" id="pop-aide" role="region" aria-label="Aide">
+                  <div className="dt"><b>Aide</b><small>{nom}</small></div>
+                  <h3 className="ga-sec">Besoin d’aide</h3>
+                  <div className="pied">
+                    <a href={`mailto:?subject=${encodeURIComponent(`Reporting RH : ${pathname}`)}`}>Écrire à un administrateur RH</a>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="ancre">
+              <button
+                type="button"
+                className="icone"
+                aria-label={nonLues ? `Notifications, ${nonLues} non lue${nonLues > 1 ? 's' : ''}` : 'Notifications'}
+                title="Notifications"
+                aria-expanded={pop === 'notifs'}
+                aria-controls="pop-notifs"
+                data-pop="notifs"
+                onClick={() => basculer('notifs')}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8" /><path d="M10 20a2 2 0 0 0 4 0" /></svg>
+                {nonLues > 0 && <span className="pastille" aria-hidden="true">{nonLues > 99 ? '99+' : nonLues}</span>}
+              </button>
+              {pop === 'notifs' && (
+                <div className="deroulant notifs" id="pop-notifs" role="region" aria-label="Notifications">
+                  <div className="dt">
+                    <b>Notifications</b>
+                    <small>{nonLues ? `${nonLues} non lue${nonLues > 1 ? 's' : ''}` : 'Tout est lu'}</small>
+                  </div>
+                  <ul>
+                    {data?.notifications.map((n) => (
+                      <li key={n.id} className={n.lue ? undefined : 'non-lue'}>
+                        <a
+                          href={n.lien ?? '#'}
+                          onClick={(e) => {
+                            e.preventDefault()
+                            if (!n.lue) marquer.mutate(n.id)
+                            if (n.lien) aller(n.lien)
+                          }}
+                        >
+                          <b>{n.titre}</b>
+                          <small>{[ilYa(n.cree_le), n.texte].filter(Boolean).join(' · ')}</small>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="pied">
+                    <a
+                      href="#"
+                      aria-disabled={!nonLues || toutLu.isPending}
+                      onClick={(e) => {
+                        e.preventDefault()
+                        if (nonLues && !toutLu.isPending) toutLu.mutate()
+                      }}
+                    >
+                      Tout marquer comme lu
+                    </a>
+                    <Link to="/preferences" onClick={() => setPop(null)}>Préférences d'envoi</Link>
+                  </div>
+                </div>
+              )}
+            </div>
+            <span className="sep-v" aria-hidden="true" />
+            <div className="ancre">
+              <button type="button" className="compte-btn" aria-haspopup="menu" aria-expanded={pop === 'compte'} aria-controls="pop-compte" data-pop="compte" onClick={() => basculer('compte')}>
+                <span className="avatar" aria-hidden="true">{initiales(nom)}</span>
+                <span className="nom-compte">{nom}</span>
+                <svg className="chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+                <span className="sr-only">Mon compte</span>
+              </button>
+              {pop === 'compte' && (
+                <div className="deroulant" id="pop-compte" role="menu" aria-label="Mon compte">
+                  <div className="dt" role="none"><b>{nom}</b>{me?.nom && <small>{me.email}</small>}</div>
+                  <Link to="/profil" role="menuitem" onClick={() => setPop(null)}>Mon profil</Link>
+                  <Link to="/preferences" role="menuitem" onClick={() => setPop(null)}>Préférences de notification</Link>
+                  <Link to={`/changer-mot-de-passe?next=${ici}`} role="menuitem" onClick={() => setPop(null)}>Changer le mot de passe</Link>
+                  <button type="button" role="menuitem" className="sortir" onClick={() => void logout()}>Se déconnecter</button>
+                </div>
+              )}
+            </div>
+            <button type="button" className="btn compact btn-menu" aria-expanded={menu} aria-controls="tiroir" data-menu onClick={() => doux(() => setMenu((m) => !m))}>
+              Menu
+            </button>
+          </div>
+        </div>
+      </header>
+      <nav className={menu ? 'tiroir ouvert' : 'tiroir'} id="tiroir" aria-label="Rapports (menu)" onClick={fermer}>
+        {liens}
+      </nav>
+    </>
+  )
+}
