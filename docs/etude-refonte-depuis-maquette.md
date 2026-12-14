@@ -26,28 +26,18 @@ Critères vérifiables, pour chaque écran livré :
 | Serveur | Tout (API, KPI, droits, filtre de périmètre) ; identique à 39-k | — |
 | Données côté client | `api/*`, `hooks/*` (`useFiltres`, `useAttente`, `useMontageDiffere`…), `lib/*` (format, période, groupes de graphes) | — |
 | Connexion, routes | `auth/*`, `App.tsx` (mêmes chemins), `PageConnexion` | — |
-| Coque | — | `Layout.tsx` (barre), `MenuProfil`, `Cloche`, `Fond` |
-| Écrans | Répartition, Individuel, Administration (jusqu'à leur tour) | `Graphes.tsx`, `Resume.tsx`, `DetailKpi.tsx` |
+| Coque | — | `Layout.tsx`, `MenuProfil`, `Cloche`, `Fond` et tous les composants stylés |
+| Écrans | — | Tous (retirés ; `PagePasFaite` jusqu'à leur tour) |
 | Graphes | `banc/graphesMaquette.tsx` + `banc/cartesBanc.tsx` (ceux-là même que la maquette charge, compilés en `rc/graphes.js`) | Rendus recharts propres à `Graphes.tsx` |
 
-## 4. Isoler les écrans refaits de `base.css`
+## 4. Repartir de zéro (décision du 14/12, remplace l'isolation par `@scope`)
 
-| Option | Pour | Contre |
-|---|---|---|
-| A. Écraser au cas par cas (méthode 39-h à 39-k) | Rien à préparer | Conflits sans fin : c'est ce qui a échoué |
-| B. `base.css` dans une couche (`@layer ancien`) | Une ligne ; le nouveau gagne toujours en cas de conflit | Les propriétés que la maquette ne fixe pas fuient quand même (marges, interlignes, `h1`) : rendu différent de la maquette |
-| C. Préfixer toutes les classes neuves (`v2-…`) | Aucun conflit de nom | Feuille et balisage de la maquette réécrits à la main : source d'écarts, contraire à « copié de la maquette » |
-| D. Shadow DOM par écran | Isolation totale | Casse les portails, les tests (Testing Library), le focus et l'export PDF |
-| **E. `base.css` bornée par `@scope (:root) to (.v2)`** | Les sous-arbres `.v2` ne reçoivent **aucune** règle de `base.css` ; les écrans pas encore refaits sont inchangés (la portée n'ajoute aucune spécificité) ; feuille de la maquette copiée telle quelle | `@keyframes` et `@import` à sortir du bloc ; navigateurs récents seulement (Chrome/Edge 118+, Safari 17.4+, Firefox 146+) |
+Le bornage de `base.css` par `@scope` gardait l'ancienne feuille et les anciens écrans dans l'appli : le risque de conflit était réduit, pas supprimé. Décision de l'utilisateur : la branche 40 **retire `base.css`, `interactions.css`, `mouvement.css` et tous les anciens écrans et composants stylés**. Restent : `tokens.css`, serveur, connexion, routes, `api/`, `hooks/`, `lib/`, `banc/` (graphes validés).
 
-**Choix : E.** C'est la seule option où un écran refait est stylé exactement comme la maquette (tokens + feuille de la maquette) sans toucher aux autres. Le parc visé (Edge et Chrome à jour en entreprise) la prend en charge.
-
-Mise en œuvre :
-1. `styles/base.css` : `@import './tokens.css'` et les 11 `@keyframes` restent dehors ; tout le reste entre dans `@scope (:root) to (.v2) { … }`.
-2. Remise à zéro de la maquette : celle du navigateur (comme dans la maquette), plus les règles de `.app` (police, fond, focus) portées sur `.v2`.
-3. Portée du marqueur `.v2` : la barre d'application, et la racine de chaque écran refait. La coque (`Layout`) ne le porte pas : un écran pas encore refait, affiché sous la nouvelle barre, reste dans la portée de `base.css`.
-4. Portails (menus déroulants rendus hors de l'écran) : le conteneur du portail porte `.v2` quand il sert un écran refait.
-5. **Épreuve avant tout portage** (étape 3a) : capture des 17 écrans avant / après le seul changement de `base.css` : 0 pixel de différence attendu.
+- Une seule feuille de départ : la maquette (règles de `.app` portées sur la racine de l'appli), plus une feuille par écran.
+- Écran pas encore refait : composant `PagePasFaite`, sur le modèle de l'état vide de la maquette (`etatVide()` l.1351, CSS l.656-668 : icône, titre, phrase, actions), avec le lien vers l'ancienne version (:5191) pour comparer.
+- Ordre : composants globaux d'abord, visibles au fur et à mesure dans l'appli (barre, en-tête, boutons, filtres, états vide / erreur / chargement, page pas encore faite), puis Graphes, puis Budget réalisé.
+- Critère 4 (écrans non refaits inchangés) : sans objet, remplacé par « chaque route non refaite affiche `PagePasFaite` sous la nouvelle barre ».
 
 ## 5. Découpage et table de correspondance maquette → code
 
@@ -103,7 +93,7 @@ Avant chaque écran, la table ci-dessus est détaillée règle par règle (séle
 ## 7. Impacts
 
 - Données, migrations, droits, sécurité : aucun (serveur inchangé).
-- Performance : `@scope` n'a pas de coût mesurable ; les feuilles v2 ne sont chargées que par les écrans refaits (import dans le composant d'écran).
+- Performance : les feuilles v2 ne sont chargées que par les écrans refaits (import dans le composant d'écran).
 - Tests : tests des composants remplacés réécrits sur les nouveaux ; recette Playwright adaptée écran par écran (sélecteurs).
 - Export PDF (`/rapport`) : il réutilise les rendus des écrans ; à vérifier à chaque écran refait.
 
@@ -111,14 +101,13 @@ Avant chaque écran, la table ci-dessus est détaillée règle par règle (séle
 
 | Risque | Parade |
 |---|---|
-| `@scope` mal pris en charge par un poste client | Vérifier la version d'Edge du parc avant le déploiement ; à défaut, option B en repli (la feuille v2 reste valable) |
 | Un écran pas encore refait change de rendu | Épreuve 3a (captures avant / après, 0 pixel) et contrôle visuel à chaque étape |
 | Écart de comportement entre la maquette (cadre défilant `.app`) et l'appli (fenêtre) | `butee.ts` écrit pour la fenêtre ; mesure des comportements §6 |
 | Contenu des menus de filtres absent de la maquette | Menus actuels gardés, posés dans la coque v2 et stylés selon §5 de l'étude de refonte |
 
 ## 9. Décisions prises par défaut
 
-1. Isolation par `@scope` (option E), épreuve d'abord.
+1. Repartir de zéro (§4) : aucune feuille ni aucun écran de l'ancienne interface.
 2. Code neuf dans `frontend/src/v2/`, une feuille par écran, copiée de la maquette.
 3. Bouton et menu Aide présents dès le socle ; la visite guidée arrive en étape à part, après Budget réalisé.
 4. Mobile (390 px) hors plan, comme le dit la passation : traité après Budget réalisé.
