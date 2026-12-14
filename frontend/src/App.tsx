@@ -10,6 +10,7 @@ import Login from './pages/Login'
 import Reinitialiser from './pages/Reinitialiser'
 import Coque from './v2/Coque'
 import PagePasFaite from './v2/PagePasFaite'
+import Vitrine from './v2/Vitrine'
 
 /** Écran réservé à un droit (ou à l'un d'une liste). */
 const Reserve = ({ perm, children }: { perm: string | string[]; children: ReactNode }) => (
@@ -42,6 +43,7 @@ export default function App() {
         <Route path="/budget-realise" element={<PagePasFaite />} />
         <Route path="/resume/:kpi" element={<PagePasFaite />} />
         <Route path="/budget-realise/:kpi" element={<PagePasFaite />} />
+        {import.meta.env.DEV && <Route path="/composants" element={<Vitrine />} />}
         <Route path="/charges" element={<PagePasFaite />} />
         <Route path="/mensuel" element={<VersCharges />} />
         <Route path="/annuel" element={<VersCharges />} />
