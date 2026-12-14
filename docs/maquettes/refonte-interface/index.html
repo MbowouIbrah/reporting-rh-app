@@ -34,20 +34,20 @@
   .banc label:has(input:checked) { background: var(--navy); color: #fff; border-color: var(--navy); }
   .banc input { position: absolute; opacity: 0; pointer-events: none; }
   .banc label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-  .ecran { max-width: 1280px; margin: 0 auto; border: 1px solid var(--rule-strong); box-shadow: 0 8px 24px rgba(14,17,38,.08); }
+  .ecran { position: relative; max-width: 1280px; margin: 0 auto; border: 1px solid var(--rule-strong); box-shadow: 0 8px 24px rgba(14,17,38,.08); }
   .ecran.mobile { max-width: 390px; }
   .notes { max-width: 1280px; margin: 12px auto 0; padding: 12px 16px; background: var(--paper); border: 1px solid var(--rule); font-size: var(--fs-sm); line-height: 1.5; }
   .notes h2 { margin: 0 0 6px; font-size: var(--fs-md); color: var(--navy); }
   .notes ul { margin: 0 0 8px; padding-left: 18px; }
   .notes .lien-avant { font: inherit; color: var(--navy); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
   dialog.avant { max-width: min(1240px, 95vw); max-height: 92vh; padding: 0; border: 1px solid var(--rule-strong); }
-  dialog.avant::backdrop { background: rgba(14,17,38,.6); }
+  dialog.avant::backdrop { background: var(--voile); }
   dialog.avant header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: var(--paper); border-bottom: 1px solid var(--rule); font-weight: 600; color: var(--navy); }
   dialog.avant img { display: block; width: 100%; }
 
   /* ---------- Application : système de design v2 ---------- */
-  .app { --barre-h: 56px; position: relative; height: 760px; overflow: auto; background: var(--surface-sunken); scroll-padding-top: calc(var(--barre-h) + var(--ctx-vu, 0px) + 8px); }
-  .mobile .app { height: 780px; --barre-h: 52px; }
+  .app { --barre-h: 56px; --app-h: 760px; position: relative; height: var(--app-h); overflow: auto; background: var(--surface-sunken); scroll-padding-top: calc(var(--barre-h) + var(--ctx-vu, 0px) + 8px); }
+  .mobile .app { --app-h: 780px; --barre-h: 52px; }
   .app.photo { background: linear-gradient(rgba(245,245,245,.86), rgba(245,245,245,.86)), url('../../../frontend/public/images/fond.webp') center / cover fixed; }
   .app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .app button, .app input, .app select { font: inherit; color: inherit; }
@@ -76,7 +76,7 @@
   .compte-btn .chevron { transition: transform .15s; } .compte-btn[aria-expanded="true"] .chevron { transform: rotate(180deg); }
   .sep-v { width: 1px; height: 24px; background: var(--rule); }
   .ancre { position: relative; }
-  .deroulant { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; min-width: 260px; background: var(--paper); border: 1px solid var(--rule-strong); box-shadow: 0 8px 24px rgba(14,17,38,.12); white-space: normal; }
+  .deroulant { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; min-width: 260px; background: var(--paper); border: 1px solid var(--rule-strong); box-shadow: var(--ombre-menu); white-space: normal; }
   .deroulant .dt { padding: 12px 16px; border-bottom: 1px solid var(--rule); }
   .deroulant .dt b { display: block; color: var(--navy); } .deroulant .dt small { color: var(--muted); }
   .deroulant [role=menuitem] { display: flex; width: 100%; align-items: center; min-height: 40px; padding: 0 16px; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }
@@ -123,7 +123,7 @@
   .tf-parent:hover svg, .tf-parent:focus-visible svg { transform: translateX(-3px); transition: transform var(--duree-moyenne) var(--courbe-ressort); }
   .tf-parent:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .titre-ligne h1 { margin: 0; font-size: var(--fs-xl); font-weight: 600; color: var(--navy); letter-spacing: -0.01em; line-height: 1.2; }
-  .sous-titre { margin: 4px 0 0; color: var(--muted); }
+  .sous-titre { margin: 2px 0 0; color: var(--muted); }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .entete-bas { padding-bottom: 16px; }
   .entete-onglets { margin-top: 12px; }
@@ -134,7 +134,10 @@
   .btn.principal { background: var(--red); border-color: var(--red); color: #fff; }
   .btn.principal:hover { background: var(--red-deep); border-color: var(--red-deep); }
   .btn.compact { min-height: 30px; padding: 0 10px; font-size: var(--fs-sm); }
-  .btn.lien { border-color: transparent; background: none; padding: 0 6px; text-decoration: underline; }
+  .btn.lien { border-color: transparent; background: none; padding: 0 8px; text-decoration: none; }
+  .btn.lien:hover, .btn.lien:focus-visible { background: var(--surface-hover); border-color: var(--rule-strong); }
+  .btn.lien .chev { color: var(--muted); transition: transform var(--duree-courte) var(--courbe-sortie); }
+  .btn.lien:hover .chev, .btn.lien:focus-visible .chev { color: var(--navy); transform: translateX(2px); transition: transform var(--duree-moyenne) var(--courbe-ressort); }
   .btn:disabled { opacity: .4; cursor: not-allowed; }
 
   /* Filtres : dans la bande d'en-tête */
@@ -503,7 +506,7 @@
   .gm-zone.rc { display: block; position: relative; padding-left: 0; min-height: 240px; }
   .gm-rc { position: absolute; inset: 0; }
   .gm-rc svg:focus, .gm-rc .recharts-surface:focus { outline: none; } .gm-rc .recharts-wrapper:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
-  .bulle { display: grid; gap: 2px; min-width: 190px; padding: 10px 12px; background: #fff; border: 1px solid #e6e8ee; box-shadow: 0 8px 24px rgba(14,17,38,.12); font-size: 12px; color: var(--navy); white-space: nowrap; }
+  .bulle { display: grid; gap: 2px; min-width: 190px; padding: 10px 12px; background: #fff; border: 1px solid #e6e8ee; box-shadow: var(--ombre-menu); font-size: 12px; color: var(--navy); white-space: nowrap; }
   .bulle { gap: 4px; } .bulle b { font-size: 13px; margin-bottom: 2px; } .bulle span { display: flex; align-items: center; gap: 8px; color: #6b6f82; }
   .bulle i { width: 10px; height: 10px; border-radius: 2px; } .bulle em { margin-left: auto; font-style: normal; font-weight: 600; color: #1a1f3c; font-variant-numeric: tabular-nums; }
   .bulle small { margin-top: 4px; padding-top: 6px; border-top: 1px solid #eef0f4; color: #1a1f3c; font-weight: 500; }
@@ -589,7 +592,7 @@
   .g-pied { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--rule); }
   .g-pied .zd, .g-pied > .defile { margin-top: 8px; }
   /* « Voir les données » : volet posé à côté du graphe, sur la colonne voisine (à droite ; à gauche pour une carte de droite). */
-  .g-volet { position: absolute; top: 0; bottom: 0; left: calc(100% + 16px); z-index: 6; width: 100%; display: flex; flex-direction: column; padding: 14px 16px 12px; background: var(--paper); border: 1px solid var(--rule-strong); box-shadow: 0 8px 24px rgba(14,17,38,.12); }
+  .g-volet { position: absolute; top: 0; bottom: 0; left: calc(100% + 16px); z-index: 6; width: 100%; display: flex; flex-direction: column; padding: 14px 16px 12px; background: var(--paper); border: 1px solid var(--rule-strong); box-shadow: var(--ombre-menu); }
   .g-volet.gauche { left: auto; right: calc(100% + 16px); }
   .g-volet-t { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; } .g-volet-t b { margin-right: auto; font-weight: 600; color: var(--navy); }
   .g-volet > .zd { flex: 1; min-height: 0; display: flex; flex-direction: column; } /* le tableau est enveloppé par .zd.zd-plat (défilement de page) : ici il défile dans le volet */
@@ -649,13 +652,6 @@
   .fiche dt { color: var(--muted); }
   .fiche dd { margin: 0; color: var(--navy); }
   .fiche .actions { margin-top: 16px; }
-  .carte-admin { padding: 14px 16px; background: var(--paper); border: 1px solid var(--rule); color: inherit; text-decoration: none; display: block; }
-  .carte-admin:hover { border-color: var(--rule-strong); }
-  .carte-admin .lib { display: flex; justify-content: space-between; color: var(--navy-2); font-weight: 600; }
-  .carte-admin .val { display: block; margin-top: 6px; font-size: var(--fs-xl); font-weight: 600; color: var(--navy); }
-  .carte-admin .val small { font-size: var(--fs-sm); color: var(--muted); font-weight: 500; }
-  .carte-admin .det { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); }
-  .carte-admin .suite { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: var(--fs-sm); }
 
   /* États */
   .squelette { display: grid; gap: 12px; }
@@ -670,12 +666,159 @@
   .etat p { margin: 0; max-width: 56ch; }
   .etat .det { color: var(--muted); font-size: var(--fs-sm); }
   .etat .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+  /* Administration (§18) : statuts en texte, avis, liste unique, fiche, frise des mois, grilles de saisie */
+  .t-ok { color: var(--success); font-weight: 500; }
+  .t-err { color: var(--error); font-weight: 500; }
+  .avis { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 14px; background: var(--warning-soft); border-left: 3px solid var(--warning); color: var(--navy); }
+  .avis > span { flex: 1 1 320px; }
+  .avis.info { background: var(--paper-3); border-left-color: var(--navy-3); }
+  .lecture-seule { margin-left: 4px; align-self: center; }
+  .admin-cartes { align-items: stretch; }
+  @media (max-width: 879px) { .ecran:not(.mobile) .admin-cartes { grid-template-columns: 1fr; } }
+  .bande-structure { display: flex; align-items: stretch; margin-top: 12px; background: var(--paper); border: 1px solid var(--rule); }
+  .bande-structure > .lib { display: flex; align-items: center; padding: 0 16px; color: var(--navy-2); font-weight: 600; border-right: 1px solid var(--rule); }
+  .liens-structure { list-style: none; margin: 0; padding: 0; display: grid; flex: 1; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .liens-structure li + li { border-left: 1px solid var(--rule); }
+  .liens-structure li { min-width: 0; }
+  .liens-structure a { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; height: 100%; min-height: 44px; box-sizing: border-box; padding: 10px 14px; color: inherit; font-size: var(--fs-sm); text-decoration: none; transition: background var(--duree-courte) var(--courbe-standard), box-shadow var(--duree-courte) var(--courbe-standard); }
+  .liens-structure a b { color: var(--navy); font-weight: 600; }
+  .liens-structure a .n { grid-row: 2; margin-top: 2px; color: var(--muted); }
+  .liens-structure a .chev { grid-column: 2; grid-row: 1 / 3; font-size: var(--fs-md); color: var(--muted); transition: transform var(--duree-courte) var(--courbe-sortie); }
+  .liens-structure a:hover, .liens-structure a:focus-visible { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--navy); }
+  .liens-structure a:hover .chev, .liens-structure a:focus-visible .chev { color: var(--navy); transform: translateX(2px); transition: transform var(--duree-moyenne) var(--courbe-ressort); }
+  .liens-structure .t-att { color: var(--warning); }
+  .mobile .bande-structure { flex-direction: column; }
+  .mobile .bande-structure > .lib { padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--rule); }
+  .mobile .liens-structure { grid-template-columns: 1fr; }
+  .mobile .liens-structure li + li { border-left: 0; border-top: 1px solid var(--rule); }
+  table.t-admin tr.cliquable { cursor: pointer; }
+  table.t-admin tr.cliquable:hover td { background: var(--surface-hover); }
+  table.t-admin tr.choisi td { background: var(--paper-3); box-shadow: inset 0 -1px 0 var(--navy-3); }
+  table.t-admin tr.choisi td:first-child { box-shadow: inset 3px 0 0 var(--navy), inset 0 -1px 0 var(--navy-3); }
+  table.t-admin td.act { padding-block: 4px; }
+  table.t-admin .tri { font-size: 10px; }
+  table.t-admin tr.groupe .grp { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px 0 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--navy); cursor: pointer; }
+  table.t-admin tr.groupe .chev-g { width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); }
+  table.t-admin tr.groupe .grp[aria-expanded="false"] .chev-g { transform: rotate(-45deg); }
+  table.t-admin tr.groupe .grp:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+  table.t-admin tbody td a { color: var(--navy); }
+  .code-paie { display: inline-block; margin: 1px 4px 1px 0; padding: 1px 6px; border: 1px solid var(--rule); background: var(--paper-3); font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--navy); white-space: nowrap; }
+  .fiche-admin { display: flex; flex-direction: column; }
+  .fiche-admin .panneau-tete h3:focus { outline: none; }
+  .fiche-admin .panneau-tete h3:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+  .fiche-admin .panneau-corps { display: grid; gap: 14px; }
+  .fiche-admin .avis { margin: 0; }
+  .champ-f { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; min-width: 0; }
+  .champ-f > label, .champ-f > legend, .lib-f { padding: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--navy-2); }
+  .champ-f input:not([type="checkbox"]):not([type="radio"]), .champ-f select, .ajout input { width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--rule-strong); background: var(--paper); font: inherit; color: var(--navy); }
+  .champ-f .case { display: flex; align-items: flex-start; gap: 8px; min-height: 28px; padding: 4px 0; font-weight: 400; color: var(--navy); }
+  .champ-f .case input { margin-top: 3px; }
+  .champ-f .case.gris { color: var(--muted); }
+  .val-f { color: var(--navy); }
+  .req { color: var(--red); }
+  .aide-champ { font-size: var(--fs-xs); color: var(--muted); }
+  .noms { display: flex; flex-wrap: wrap; gap: 4px; }
+  .nom-paie { display: inline-flex; align-items: center; padding: 0 0 0 8px; border: 1px solid var(--rule); background: var(--paper-3); font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--navy); }
+  .nom-paie .x { min-width: 28px; min-height: 28px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 16px; }
+  .nom-paie .x:hover { color: var(--error); }
+  .ajout { display: flex; gap: 8px; margin-top: 4px; }
+  .ligne-mdp { margin: 0; }
+  .fiche-pied { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--rule); }
+  .fiche-pied .esp { flex: 1; }
+  .btn.lien-err { border-color: transparent; background: none; color: var(--error); text-decoration: none; padding: 0 8px; }
+  .btn.lien-err:hover:not(:disabled) { background: var(--surface-hover); }
+  .btn.lien-err:disabled { color: var(--muted); cursor: not-allowed; text-decoration: none; }
+  .garde { padding: 12px 16px; background: var(--warning-soft); border-top: 1px solid var(--warning); }
+  .garde strong { color: var(--navy); }
+  .garde p { margin: 2px 0 8px; font-size: var(--fs-sm); }
+  .garde .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  @media (max-width: 1099px) { .grille-2.avec-fiche { grid-template-columns: 1fr; } }
+  .grille-2.avec-fiche > .fiche-admin { position: sticky; top: 72px; margin-top: 48px; } /* aligné sur le haut du tableau : recherche 36 px + 12 px */
+  @media (max-width: 1099px) { .grille-2.avec-fiche > .fiche-admin { order: -1; position: static; margin-top: 0; } }
+  .mobile .grille-2.avec-fiche > .fiche-admin { order: -1; position: static; margin-top: 0; }
+  .barre-saisie { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .barre-saisie .lib-niv { font-size: var(--fs-sm); font-weight: 600; color: var(--navy-2); }
+  .barre-saisie .unite { margin-left: auto; font-size: var(--fs-sm); }
+  .frise { display: grid; grid-template-columns: repeat(12, minmax(68px, 1fr)); gap: 4px; overflow-x: auto; margin-bottom: 8px; padding-bottom: 2px; }
+  .frise button { display: grid; gap: 2px; width: 100%; padding: 6px 4px; border: 1px solid var(--rule); background: var(--paper); font: inherit; font-size: var(--fs-sm); text-align: center; cursor: pointer; }
+  .frise button b { color: var(--navy); }
+  .frise button > span { font-size: var(--fs-xs); }
+  .frise button:hover { background: var(--surface-hover); }
+  .frise button[aria-current] { border-color: var(--navy); box-shadow: inset 0 -3px 0 var(--red); }
+  .frise button:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+  .mobile .frise { grid-template-columns: repeat(12, 84px); }
+  table.t-grille .case-n { width: 100%; min-width: 120px; min-height: 30px; padding: 0 8px; border: 1px solid var(--rule-strong); background: var(--paper); font: inherit; text-align: right; color: var(--navy); font-variant-numeric: tabular-nums; }
+  table.t-grille tbody th[scope="row"] { font-weight: 500; color: var(--navy); text-align: left; }
+  table.t-grille tbody td { padding-block: 4px; }
+  .pied-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  .budgets-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .budgets-3 h2.section { margin-top: 0; }
+  @media (max-width: 1279px) { .budgets-3 { grid-template-columns: 1fr; } }
+  .mobile .budgets-3 { grid-template-columns: 1fr; }
+  .synthese { max-width: 560px; }
+  .synthese tbody th[scope="row"] { font-weight: 500; color: var(--navy); text-align: left; }
+  details.volet-fichiers { margin-top: 24px; border: 1px solid var(--rule); background: var(--paper); }
+  details.volet-fichiers summary { padding: 12px 16px; font-weight: 600; color: var(--navy); cursor: pointer; }
+  details.volet-fichiers summary:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+  details.volet-fichiers > div { padding: 0 16px 16px; }
+  .info-feuille { display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; margin-bottom: 8px; font-size: var(--fs-sm); color: var(--muted); }
+  .info-feuille b { color: var(--navy); }
+  .legende-hach i { display: inline-block; width: 18px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1px solid var(--rule-strong); background: repeating-linear-gradient(135deg, var(--paper) 0 3px, var(--rule-strong) 3px 4px); }
+  /* Feuille Données : défile dans son cadre ; en-tête figé en haut, identité de la ligne (année, mois, matricule, nom) figée à gauche */
+  .defile.feuille { max-height: calc(100vh - 230px); overflow: auto; border-bottom: 1px solid var(--rule); }
+  .t-feuille thead th { z-index: 2; }
+  .t-feuille .fg { position: sticky; z-index: 1; background: var(--paper); }
+  .t-feuille thead th.fg { z-index: 3; background: var(--navy); }
+  .t-feuille tbody tr:hover td.fg { background: var(--surface-hover); }
+  .t-feuille .fg1 { left: var(--g1, 0); }
+  .t-feuille .fg2 { left: var(--g2, 0); }
+  .t-feuille .fg3 { left: var(--g3, 0); }
+  .t-feuille .fg4 { left: var(--g4, 0); max-width: 180px; overflow: hidden; text-overflow: ellipsis; box-shadow: inset -1px 0 0 var(--rule-strong); }
+  .t-feuille thead th.fg4 { box-shadow: inset -1px 0 0 var(--navy-2); }
+  .mobile .defile.feuille { max-height: calc(100vh - 160px); }
+  .mobile .t-feuille .fg1, .mobile .t-feuille .fg2, .mobile .t-feuille .fg3 { position: static; box-shadow: none; }
+  .mobile .t-feuille th:first-child, .mobile .t-feuille td:first-child { position: static; }
+  .mobile .t-feuille thead th.fg1, .mobile .t-feuille thead th.fg2, .mobile .t-feuille thead th.fg3 { position: sticky; top: 0; left: auto; }
+  .mobile .t-feuille .fg4 { left: 0; max-width: 120px; }
+  .toast-maquette { position: fixed; left: 50%; bottom: 24px; z-index: 60; max-width: min(560px, calc(100vw - 32px)); transform: translateX(-50%); padding: 10px 14px; background: var(--navy); color: #fff; font-size: var(--fs-sm); box-shadow: 0 6px 18px rgba(14,17,38,.25); animation: toast-entre var(--duree-moyenne) var(--courbe-entree); }
+  @keyframes toast-entre { from { opacity: 0; transform: translate(-50%, 8px); } }
+  .toast-maquette.sort { opacity: 0; transform: translate(-50%, 8px); transition: opacity var(--duree-courte) var(--courbe-sortie), transform var(--duree-courte) var(--courbe-sortie); }
+  /* Changements dans une page d'administration (fiche, groupes, onglets, mois, étapes) : jamais de remplacement brusque.
+     Chaque bloc de la page porte un nom de transition (doux()) : il glisse vers sa nouvelle place et change de taille en 240 ms ;
+     ce qu'il gagne se dévoile depuis le haut (accordéon), ce qu'il perd se replie ; la fiche entre par la droite et sort en fondu. */
+  html.vt-doux::view-transition-group(*) { animation-duration: var(--duree-moyenne); animation-timing-function: var(--courbe-standard); }
+  html.vt-doux::view-transition-group(*.bloc) { overflow: clip; }
+  html.vt-doux::view-transition-old(*.bloc), html.vt-doux::view-transition-new(*.bloc) { height: 100%; object-fit: none; object-position: left top; animation-duration: var(--duree-moyenne); animation-timing-function: var(--courbe-standard); }
+  html.vt-doux::view-transition-old(root), html.vt-doux::view-transition-new(root) { animation-duration: var(--duree-courte); }
+  html.vt-doux::view-transition-new(*.fiche):only-child { animation: var(--duree-moyenne) var(--courbe-entree) both fiche-entre; }
+  html.vt-doux::view-transition-old(*.fiche):only-child { animation: var(--duree-courte) var(--courbe-sortie) both fiche-sort; }
+  html.vt-doux::view-transition-group(*.haut) { z-index: 2; }
+  html.vt-doux::view-transition-group(*.pop), html.vt-doux::view-transition-group(*.tiroir) { z-index: 3; }
+  html.vt-doux::view-transition-new(*.pop):only-child, html.vt-doux::view-transition-new(*.tiroir):only-child { animation: var(--duree-courte) var(--courbe-entree) both pop-entre; }
+  html.vt-doux::view-transition-old(*.pop):only-child, html.vt-doux::view-transition-old(*.tiroir):only-child { animation: var(--duree-courte) var(--courbe-sortie) both pop-sort; }
+  @keyframes pop-entre { from { opacity: 0; transform: translateY(-6px); } }
+  @keyframes pop-sort { to { opacity: 0; transform: translateY(-6px); } }
+  @keyframes fiche-entre { from { opacity: 0; transform: translateX(24px); } }
+  @keyframes fiche-sort { to { opacity: 0; transform: translateX(24px); } }
+  .fiche-admin .garde:not([hidden]) { animation: reveler var(--duree-moyenne) var(--courbe-entree) both; }
+  details.volet-fichiers { interpolate-size: allow-keywords; }
+  details.volet-fichiers::details-content { block-size: 0; overflow: clip; transition: block-size var(--duree-moyenne) var(--courbe-standard), content-visibility var(--duree-moyenne) allow-discrete; }
+  details.volet-fichiers[open]::details-content { block-size: auto; }
+  .btn, .frise button, .onglets [role=tab], .segments button { transition: background-color var(--duree-courte) var(--courbe-standard), border-color var(--duree-courte) var(--courbe-standard), color var(--duree-courte) var(--courbe-standard), box-shadow var(--duree-courte) var(--courbe-standard); }
+  table.t-admin tbody td { transition: background-color var(--duree-courte) var(--courbe-standard); }
+  @media (prefers-reduced-motion: reduce) { .toast-maquette, .liens-structure a, .liens-structure a .chev, .btn.lien .chev, .fiche-admin .garde, details.volet-fichiers::details-content, .btn, .frise button, .onglets [role=tab], .segments button, table.t-admin tbody td { animation: none; transition: none; } }
+  table.dense td.hach { background: repeating-linear-gradient(135deg, var(--paper) 0 6px, var(--paper-3) 6px 8px); color: var(--muted); }
+  table.dense thead th.hach { background: repeating-linear-gradient(135deg, var(--navy) 0 6px, var(--navy-2) 6px 8px); }
+  .mobile table.t-admin tbody tr:not(.groupe) > :first-child, .mobile table.t-admin thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); box-shadow: inset -1px 0 0 var(--rule); }
+  .mobile table.t-admin thead th:first-child { z-index: 3; background: var(--navy); }
+  .mobile table.dense tr.groupe > td[colspan] { position: static; } /* ligne de groupe pleine largeur : pas figée (sinon l'ombre de défilement part au bout du tableau) */
   .note-bas { margin-top: 12px; color: var(--muted); font-size: var(--fs-sm); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   /* ---------- Mouvement (durées Carbon « productive », sortie plus rapide que l'entrée) ---------- */
   :root { --duree-rapide: 110ms; --duree-courte: 150ms; --duree-moyenne: 240ms; --duree-longue: 400ms;
     --courbe-standard: cubic-bezier(.2, 0, .38, .9); --courbe-entree: cubic-bezier(0, 0, .38, .9); --courbe-sortie: cubic-bezier(.2, 0, 1, .9);
-    --courbe-ressort: cubic-bezier(.34, 1.8, .64, 1); }
+    --courbe-ressort: cubic-bezier(.34, 1.8, .64, 1);
+    --voile: rgba(14,17,38,.6); --ombre-menu: 0 8px 24px rgba(14,17,38,.12); }
   /* Chargement : barre fine en haut de la zone (seul élément animé, indicateur essentiel), squelette fixe à la forme du contenu. */
   .charge { position: relative; }
   .barre-charge { position: relative; height: 3px; overflow: hidden; background: var(--paper-3); margin-bottom: 10px; }
@@ -912,6 +1055,43 @@
     .app .page-ecran.calme table.arbre tr.neuve > * { animation: arbre-arrivee .18s var(--courbe-sortie, ease-out) both !important; }
   }
   @keyframes arbre-arrivee { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+  /* ---------- Guide utilisateur (docs/etude-guide-utilisateur.md) : accueil, visite, menu Aide ---------- */
+  .guide { position: absolute; inset: 0; z-index: 70; overflow: hidden; }
+  .guide[hidden] { display: none; }
+  .guide-voile { position: absolute; inset: 0; background: var(--voile); opacity: 0; transition: opacity var(--duree-courte) var(--courbe-entree); }
+  .guide.vu .guide-voile { opacity: 1; }
+  .guide.vu.cible .guide-voile { opacity: 0; }
+  .guide-trou { position: absolute; top: 0; left: 0; width: 0; height: 0; opacity: 0; pointer-events: none; box-shadow: 0 0 0 2px var(--paper), 0 0 0 4000px var(--voile);
+    transition: top var(--duree-moyenne) var(--courbe-standard), left var(--duree-moyenne) var(--courbe-standard), width var(--duree-moyenne) var(--courbe-standard), height var(--duree-moyenne) var(--courbe-standard), opacity var(--duree-courte) var(--courbe-entree); }
+  .guide.vu.cible .guide-trou { opacity: 1; }
+  .guide-bulle { position: absolute; top: 0; left: 0; width: 360px; max-width: calc(100% - 16px); background: var(--paper); border: 1px solid var(--rule-strong); box-shadow: var(--ombre-menu); opacity: 0;
+    transition: top var(--duree-moyenne) var(--courbe-standard), left var(--duree-moyenne) var(--courbe-standard), opacity var(--duree-courte) var(--courbe-entree); }
+  .guide.vu .guide-bulle { opacity: 1; }
+  .guide:not(.vu) .guide-voile, .guide:not(.vu) .guide-trou, .guide:not(.vu) .guide-bulle { transition-timing-function: var(--courbe-sortie); } /* fermeture */
+  .gb-corps { padding-bottom: var(--sp-4); animation: gb-entree var(--duree-courte) var(--courbe-entree); }
+  @keyframes gb-entree { from { opacity: 0; } }
+  .gb-tete { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: 40px; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-4); color: var(--muted); font-size: var(--fs-sm); }
+  .gb-lib { display: inline-flex; align-items: center; gap: var(--sp-3); }
+  .gb-points { display: inline-flex; gap: var(--sp-1); } .gb-points i { width: 6px; height: 6px; background: transparent; box-shadow: inset 0 0 0 1px var(--muted); transition: background-color var(--duree-courte) var(--courbe-standard); } .gb-points i.on { background: var(--navy); box-shadow: none; }
+  .gb-puces { margin: var(--sp-2) var(--sp-4) 0; padding: 0; list-style: none; } .gb-puces li { position: relative; padding-left: var(--sp-4); line-height: 1.5; } .gb-puces li::before { content: ''; position: absolute; left: 0; top: .6em; width: 6px; height: 6px; background: var(--navy); }
+  .guide-bulle b { color: var(--navy); font-weight: 600; }
+  .gb-scenario { margin: var(--sp-3) var(--sp-4) 0; padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--navy); background: var(--paper-2); color: var(--muted); font-size: var(--fs-sm); }
+  .guide-bulle h2 { margin: var(--sp-3) var(--sp-4) var(--sp-2); color: var(--navy); font-size: var(--fs-lg); line-height: 1.3; }
+  .guide-bulle h2:focus { outline: none; } /* titre focalisé par programme pour la lecture d'écran, pas une commande : pas de contour */
+  .guide-bulle p { margin: 0 var(--sp-4); color: var(--ink); line-height: 1.5; }
+  .guide-bulle p + p { margin-top: var(--sp-2); }
+  .guide-bulle .gb-note { color: var(--muted); font-size: var(--fs-sm); }
+  .gb-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-4) var(--sp-4) 0; }
+  .ga-bouton svg { display: block; }
+  .pastille.point { top: 8px; right: 8px; min-width: 8px; width: 8px; height: 8px; padding: 0; }
+  .deroulant.ga { max-height: min(620px, calc(var(--app-h) - var(--barre-h) - 24px), calc(100vh - var(--barre-h) - 32px)); overflow: auto; overscroll-behavior: contain; }
+  .ga-sec { margin: 0; padding: 12px 16px 4px; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+  .ga-phrase { margin: 0; padding: 0 16px 10px; border-bottom: 1px solid var(--rule); font-size: var(--fs-sm); }
+  .ga ul { border-top: 1px solid var(--rule); }
+  .ga-phrase + ul { border-top: 0; }
+  .ga .pied { border-top: 1px solid var(--rule); }
+  @media (prefers-reduced-motion: reduce) { .guide-voile, .guide-trou, .guide-bulle, .gb-points i { transition: none; } .gb-corps { animation: none; } }
 </style>
 </head>
 <body>
@@ -926,7 +1106,18 @@
     <label><input type="radio" name="ecran" value="individuel">Individuel</label>
     <label><input type="radio" name="ecran" value="graphes">Graphes</label>
     <label><input type="radio" name="ecran" value="admin">Administration</label>
+  </fieldset>
+  <fieldset><legend>Administration</legend>
+    <label><input type="radio" name="ecran" value="saisie">Renseigner des données</label>
+    <label><input type="radio" name="ecran" value="saisieDonnees">Saisie des données</label>
+    <label><input type="radio" name="ecran" value="budgets">Budgets</label>
+    <label><input type="radio" name="ecran" value="donnees">Données</label>
+    <label><input type="radio" name="ecran" value="employes">Employés</label>
     <label><input type="radio" name="ecran" value="sites">Sites</label>
+    <label><input type="radio" name="ecran" value="services">Services</label>
+    <label><input type="radio" name="ecran" value="postes">Postes</label>
+    <label><input type="radio" name="ecran" value="rubriques">Rubriques</label>
+    <label><input type="radio" name="ecran" value="correspondance">Correspondance</label>
     <label><input type="radio" name="ecran" value="utilisateurs">Utilisateurs</label>
   </fieldset>
   <button type="button" class="btn compact banc-apercu" data-apercu title="Affiche l'écran seul, en pleine page, sans les commandes ni les notes de la maquette">Aperçu réel ⤢</button>
@@ -984,6 +1175,14 @@
     <label><input type="radio" name="nominatif" value="oui" checked>Oui</label>
     <label><input type="radio" name="nominatif" value="non">Non</label>
   </fieldset>
+  <fieldset><legend>Droits (administration)</legend>
+    <label><input type="radio" name="lecture" value="non" checked>Modification</label>
+    <label><input type="radio" name="lecture" value="oui">Consultation seule</label>
+  </fieldset>
+  <fieldset><legend>Dossier de paie</legend>
+    <label><input type="radio" name="dossier" value="oui" checked>Relié</label>
+    <label><input type="radio" name="dossier" value="non">Non relié</label>
+  </fieldset>
   <fieldset><legend>Employé (individuel)</legend>
     <label><input type="radio" name="employe" value="tous" checked>Tous</label>
     <label><input type="radio" name="employe" value="un">Un salarié</label>
@@ -1011,6 +1210,15 @@
     <label><input type="radio" name="lignesRep" value="beaucoup">10 services, 2 sites</label>
   </fieldset>
   </div>
+  <div class="banc-ligne"><span class="banc-titre">Guide</span>
+  <fieldset><legend>Profil connecté</legend>
+    <label><input type="radio" name="profil" value="admin" checked>Administrateur RH</label>
+    <label><input type="radio" name="profil" value="global">Lecteur global (DRH)</label>
+    <label><input type="radio" name="profil" value="perimetre">Lecteur à périmètre (directeur technique, SAV PL)</label>
+  </fieldset>
+  <p class="t-neutre">Maquette : mêmes chiffres fictifs pour tous les profils ; dans l'appli, le lecteur à périmètre ne voit que SAV PL.</p>
+  <button type="button" class="btn compact" data-guide-simuler>Simuler la 1re connexion de ce profil</button>
+  </div>
   <div class="banc-ligne"><span class="banc-titre">États</span>
   <fieldset><legend>État</legend>
     <label><input type="radio" name="etat" value="donnees" checked>Données</label>
@@ -1028,6 +1236,7 @@
 
 <div class="ecran" id="ecran">
   <div class="app" id="app"></div>
+  <div class="guide" id="guide" hidden><div class="guide-voile"></div><div class="guide-trou"></div><div class="guide-bulle" role="dialog" aria-modal="true" aria-labelledby="gb-titre"></div></div>
 </div>
 
 <section class="notes" id="notes" aria-live="polite"></section>
@@ -1040,37 +1249,41 @@
 
 <script src="rc/graphes.js"></script>
 <script>
-const S = { groupe: 'ensemble', pop: null, ecran: 'budget', largeur: 'bureau', fond: 'uni', etat: 'donnees', menu: false, filtres: false, replie: true, onglet: 'ms', choisi: null, nb: '8', nbF: '9', manque: 'non', periode: 'mois', paie: 'mars', nbRep: '4', lignesRep: 'normal', axe: 'site', ouvert: [], page: 0, parPage: '10', cherche: '', nominatif: 'oui', employe: 'tous', mode: 'montants', brut: false, hors: true, droitOrdre: 'oui', marge: 'oui', ordreRub: null, horsRub: null, exporte: false, choix: [], donneesG: [], comparer: 'non' }
+const S = { groupe: 'ensemble', pop: null, ecran: 'budget', largeur: 'bureau', fond: 'uni', etat: 'donnees', menu: false, filtres: false, replie: true, onglet: 'ms', choisi: null, nb: '8', nbF: '9', manque: 'non', periode: 'mois', paie: 'mars', nbRep: '4', lignesRep: 'normal', axe: 'site', ouvert: [], page: 0, parPage: '10', cherche: '', nominatif: 'oui', employe: 'tous', mode: 'montants', brut: false, hors: true, droitOrdre: 'oui', marge: 'oui', ordreRub: null, horsRub: null, exporte: false, choix: [], donneesG: [], comparer: 'non', lecture: 'non', mois: 2, songlet: 'resultats', niveau: 'site', verif: false, fermes: [], dossier: 'oui', pre: null, profil: 'admin' }
 const $ = (s, r = document) => r.querySelector(s)
 
 const NAV = [
   ['budget', 'Budget réalisé'], ['graphes', 'Graphes'], ['charges', 'Répartition des charges'],
   ['individuel', 'Individuel'], ['admin', 'Administration'],
 ]
-const navActif = () => ({ detail: 'budget', axe: 'charges', sites: 'admin', utilisateurs: 'admin' }[S.ecran] || S.ecran)
+const navActif = () => (ADMIN.includes(S.ecran) ? 'admin' : { detail: 'budget', axe: 'charges' }[S.ecran] || S.ecran)
 
 function barre() {
-  const liens = NAV.map(([k, l]) => `<a href="#" data-aller="${k}" ${navActif() === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')
+  const liens = navProfil().map(([k, l]) => `<a href="#" data-aller="${k}" ${navActif() === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')
   return `
   <header class="barre"><div class="barre-in">
     <span class="marque"><img src="../../../frontend/public/images/cfao_logo.png" alt="CFAO Mobility"><span class="marque-nom">Reporting RH</span></span>
     <nav class="nav" aria-label="Rapports">${liens}</nav>
     <div class="compte">
       <div class="ancre">
-        <button class="icone" aria-label="Notifications, 3 non lues" title="Notifications" aria-expanded="${S.pop === 'notifs'}" aria-controls="pop-notifs" data-pop="notifs"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="pastille" aria-hidden="true">3</span></button>
+        <button class="icone ga-bouton" aria-label="Aide${visiteFaite() ? '' : ' : visite guidée à faire'}" title="Aide" aria-expanded="${S.pop === 'aide'}" aria-controls="pop-aide" data-pop="aide"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.4v.6"/><path d="M12 16.8h.01"/></svg>${visiteFaite() ? '' : '<span class="pastille point" aria-hidden="true"></span>'}</button>
+        ${S.pop === 'aide' ? menuAide() : ''}
+      </div>
+      <div class="ancre">
+        <button class="icone" aria-label="Notifications, ${S.profil === 'admin' ? 3 : 1} non lue${S.profil === 'admin' ? 's' : ''}" title="Notifications" aria-expanded="${S.pop === 'notifs'}" aria-controls="pop-notifs" data-pop="notifs"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="pastille" aria-hidden="true">${S.profil === 'admin' ? 3 : 1}</span></button>
         ${S.pop === 'notifs' ? `<div class="deroulant notifs" id="pop-notifs" role="region" aria-label="Notifications">
-          <div class="dt"><b>Notifications</b><small>3 non lues</small></div>
-          <ul><li class="non-lue"><a href="#" data-aller="admin"><b>Fichier de paie de mars reçu</b><small>Il y a 2 h · à vérifier</small></a></li>
+          <div class="dt"><b>Notifications</b><small>${S.profil === 'admin' ? '3 non lues' : '1 non lue'}</small></div>
+          <ul>${S.profil === 'admin' ? '<li class="non-lue"><a href="#" data-aller="admin"><b>Fichier de paie de mars reçu</b><small>Il y a 2 h · à vérifier</small></a></li>' : ''}
             <li class="non-lue"><a href="#" data-aller="budget"><b>Données de février publiées</b><small>Hier · Budget réalisé à jour</small></a></li>
-            <li class="non-lue"><a href="#" data-aller="utilisateurs"><b>Nouveau compte créé</b><small>Il y a 3 j · Utilisateurs</small></a></li>
-            <li><a href="#" data-aller="admin"><b>CA de janvier saisi</b><small>Il y a 1 sem.</small></a></li></ul>
+            ${S.profil === 'admin' ? `<li class="non-lue"><a href="#" data-aller="utilisateurs"><b>Nouveau compte créé</b><small>Il y a 3 j · Utilisateurs</small></a></li>
+            <li><a href="#" data-aller="admin"><b>CA de janvier saisi</b><small>Il y a 1 sem.</small></a></li>` : '<li><a href="#" data-aller="budget"><b>Données de janvier publiées</b><small>Il y a 1 mois</small></a></li>'}</ul>
           <div class="pied"><a href="#">Tout marquer comme lu</a><a href="#">Préférences d'envoi</a></div></div>` : ''}
       </div>
       <span class="sep-v" aria-hidden="true"></span>
       <div class="ancre">
-        <button class="compte-btn" aria-haspopup="menu" aria-expanded="${S.pop === 'compte'}" aria-controls="pop-compte" data-pop="compte"><span class="avatar" aria-hidden="true">AR</span><span class="nom-compte">Administrateur RH</span><svg class="chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span class="sr-only">Mon compte</span></button>
+        <button class="compte-btn" aria-haspopup="menu" aria-expanded="${S.pop === 'compte'}" aria-controls="pop-compte" data-pop="compte"><span class="avatar" aria-hidden="true">${PROFILS[S.profil].init}</span><span class="nom-compte">${PROFILS[S.profil].nom}</span><svg class="chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><span class="sr-only">Mon compte</span></button>
         ${S.pop === 'compte' ? `<div class="deroulant" id="pop-compte" role="menu" aria-label="Mon compte">
-          <div class="dt" role="none"><b>Administrateur RH</b><small>admin.rh@exemple.invalid</small></div>
+          <div class="dt" role="none"><b>${PROFILS[S.profil].nom}</b><small>${PROFILS[S.profil].mail}</small></div>
           <a href="#" role="menuitem">Mon profil</a><a href="#" role="menuitem">Préférences de notification</a><a href="#" role="menuitem">Changer le mot de passe</a>
           <button role="menuitem" class="sortir">Se déconnecter</button></div>` : ''}
       </div>
@@ -1082,8 +1295,8 @@ function barre() {
 
 function entete({ titre, titreHtml = '', sousTitre = '', actions = '', bas = '' }) {
   return `<div class="entete"><div class="entete-in ${bas ? '' : 'entete-bas'}">
-    <div class="titre-ligne"><div>${titreHtml || `<h1>${titre}</h1>`}${sousTitre ? `<p class="sous-titre">${sousTitre}</p>` : ''}</div>
-    ${actions ? `<div class="actions">${actions}</div>` : ''}</div>
+    <div class="titre-ligne"><div>${titreHtml || `<h1>${titre}</h1>`}</div>
+    ${actions ? `<div class="actions">${actions}</div>` : ''}</div>${sousTitre ? `<p class="sous-titre">${sousTitre}</p>` : ''}
     ${bas}
   </div></div>`
 }
@@ -1119,8 +1332,8 @@ function filtresHtml(f, txt, pp = { lib: per().lib, cmp: per().cmpLib }) {
       <button class="ch" title="Filtres affichés : tous" aria-label="Filtres affichés : tous"><b>Tous</b></button>
       <span class="fz-sep" aria-hidden="true"></span>
       <button class="ch" aria-label="Période : ${pp.lib}"><span>Période :</span><b>${pp.lib}</b></button>
-      <span class="fz-fl" aria-hidden="true">↔</span>
-      <button class="ch" aria-label="Comparer à : ${pp.cmp}"><span>Comparer à :</span><b>${pp.cmp}</b></button>
+      ${pp.cmp === null ? '' : `<span class="fz-fl" aria-hidden="true">↔</span>
+      <button class="ch" aria-label="Comparer à : ${pp.cmp}"><span>Comparer à :</span><b>${pp.cmp}</b></button>`}
       ${enLigne ? `${f.length ? '<span class="fz-sep" aria-hidden="true"></span>' : ''}${f.map((x, i) => ch(x, i).replace('class="ch ', 'class="ch donnee ')).join('')}<button class="btn lien fz-reinit">Réinitialiser</button>` : `<button class="fz-replier" data-replier aria-expanded="${!S.replie}" aria-controls="fz-grille">${S.replie ? `Afficher les filtres (${actifs.length})` : 'Masquer les filtres'}</button>`}
     </div>
     ${enLigne ? '' : S.replie
@@ -1140,8 +1353,18 @@ function etatVide() {
     admin: ['Rien à afficher pour l’année 2026.', 'Aucune donnée n’a encore été saisie ou importée pour cette année.', 'Importer un fichier'],
     sites: ['Aucun site pour l’instant.', 'Ajoutez le site principal, puis les agences et sites déportés.', 'Nouveau site'],
     utilisateurs: ['Aucun compte pour l’instant.', 'Créez un compte pour donner accès à l’application.', 'Nouveau compte'],
+    saisie: ['Rien à renseigner pour l’année 2026.', 'Aucun mois n’est encore ouvert : la première paie de l’année ouvrira janvier.', 'Envoyer le fichier de paie'],
+    saisieDonnees: ['Aucun site ni service à saisir.', 'Créez d’abord les sites et les services : la grille de saisie en dépend.', 'Voir les sites'],
+    budgets: ['Aucun type de charge à budgéter.', 'Les types de charge viennent des rubriques de paie actives.', 'Voir les rubriques'],
+    donnees: ['Aucune ligne pour ces filtres.', 'Changez les filtres, ou renseignez les données du mois.', 'Réinitialiser les filtres'],
+    employes: ['Aucun employé pour ces filtres.', 'Les employés arrivent avec le fichier de paie ; vous pouvez aussi en créer un.', 'Réinitialiser les filtres'],
+    services: ['Aucun service pour l’instant.', 'Créez les services de chaque département.', 'Nouveau service'],
+    postes: ['Aucun poste pour l’instant.', 'Les postes arrivent avec le fichier de paie : ils apparaîtront ici après le premier import.', 'Renseigner des données'],
+    rubriques: ['Aucune rubrique pour l’instant.', 'Créez les rubriques suivies dans les rapports, puis rattachez-leur les colonnes de paie.', 'Nouvelle rubrique'],
+    correspondance: ['Aucune colonne de paie pour l’instant.', 'Les colonnes apparaissent à la réception du premier fichier de paie.', 'Renseigner des données'],
   }[S.ecran]
-  if (T) return `<div class="etat">${ICO_VIDE}<strong>${T[0]}</strong><p>${T[1]}</p><div class="actions"><button class="btn principal compact">${T[2]}</button></div></div>`
+  const creer = /^Nouve|^Envoyer|^Renseigner/.test(T ? T[2] : '')
+  if (T) return `<div class="etat">${ICO_VIDE}<strong>${T[0]}</strong><p>${T[1]}</p>${lecture() && creer ? '' : `<div class="actions"><button class="btn principal compact">${T[2]}</button></div>`}</div>`
   const P = per()
   return `<div class="etat">${ICO_VIDE}<strong>Aucune donnée pour ${P.lib}.</strong><p>La paie de cette période n’est pas encore publiée. Les chiffres apparaîtront ici dès sa publication.</p><div class="actions"><button class="btn principal compact">Voir le dernier mois publié</button><button class="btn compact">Changer de période</button></div></div>`
 }
@@ -1150,12 +1373,12 @@ function contenu(html, lignes = 6, gabarit = null) {
   if (S.etat === 'attente') return '' // 300 premières ms : rien, pour éviter un clignotement si la réponse est rapide
   if (S.etat === 'chargement' || S.etat === 'lent') return `<div class="charge" aria-busy="true">
       <div class="barre-charge" aria-hidden="true"></div>
-      <p class="charge-texte ${S.etat}">${S.etat === 'lent' ? 'Calcul plus long que d’habitude (jusqu’à 15 s pour une année complète)…' : ['admin', 'sites', 'utilisateurs'].includes(S.ecran) ? 'Chargement…' : 'Chargement des chiffres…'}</p>
+      <p class="charge-texte ${S.etat}">${S.etat === 'lent' ? 'Calcul plus long que d’habitude (jusqu’à 15 s pour une année complète)…' : ADMIN.includes(S.ecran) ? 'Chargement…' : 'Chargement des chiffres…'}</p>
       <div aria-hidden="true">${squel}</div></div>`
   if (S.etat === 'recharge') return `<div class="charge recharge" aria-busy="true"><div class="barre-charge" aria-hidden="true"></div>
-      <p class="charge-texte">${['admin', 'sites', 'utilisateurs'].includes(S.ecran) ? 'Mise à jour…' : 'Mise à jour des chiffres…'}</p><div class="ancien" inert>${html}</div></div>`
+      <p class="charge-texte">${ADMIN.includes(S.ecran) ? 'Mise à jour…' : 'Mise à jour des chiffres…'}</p><div class="ancien" inert>${html}</div></div>`
   if (S.etat === 'vide') return etatVide()
-  if (S.etat === 'erreur') return `<div class="etat erreur" role="alert">${ICO_ERR}<strong>${['admin', 'sites', 'utilisateurs'].includes(S.ecran) ? 'Les données n’ont pas pu être chargées.' : 'Les chiffres n’ont pas pu être chargés.'}</strong><p>Le serveur n'a pas répondu. Vérifiez la connexion, puis réessayez.</p><span class="det">Si le problème continue, signalez-le à l'administrateur RH.</span><div class="actions"><button class="btn principal compact">Réessayer</button></div></div>`
+  if (S.etat === 'erreur') return `<div class="etat erreur" role="alert">${ICO_ERR}<strong>${ADMIN.includes(S.ecran) ? 'Les données n’ont pas pu être chargées.' : 'Les chiffres n’ont pas pu être chargés.'}</strong><p>Le serveur n'a pas répondu. Vérifiez la connexion, puis réessayez.</p><span class="det">Si le problème continue, signalez-le à l'administrateur RH.</span><div class="actions"><button class="btn principal compact">Réessayer</button></div></div>`
   return html
 }
 
@@ -1240,7 +1463,7 @@ function cartesBudget(P) {
     { l: 'Marge', id: 'marge', partiel: true, val: '338,7 M', fcfa: 1, g: 'Taux de marge', d: '14 %', pied: ['Par employé front office', '4,8 M FCFA'], absent: true },
     { l: 'Commissions', id: 'com', val: '920 K', fcfa: 1, g: cmp, d: v('−2,7 %', 'baisse'), pied: ['Écart en montant', '−26 K FCFA'] },
     { l: 'Primes de productivité', id: 'pri', val: '630 K', fcfa: 1, g: cmp, d: v('−1,6 %', 'baisse'), pied: ['Écart en montant', '−10 K FCFA'] },
-    { l: 'Masse salariale', id: 'ms', val: '90,4 M', fcfa: 1, g: cmp, d: v('+0,7 %', 'hausse'), pied: ['Front office · Back office', '52,5 % · 47,5 %'] },
+    { l: 'Masse salariale', id: 'ms', val: '90,6 M', fcfa: 1, g: cmp, d: v('+0,2 %', 'hausse'), pied: ['Front office · Back office', '52,5 % · 47,5 %'] },
     { l: 'Effectif global', id: 'eff', val: '165', g: cmp, d: v('+0,6 %', 'hausse'), pied: ['Front office · Back office', '42,4 % · 57,6 %'] },
     { l: 'Part des MAD', id: 'mad', val: '10,91 %', g: 'Pourcentage MAD sites déportés', d: '3 · 16,7 %', pied: ['MAD en fin de période', `18 (${P.cmpFin} : 18)`] },
     { l: 'CA par salarié', id: 'cas', val: '14,6 M', fcfa: 1, g: cmp, d: v('+25,6 %', 'hausse'), pied: ['Écart en montant', '+3,0 M FCFA'], absent: true },
@@ -1330,11 +1553,11 @@ function fiche(id, P) {
       sections: [comparaison('14 631 136', '11 646 341', '+2 984 795', v('+25,6 %', 'hausse')),
         { t: 'Calcul', rows: [['CA cumulé', '2 414 137 500'], ['÷ Effectif moyen', '165'], ['= CA par salarié', '14 631 136', 1, 1]] }],
       calcul: 'CA cumulé de la période ÷ effectif moyen de la période.', gr: { cle: 'cas', base: 12.5e6, coul: 'var(--data-1)', lect: 'CA par salarié de chaque mois' }, rep: 'M', tot: [14.631136, 11.646341], ratio: 1 },
-    ms: { val: '90,4 M', fcfa: 1, g: cmp, d: v('+0,7 %', 'hausse'), pied: ['Front office · Back office', '52,5 % · 47,5 %'],
-      sections: [comparaison('90 368 950', '89 776 278', '+592 672', v('+0,7 %', 'hausse')),
+    ms: { val: '90,6 M', fcfa: 1, g: cmp, d: v('+0,2 %', 'hausse'), pied: ['Front office · Back office', '52,5 % · 47,5 %'],
+      sections: [comparaison('90 618 950', '90 408 950', '+210 000', v('+0,2 %', 'hausse')),
         { t: 'Front / back office', cols: [P.lib, P.cmpLib], rows: [['Front office', '52,5 %', '52,1 %'], ['Back office', '47,5 %', '47,9 %']] },
         { t: 'Par type de contrat', rows: [['CDI', '60 254 300'], ['CDD', '14 802 650'], ['MAD', '9 000 000'], ['Stage', '3 112 000'], ['Intérim', '3 200 000']] }],
-      calcul: 'Somme des masses salariales mensuelles. Moyenne par mois : 90 368 950.', gr: { cle: 'ms', type: 'aire', base: 88e6, obj: 92e6, coul: 'var(--data-1)', lect: 'Masse salariale de chaque mois' }, rep: 'M', tot: [90.4, 89.8],
+      calcul: 'Somme des masses salariales mensuelles. Moyenne par mois : 90 618 950.', gr: { cle: 'ms', type: 'aire', base: 88e6, obj: 92e6, coul: 'var(--data-1)', lect: 'Masse salariale de chaque mois' }, rep: 'M', tot: [90.6, 90.4],
       reps: { 'Par type de contrat': [['CDI', 60.3, 59.9], ['CDD', 14.8, 14.9], ['MAD', 9, 8.9], ['Stage', 3.1, 3.1], ['Intérim', 3.2, 3]] } },
     com: { val: '920 K', fcfa: 1, g: cmp, d: v('−2,7 %', 'baisse'), pied: ['Écart en montant', '−26 K FCFA'],
       sections: [comparaison('920 000', '946 000', '−26 000', v('−2,7 %', 'baisse'))],
@@ -1592,7 +1815,7 @@ function repartitions(f, P, debut, manque) {
 // En-tête : fil intégré au titre (« Budget réalisé / Masse salariale ⌄ »), même ligne et même hauteur que le titre de Budget réalisé.
 // En-tête : exactement celui de Budget réalisé (titre seul, actions à droite, filtres). Retour : onglet « Budget réalisé » de la barre (actif) et retour du navigateur.
 // Titre de sous-page : puce de retour « ‹ Budget réalisé » puis nom de l'indicateur ; la puce porte le nom de transition du titre de Budget (titre-budget).
-const titreSousPage = (nom, [aller, parent, vt]) => `<div class="titre-fil"><nav aria-label="Fil d'Ariane"><a href="#" class="tf-parent" data-aller="${aller}" style="view-transition-name: ${vt}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>${parent}</a></nav><h1>${nom}</h1></div>`
+const titreSousPage = (nom, [aller, parent, vt], vtNom = '') => `<div class="titre-fil"><nav aria-label="Fil d'Ariane"><a href="#" class="tf-parent" data-aller="${aller}" style="view-transition-name: ${vt}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>${parent}</a></nav><h1${vtNom ? ` style="view-transition-name: ${vtNom}"` : ''}>${nom}</h1></div>`
 const titreDetail = (nom) => titreSousPage(nom, ['budget', 'Budget réalisé', 'titre-budget'])
 // Bandeau de contexte : collé sous la barre dès que la bande des indicateurs est sortie de l'écran (indicateur, valeur, période, filtres).
 function contexteLecture(c, nom, P, employe = false) {
@@ -1887,64 +2110,377 @@ E.axe = () => {
     ${c.id === 'act' ? `<p class="contexte">Chiffres de <b>${P.lib}</b>, évolution par rapport à <b>${P.cmpLib}</b>.${enAttente() ? etatCharge() : ''}</p>${tableauActivite(P)}` : tableauAxe(P, c.id, c.l)}`) + `</main>`
 }
 
+/* ---------- Administration (revue complète, étude §18) ---------- */
+// Écrans d'administration : sous-pages à la puce « ‹ Administration », un seul modèle de liste (listeAdmin) et de fiche (ficheAdmin).
+const ADMIN = ['admin', 'saisie', 'saisieDonnees', 'budgets', 'donnees', 'employes', 'sites', 'services', 'postes', 'rubriques', 'correspondance', 'utilisateurs']
+const lecture = () => S.lecture === 'oui'
+const MOIS_A = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+const MOIS_C = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.']
+// Données de 2026 mois par mois : paie, résultats financiers, résultats d'activité, objectifs financiers, objectifs d'activité, budgets.
+// r renseigné, p en partie, m à renseigner, a en attente (paie reçue, pas encore contrôlée), v à venir.
+const ETAT_MOIS = ['rrrrrr', 'rrrrrr', 'rprrmr', 'rrmmmr', 'rmmmmr', 'rmmmmm', 'rmmmmm', 'rmmmmm', 'rmmmmm', 'rmmmmm', 'ammmmm', 'vvvvvv']
+const VALIDE_LE = ['12 févr. 2026', '11 mars 2026']
+// Statuts (§18.4 règle 7) : même mot = même couleur, partout.
+const STATUTS = {
+  ok: ['Actif', 'Validé', 'Intégrée', 'Renseigné', 'Additionnée', 'Présent'],
+  att: ['Incomplet', 'En partie', 'À renseigner', 'À classer', 'À traiter', 'Jamais remplie'],
+  neutre: ['En attente', 'Ignorée', 'À venir', 'Pas encore payé', 'Parti'],
+  err: ['Inactif', 'À corriger', 'Non lu'],
+}
+const genre = (t) => Object.keys(STATUTS).find((k) => STATUTS[k].includes(t)) || 'neutre'
+const badge = (t) => `<span class="badge ${genre(t)}">${t}</span>`
+const txtStatut = (t) => `<span class="t-${genre(t)}">${t}</span>` // dans une grille de mois : texte seul, sans icône
+const CODE = (c) => `<code class="code-paie">${c}</code>`
+const etatMot = (c, paie) => ({ r: paie ? 'Intégrée' : 'Renseigné', p: 'En partie', m: 'À renseigner', a: 'En attente', v: 'À venir' }[c])
+const etatDuMois = (e) => (e[0] === 'v' ? 'À venir' : e[0] === 'a' ? 'En attente' : /[pm]/.test(e) ? 'Incomplet' : 'Validé')
+
+function enteteAdmin({ nom, parent = ['admin', 'Administration', 'titre-admin'], sous, action = '', bas = '', vt = '' }) {
+  let t = titreSousPage(nom, parent, vt)
+  if (lecture()) t = t.replace('</h1>', '</h1><span class="badge neutre lecture-seule">Consultation seule</span>')
+  return entete({ titreHtml: t, sousTitre: sous, actions: lecture() ? '' : action, bas })
+}
+const boutonNouveau = (l) => `<button class="btn principal compact" data-nouveau="">${l}</button>`
+
+// Fiche (§18.4 règle 5) : panneau à droite, champs ; pied « Désactiver » à gauche, « Annuler » puis « Enregistrer » (ou « Créer ») à droite.
+// Garde « Quitter sans enregistrer ? » dès qu'un champ a été touché.
+let ficheSale = false
+function champ([lib, val, o = {}], i) {
+  const id = `f-${i}`, req = o.req ? ' <span class="req" aria-hidden="true">*</span>' : ''
+  const aide = o.aide ? `<span class="aide-champ" id="${id}-a">${o.aide}</span>` : '', ad = o.aide ? ` aria-describedby="${id}-a"` : ''
+  if (lecture() || o.seul || o.type === 'info') {
+    const vu = o.type === 'cases' ? o.options.filter((x) => x[1]).map((x) => x[0]).join(', ') : o.type === 'noms' ? val.join(', ') : o.type === 'radios' ? val : val
+    return `<div class="champ-f"><span class="lib-f">${lib}</span><span class="val-f">${vu || '<span class="t-neutre">Aucun</span>'}</span>${o.type === 'info' ? aide : ''}</div>`
+  }
+  if (o.type === 'choix') return `<div class="champ-f"><label for="${id}">${lib}${req}</label><select id="${id}"${ad}${o.req ? ' required' : ''}>${o.options.map((x) => `<option${x === val ? ' selected' : ''}>${x}</option>`).join('')}</select>${aide}</div>`
+  if (o.type === 'cases' || o.type === 'radios') {
+    const typ = o.type === 'cases' ? 'checkbox' : 'radio'
+    return `<fieldset class="champ-f"${ad}><legend>${lib}</legend>${o.options.map(([x, on, gris]) => `<label class="case${gris ? ' gris' : ''}"><input type="${typ}" name="${id}"${on || x === val ? ' checked' : ''}${gris ? ' disabled' : ''}> ${x}</label>`).join('')}${aide}</fieldset>`
+  }
+  if (o.type === 'noms') {
+    return `<div class="champ-f"><span class="lib-f">${lib}</span><div class="noms">${val.map((x) => `<span class="nom-paie">${x}<button type="button" class="x" aria-label="Retirer ${x}">×</button></span>`).join('') || '<span class="t-neutre">Aucun : seul le nom affiché est reconnu.</span>'}</div>
+      <div class="ajout"><label class="sr" for="${id}">${o.lib2 || 'Nom à ajouter'}</label><input id="${id}" placeholder="${o.lib2 || 'Nom à ajouter'}"><button type="button" class="btn compact">Ajouter</button></div>${aide}</div>`
+  }
+  return `<div class="champ-f"><label for="${id}">${lib}${req}</label><input id="${id}" value="${val || ''}"${ad}${o.req ? ' required' : ''}${o.type === 'courriel' ? ' type="email"' : ''}>${aide}</div>`
+}
+function ficheAdmin(c) {
+  if (S.choisi === null) return ''
+  const neuf = S.choisi === -1, d = neuf ? null : c.ligne(S.choisi)
+  const seule = !neuf && c.seule && c.seule(S.choisi) // ce compte a des droits que vous n'avez pas
+  const ro = lecture() || !!seule
+  const champs = c.champs(d, S.pre).map((x) => (seule ? [x[0], x[1], { ...(x[2] || {}), seul: 1 }] : x)).map(champ).join('')
+  const actif = !d || d.statut !== 'Inactif'
+  const desact = !neuf && !ro && c.desactiver !== false
+    ? `<button type="button" class="btn compact lien-err"${c.bloque && c.bloque(S.choisi) ? ` disabled aria-describedby="f-bloque"` : ''}>${actif ? 'Désactiver' : 'Réactiver'}</button>` : ''
+  return `<aside class="panneau fiche fiche-admin" aria-labelledby="fiche-titre">
+    <div class="panneau-tete"><h3 id="fiche-titre" tabindex="-1">${neuf ? c.nouveau : c.titre(d)}</h3><button type="button" class="btn compact" data-fermer aria-label="Fermer la fiche">Fermer</button></div>
+    <div class="panneau-corps">${seule ? `<p class="avis info"><span>${seule}</span></p>` : !neuf && c.info && c.info(S.choisi) ? `<p class="avis info"><span>${c.info(S.choisi)}</span></p>` : ''}${champs}${c.plus && !neuf && !ro ? c.plus(d) : ''}
+      ${c.bloque && !neuf && c.bloque(S.choisi) ? `<p class="aide-champ" id="f-bloque">${c.bloque(S.choisi)}</p>` : !neuf && !ro && c.noteDesact ? `<p class="aide-champ">${c.noteDesact}</p>` : ''}</div>
+    <div class="garde" role="alertdialog" aria-labelledby="garde-t" aria-describedby="garde-d" hidden><strong id="garde-t">Quitter sans enregistrer ?</strong><p id="garde-d">Les modifications de cette fiche seront perdues.</p>
+      <div class="actions"><button type="button" class="btn compact" data-garde="rester">Continuer la saisie</button><button type="button" class="btn compact" data-garde="quitter">Quitter sans enregistrer</button></div></div>
+    <div class="fiche-pied">${desact}<span class="esp"></span>${ro ? '<button type="button" class="btn compact" data-fermer>Fermer</button>' : `<button type="button" class="btn compact" data-fermer>Annuler</button><button type="button" class="btn principal compact">${neuf ? 'Créer' : 'Enregistrer'}</button>`}</div>
+  </aside>`
+}
+let gardeVers = null
+function choisir(i, pre = null) {
+  if (ficheSale && S.choisi !== null && S.choisi !== i && !lecture()) { gardeVers = { i, pre }; montrerGarde(); return }
+  doux(() => { ficheSale = false; S.choisi = i; S.pre = pre; rendre(); const h = $('#fiche-titre'); if (h) h.focus({ preventScroll: true }) })
+}
+function fermerFiche(force) {
+  if (ficheSale && !force && !lecture()) { gardeVers = { i: null }; montrerGarde(); return }
+  const i = S.choisi
+  doux(() => { ficheSale = false; S.choisi = null; rendre(); const b = $(`button[data-choisir="${i}"]`); if (b) b.focus({ preventScroll: true }) })
+}
+function montrerGarde() { const g = $('.fiche-admin .garde'); if (g) { g.hidden = false; g.querySelector('button').focus() } }
+
+// Liste de paramétrage (§18.4 règle 4) : recherche + nombre de lignes, table.dense, groupes dépliables « Nom (n) » avec total utile,
+// tri indiqué sur la seule colonne triée, « Modifier » (ou « Voir ») en fin de ligne ; la ligne entière ouvre aussi la fiche.
+function listeAdmin(c) {
+  let k = 0
+  const nb = c.cols.length + 1
+  const ligne = (d) => {
+    const i = k++
+    return `<tr class="cliquable ${S.choisi === i ? 'choisi' : ''}" data-choisir="${i}"${S.choisi === i ? ' aria-current="true"' : ''}>${c.cellules(d).map((x, j) => `<td${c.cols[j][1] ? ' class="n"' : ''}>${x}</td>`).join('')}<td class="act"><button type="button" class="btn compact" data-choisir="${i}" aria-label="${lecture() ? 'Voir' : 'Modifier'} ${c.titre(d).replace(/<[^>]+>/g, '')}">${lecture() ? 'Voir' : 'Modifier'}</button></td></tr>`
+  }
+  const corps = c.groupes
+    ? c.groupes.map(([nom, lignes, res = []]) => {
+      const cle = `${S.ecran}:${nom}`, ouvert = !(S.fermes || []).includes(cle)
+      const tete = `<tr class="groupe"><td><button type="button" class="grp" data-grp="${cle}" aria-expanded="${ouvert}"><span class="chev-g" aria-hidden="true"></span>${nom} (${lignes.length})</button></td>${c.cols.slice(1).map((col, j) => `<td${col[1] ? ' class="n"' : ''}>${res[j] || ''}</td>`).join('')}<td></td></tr>`
+      const corpsG = lignes.map(ligne).join('')
+      return tete + (ouvert ? corpsG : '')
+    }).join('')
+    : c.lignes.map(ligne).join('')
+  const th = c.cols.map(([l, n], j) => `<th${n ? ' class="n"' : ''}${j === (c.tri || 0) ? ' aria-sort="ascending"' : ''}>${l}${j === (c.tri || 0) ? ' <span class="tri" aria-hidden="true">▲</span>' : ''}</th>`).join('')
+  return `<div class="recherche"><label class="sr" for="rech">Rechercher</label><input id="rech" type="search" placeholder="${c.recherche}"><span class="compte-lignes">${c.compte}</span></div>
+    <div class="defile"><table class="dense t-admin"><thead><tr>${th}<th class="act"><span class="sr">Actions</span></th></tr></thead><tbody>${corps}</tbody></table></div>`
+}
+// toutes les lignes, dans l'ordre d'affichage (groupes compris), pour retrouver la ligne choisie
+const lignesDe = (c) => (c.groupes ? c.groupes.flatMap((g) => g[1]) : c.lignes)
+function pageListe(c) {
+  c.ligne = (i) => lignesDe(c)[i]
+  const avis = !c.avis ? '' : lecture() ? c.avis.replace(/<button[^>]*>[^<]*<\/button>/g, '') : c.avis
+  const fiche = ficheAdmin(c)
+  return enteteAdmin({ nom: c.nom, sous: c.sous, action: c.action || '', bas: c.bas || '' }) + `<main class="page">` + contenu(`${avis}
+    <div class="${fiche ? 'grille-2 avec-fiche' : ''}"><div class="liste-admin">${listeAdmin(c)}</div>${fiche}</div>
+    ${fiche ? '' : `<p class="note-bas">${c.note || `${lecture() ? '« Voir »' : '« Modifier »'} ou un clic sur la ligne ouvre la fiche à droite.`}</p>`}`, 8) + `</main>`
+}
+const avis = (txt, bouton = '', attr = '') => `<p class="avis"><span>${txt}</span>${bouton ? `<button type="button" class="btn compact"${attr}>${bouton}</button>` : ''}</p>`
+const nomsPaie = (l, defaut) => (l.length ? l.map(CODE).join('') : `<span class="t-neutre">${defaut}</span>`)
+const sommeA = (ls, k) => ls.reduce((a, x) => a + (x[k] || 0), 0)
+
+/* Accueil : moyeu à cartes (4 cartes réelles) + tableau « Données de 2026 » ; une ligne ouvre le mois dans Renseigner des données. */
+// Carte de l'accueil = Carte KPI (§5 bis) : titre + valeur ; ligne ; pied. Le lien mène à la page.
+const carteAdmin = (aller, l, val, u, [g, d], [p1, p2]) => `<a href="#" class="kpi" data-aller="${aller}" aria-label="${l} : ouvrir la page">
+      <div><span class="lib"><span class="nom">${l}</span><span class="chevron" aria-hidden="true">›</span></span><span class="val">${val}<small>${u}</small></span></div>
+      <div class="ligne"><span>${g}</span><span>${d}</span></div><div class="ligne pied"><span>${p1}</span><span>${p2}</span></div></a>`
 E.admin = () => {
-  const mois = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin'].map((m) => `${m} 2026`)
-  const c = (s) => s === 'ok' ? '<span class="badge ok">Validé</span>' : s === 'm' ? '<span class="t-att">Manquant</span>' : '<span class="t-neutre">En attente</span>'
-  const lignes = mois.map((m, i) => {
-    const paie = i < 2 ? 'ok' : 'm'; const reste = i < 2 ? 'm' : 'a'
-    return `<tr><td>${m}</td><td>${c(paie)}</td><td>${c(reste)}</td><td>${c(reste)}</td><td>${c(reste)}</td><td>${c(reste)}</td><td><span class="badge att">Incomplet</span></td><td class="t-neutre">—</td></tr>`
-  }).join('')
-  return entete({ titre: 'Administration', sousTitre: 'Données à renseigner, référentiels et comptes de l\'année 2026.' }) + `<main class="page">` + contenu(`
-    <div class="tuiles trois">
-      <a href="#" class="carte-admin"><span class="lib">Renseigner des données <span aria-hidden="true">›</span></span><span class="val">0/11 <small>mois validés</small></span><span class="det">en 2026</span><span class="suite"><span class="badge att">11 à traiter</span></span></a>
-      <a href="#" class="carte-admin"><span class="lib">Employés <span aria-hidden="true">›</span></span><span class="val">412 <small>actifs</small></span><span class="det">fin févr. 2026 · 9 arrivées · 6 départs</span><span class="suite"><span class="badge ok">Fiches complètes</span></span></a>
-      <a href="#" class="carte-admin" data-aller="utilisateurs"><span class="lib">Utilisateurs <span aria-hidden="true">›</span></span><span class="val">11 <small>actifs</small></span><span class="det">sur 11 comptes</span><span class="suite"><span class="badge ok">Aucun compte à suivre</span></span></a>
+  const ok = ETAT_MOIS.filter((e) => etatDuMois(e) === 'Validé').length, ouverts = ETAT_MOIS.filter((e) => e[0] !== 'v').length
+  const obj = (e) => (e[3] === 'r' && e[4] === 'r' ? 'r' : e[3] === 'v' ? 'v' : e[3] === 'r' || e[4] === 'r' || e[3] === 'p' ? 'p' : e[3])
+  const cel = (x, paie) => `<td>${txtStatut(etatMot(x, paie))}</td>`
+  const lignes = ETAT_MOIS.map((e, i) => `<tr class="cliquable" data-aller="saisie" data-mois="${i}"><td><a href="#" data-aller="saisie" data-mois="${i}">${MOIS_A[i][0].toUpperCase() + MOIS_A[i].slice(1)}</a></td>
+    ${cel(e[0], 1)}${cel(e[1])}${cel(e[2])}${cel(obj(e))}${cel(e[5])}<td>${badge(etatDuMois(e))}</td><td${VALIDE_LE[i] ? '' : ' class="t-neutre"'}>${VALIDE_LE[i] || '—'}</td></tr>`).join('')
+  return entete({ titreHtml: '<h1 style="view-transition-name: titre-admin">Administration</h1>', sousTitre: 'Données à renseigner, employés, comptes et structure de l’année 2026.' }) + `<main class="page">` + contenu(`
+    <div class="tuiles trois admin-cartes">
+      ${carteAdmin('saisie', 'Renseigner des données', `${ok} sur ${ouverts}`, 'mois validés', ['Mois incomplets', `<span class="t-att">${ouverts - ok - 1}</span>`], ['Paie de novembre', 'En attente'])}
+      ${carteAdmin('employes', 'Employés', '412', 'actifs', ['Sans service', '<span class="t-att">3</span>'], ['Octobre 2026', '9 arrivées · 6 départs'])}
+      ${carteAdmin('utilisateurs', 'Utilisateurs', '11', 'actifs', ['Comptes à suivre', '<span class="t-ok">Aucun</span>'], ['Comptes', '11'])}
     </div>
-    <h2 class="section">Structure</h2>
-    <div class="tuiles">
-      <a href="#" class="tuile" data-aller="sites"><span class="lib">Sites</span><span class="val">10</span><span class="det">10 principaux · 0 agence · 0 déporté</span></a>
-      <a href="#" class="tuile"><span class="lib">Départements</span><span class="val">3</span><span class="det">Equipment · Supply Chain · Winpart</span></a>
-      <a href="#" class="tuile"><span class="lib">Services</span><span class="val">13</span><span class="det">dont 3 productifs</span></a>
-      <a href="#" class="tuile"><span class="lib">Postes</span><span class="val">1</span><span class="det"><span class="t-att">1 poste à classer</span></span></a>
-    </div>
-    <h2 class="section">Données de 2026 <a href="#" class="btn lien compact">Voir toutes les lignes (feuille Données)</a></h2>
-    <div class="defile"><table class="dense">
-      <thead><tr><th>Mois</th><th>Paie</th><th>Résultats financiers</th><th>Résultats d'activité</th><th>Objectifs</th><th>Budgets</th><th>État</th><th>Validé le</th></tr></thead>
-      <tbody>${lignes}</tbody></table></div>`, 8) + `</main>`
+    <nav class="bande-structure" aria-label="Structure"><span class="lib">Structure</span>
+      <ul class="liens-structure">
+        <li><a href="#" data-aller="sites"><b>Sites</b><span class="n">6</span><span class="chev" aria-hidden="true">›</span></a></li>
+        <li><a href="#" data-aller="services"><b>Services</b><span class="n">13</span><span class="chev" aria-hidden="true">›</span></a></li>
+        <li><a href="#" data-aller="postes"><b>Postes</b><span class="n">24 · <span class="t-att">1 à classer</span></span><span class="chev" aria-hidden="true">›</span></a></li>
+        <li><a href="#" data-aller="rubriques"><b>Rubriques</b><span class="n">22</span><span class="chev" aria-hidden="true">›</span></a></li>
+        <li><a href="#" data-aller="correspondance"><b>Correspondance de la paie</b><span class="n"><span class="t-att">2 à traiter</span></span><span class="chev" aria-hidden="true">›</span></a></li>
+      </ul></nav>
+    <h2 class="section">Données de 2026 <a href="#" class="btn lien compact" data-aller="donnees">Voir toutes les lignes (feuille Données) <span class="chev" aria-hidden="true">›</span></a></h2>
+    <div class="defile"><table class="dense t-admin t-mois">
+      <thead><tr><th>Mois</th><th>Paie</th><th>Résultats financiers</th><th>Résultats d’activité</th><th>Objectifs</th><th>Budgets</th><th>État</th><th>Validé le</th></tr></thead>
+      <tbody>${lignes}</tbody></table></div>
+    <p class="note-bas">Choisir un mois ouvre ses données dans « Renseigner des données ».</p>`, 12) + `</main>`
 }
 
+/* Renseigner des données : année, frise des 12 mois, données du mois (Paie / Pilotage / Budgets), fichiers reçus. */
+E.saisie = () => {
+  const m = S.mois, e = ETAT_MOIS[m], nomM = `${MOIS_A[m]} 2026`
+  const frise = `<div class="frise" role="list" aria-label="Mois de 2026">${ETAT_MOIS.map((x, i) => `<div role="listitem"><button type="button" data-mois="${i}"${i === m ? ' aria-current="date"' : ''}><b>${MOIS_C[i]}</b>${txtStatut(etatDuMois(x))}</button></div>`).join('')}</div>`
+  // une ligne par donnée : [libellé, état, détail, bouton, aller]
+  const paie = { r: ['Intégrée', 'Paie enregistrée (envoi manuel).', 'Remplacer le fichier'], a: ['En attente', 'Fichier reçu le 4 déc. 2026, pas encore contrôlé.', 'Contrôler la paie'], v: ['À venir', 'La paie de décembre arrive début janvier.', 'Envoyer le fichier'] }[e[0]]
+  const det = (c, n) => (c === 'p' ? `1 valeur sur ${n}` : c === 'r' ? `${n} valeurs sur ${n}` : '')
+  const pil = [['Résultats financiers', e[1], det(e[1], 2), 'Saisir les résultats financiers', 'resultats'], ['Résultats d’activité', e[2], det(e[2], 3), 'Saisir les résultats d’activité', 'resultats'],
+    ['Objectifs financiers', e[3], det(e[3], 2), 'Saisir les objectifs financiers', 'objectifs'], ['Objectifs d’activité', e[4], det(e[4], 3), 'Saisir les objectifs d’activité', 'objectifs']]
+  const fait = [e[0], e[1], e[2], e[3], e[4], e[5]].filter((x) => x === 'r').length
+  const premier = e[0] === 'a' ? 'paie' : pil.find((p) => p[1] !== 'r' && p[1] !== 'v') ? pil.find((p) => p[1] !== 'r' && p[1] !== 'v')[0] : e[5] !== 'r' && e[5] !== 'v' ? 'Budgets' : null
+  const bouton = (lib, cle, attrs) => (lecture() ? '' : `<button type="button" class="btn compact${premier === cle ? ' principal' : ''}"${attrs}>${lib}</button>`)
+  const tr = (lib, st, d, act) => `<tr><td>${lib}</td><td>${badge(st)}</td><td class="t-neutre">${d}</td><td class="act">${act}</td></tr>`
+  const lignes = `<tr class="groupe"><td colspan="4">Paie</td></tr>${tr('Paie du mois', paie[0], paie[1], bouton(paie[2], 'paie', e[0] === 'a' ? '' : ' data-maquette="Dans l’appli : choix du fichier de paie (.xlsx), puis vérification ligne par ligne avant intégration."'))}
+    <tr class="groupe"><td colspan="4">Pilotage</td></tr>${pil.map(([l, c, d, b, o]) => tr(l, etatMot(c), d, c === 'v' ? '' : bouton(b, l, ` data-aller="saisieDonnees" data-songlet="${o}"`))).join('')}
+    <tr class="groupe"><td colspan="4">Budgets</td></tr>${tr('Budgets du mois', etatMot(e[5]), e[5] === 'r' ? 'Budgets enregistrés le 3 du mois.' : '', e[5] === 'v' ? '' : bouton(e[5] === 'r' ? 'Modifier les budgets' : 'Saisir les budgets', 'Budgets', ' data-aller="budgets"'))}`
+  const fichiers = [['paie_2026-11.xlsx', '4 déc. 2026', 'Novembre 2026', 'En attente'], ['paie_2026-10.xlsx', '5 nov. 2026', 'Octobre 2026', 'Intégrée'], ['paie_2026-10_v1.xlsx', '3 nov. 2026', 'Octobre 2026', 'À corriger'], ['paie_2026-09.xlsx', '6 oct. 2026', 'Septembre 2026', 'Intégrée']]
+  const volet = `<details class="volet-fichiers"${S.volet ? ' open' : ''}><summary>Tous les fichiers reçus par le dossier de paie (${S.dossier === 'non' ? 0 : fichiers.length})</summary><div>
+    ${S.dossier === 'non' ? '<p class="avis info"><span>Le dossier de paie n’est pas encore relié : utilisez l’envoi manuel.</span></p>'
+    : `<div class="defile"><table class="dense t-admin"><thead><tr><th>Fichier</th><th>Reçu le</th><th>Mois de paie</th><th>Statut</th></tr></thead><tbody>${fichiers.map(([f, r, mm, s]) => `<tr><td>${CODE(f)}</td><td>${r}</td><td>${mm}</td><td>${badge(s)}</td></tr>`).join('')}</tbody></table></div>`}</div></details>`
+  return enteteAdmin({ nom: 'Renseigner des données', vt: 'titre-saisie', sous: 'Choisissez un mois pour voir où en sont ses données et renseigner ce qui manque.' }) + `<main class="page">` + contenu(`
+    <div class="barre-saisie"><button type="button" class="champ" data-maquette="Dans l’appli : liste des années (2025, 2026) ; la frise montre les mois de l’année choisie."><span>Année :</span><b>2026</b></button></div>
+    ${frise}
+    <h2 class="section">Données du mois : ${nomM} <small>${fait} sur 6 renseignées</small></h2>
+    <div class="defile"><table class="dense t-admin t-donnees-mois"><thead><tr><th>Données</th><th>État</th><th>Détail</th><th class="act"><span class="sr">Action</span></th></tr></thead><tbody>${lignes}</tbody></table></div>
+    ${volet}`, 9) + `</main>`
+}
+
+/* Étape « Saisie des données » : onglets Résultats / Objectifs, niveau de saisie, grille, total. */
+const SITES_S = ['Bertoua', 'Douala', 'Garoua', 'Ngaoundéré', 'Yaoundé']
+const SERVICES_S = ['Commerce VN', 'SAV PL', 'Atelier', 'Commerce pièces']
+E.saisieDonnees = () => {
+  const m = S.mois, obj = S.songlet === 'objectifs'
+  const niv = S.niveau || 'site'
+  const rangs = niv === 'global' ? ['Ensemble'] : niv === 'site' ? SITES_S : niv === 'service' ? SERVICES_S : ['Douala · Commerce VN', 'Douala · SAV PL', 'Yaoundé · Commerce VN', 'Yaoundé · Atelier', 'Garoua · Commerce pièces']
+  const cols = obj ? ['Objectif de chiffre d’affaires', 'Objectif de marge', 'Objectif de ventes', 'Objectif de clients'] : ['Chiffre d’affaires', 'Marge', 'Nombre de ventes', 'Nombre de clients']
+  const base = [[412e6, 61e6, 48, 39], [1210e6, 170e6, 121, 96], [205e6, 31e6, 27, 22], [96e6, 14e6, 11, 9], [890e6, 128e6, 93, 77]]
+  const fmt = (x) => (x >= 1e5 ? Math.round(x).toLocaleString('fr-FR') : String(x))
+  const val = (r, j) => { const b = base[r % base.length][j]; return obj ? b * 1.08 : r === 1 && j === 1 ? null : b }
+  const corps = rangs.map((r, i) => `<tr><th scope="row">${r}</th>${cols.map((c, j) => { const x = val(i, j); return `<td class="n">${lecture() ? (x === null ? '<span class="t-neutre">—</span>' : fmt(x)) : `<input class="case-n" inputmode="decimal" aria-label="${c}, ${r}" value="${x === null ? '' : fmt(x)}">`}</td>` }).join('')}</tr>`).join('')
+  const tot = cols.map((c, j) => fmt(rangs.reduce((a, r, i) => a + (val(i, j) || 0), 0)))
+  const onglets = `<div class="onglets" role="tablist" aria-label="Données à saisir">${[['resultats', 'Résultats'], ['objectifs', 'Objectifs']].map(([k, l]) => `<button type="button" role="tab" data-songlet="${k}" aria-selected="${(S.songlet || 'resultats') === k}" tabindex="${(S.songlet || 'resultats') === k ? 0 : -1}">${l}</button>`).join('')}</div>`
+  const niveaux = `<div class="segments" role="group" aria-label="Niveau de saisie">${[['global', 'Global'], ['site', 'Par site'], ['service', 'Par service'], ['sitesvc', 'Par site et service']].map(([k, l]) => `<button type="button" data-niveau="${k}" aria-pressed="${niv === k}"${lecture() ? ' disabled' : ''}>${l}</button>`).join('')}</div>`
+  return enteteAdmin({ nom: `Données : ${MOIS_A[m]} 2026`, parent: ['saisie', 'Renseigner des données', 'titre-saisie'], sous: obj ? 'Objectifs financiers et d’activité du mois.' : 'Résultats financiers et d’activité du mois.', bas: onglets }) + `<main class="page">` + contenu(`
+    <div class="barre-saisie"><span class="lib-niv">Niveau de saisie :</span>${niveaux}<span class="t-neutre unite">Montants en FCFA. Case vide : non renseignée.</span></div>
+    <div class="defile"><table class="dense t-admin t-grille"><thead><tr><th>${{ global: 'Périmètre', site: 'Site', service: 'Service', sitesvc: 'Site et service' }[niv]}</th>${cols.map((c) => `<th class="n">${c}</th>`).join('')}</tr></thead>
+      <tbody>${corps}</tbody><tfoot><tr><td>Total</td>${tot.map((t) => `<td class="n">${t}</td>`).join('')}</tr></tfoot></table></div>
+    ${lecture() ? '' : `<div class="pied-actions">${obj ? '<button type="button" class="btn compact" data-maquette="Dans l’appli : saisie d’un montant annuel, réparti sur les 12 mois au prorata du budget, puis modifiable mois par mois.">Répartir un objectif annuel</button>' : ''}<button type="button" class="btn compact" data-aller="saisie">Annuler</button><button type="button" class="btn principal compact">Enregistrer</button></div>`}`, 6) + `</main>`
+}
+
+/* Étape « Budgets » puis vérification avant enregistrement. */
+E.budgets = () => {
+  const m = S.mois
+  const fmt = (x) => Math.round(x).toLocaleString('fr-FR')
+  const T = [['Par type de charge', 'Type de charge', [['Brut réel', 61.2e6], ['Charges patronales', 11.4e6], ['Indemnité de logement', 6.8e6], ['Indemnité de transport', 3.1e6], ['Frais de mission', 1.65e6], ['Formation', 0.9e6]]],
+    ['Par service', 'Service', [['Commerce VN', 24.1e6], ['SAV PL', 21.3e6], ['Atelier', 18.6e6], ['Commerce pièces', 11.2e6], ['Administration', 9.85e6]]],
+    ['Par site', 'Site', [['Douala', 41.2e6], ['Yaoundé', 30.4e6], ['Garoua', 7.6e6], ['Ngaoundéré', 3.5e6], ['Bertoua', 2.35e6]]]]
+  const table = ([titre, col, ls]) => `<section class="bloc-budget"><h2 class="section">${titre}</h2><div class="defile"><table class="dense t-admin t-grille"><thead><tr><th>${col}</th><th class="n">Budget du mois</th></tr></thead>
+    <tbody>${ls.map(([l, x]) => `<tr><th scope="row">${l}</th><td class="n">${lecture() ? fmt(x) : `<input class="case-n" inputmode="decimal" aria-label="Budget du mois, ${l}" value="${fmt(x)}">`}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total</td><td class="n">${fmt(ls.reduce((a, x) => a + x[1], 0))}</td></tr></tfoot></table></div></section>`
+  const total = fmt(85.05e6)
+  const saisie = `<p class="avis info"><span>Montants repris du mois précédent : modifiez ce qui change. Rien n’est enregistré avant la vérification.</span></p>
+    <div class="budgets-3">${T.map(table).join('')}</div>
+    ${lecture() ? '' : `<div class="pied-actions"><button type="button" class="btn compact" data-aller="saisie">Quitter sans enregistrer</button><button type="button" class="btn principal compact" data-verif="1">Vérifier avant d’enregistrer</button></div>`}`
+  const verif = `<h2 class="section">Vérification avant enregistrement</h2>
+    <div class="defile synthese"><table class="dense t-admin"><tbody>
+      <tr><th scope="row">Nouveaux budgets</th><td class="n">12</td></tr><tr><th scope="row">Budgets modifiés</th><td class="n">3</td></tr><tr><th scope="row">Budgets effacés</th><td class="n">0</td></tr>
+      <tr class="groupe"><td colspan="2">Totaux du mois (FCFA)</td></tr>
+      <tr><th scope="row">Par type de charge</th><td class="n">${total}</td></tr><tr><th scope="row">Par service</th><td class="n">${total}</td></tr><tr><th scope="row">Par site</th><td class="n">${total}</td></tr>
+      <tr class="groupe"><td colspan="2">Contrôles</td></tr>
+      <tr><th scope="row">Totaux identiques</th><td>${txtStatut('Validé')}</td></tr><tr><th scope="row">Montants négatifs</th><td><span class="t-ok">Aucun</span></td></tr>
+    </tbody></table></div>
+    <div class="pied-actions"><button type="button" class="btn compact" data-verif="0">Revenir à la saisie</button><button type="button" class="btn principal compact">Enregistrer 15 budgets</button></div>`
+  return enteteAdmin({ nom: `Budgets : ${MOIS_A[m]} 2026`, parent: ['saisie', 'Renseigner des données', 'titre-saisie'], sous: 'Budget du mois par type de charge, par service et par site.' }) + `<main class="page">` + contenu(S.verif && !lecture() ? verif : saisie, 8) + `</main>`
+}
+
+/* Données : composant Filtres validé (sans « Comparer à »), feuille avec colonnes hachurées (exclues du total). */
+E.donnees = () => {
+  const f = [['Service', 'Tous', 0, 0], ['Site', 'Tous', 0, 0], ['Employé', 'Tous', 0, 0]]
+  const txt = ([l, val]) => `${l} : ${val}`
+  const rubs = [['Absences (nb)', 1], ['Brut réel'], ['Charges patronales'], ['Indemnité de logement'], ['Total charges', 0, 1], ['Total des colonnes exclues', 1]]
+  const EMP = [['M0142', 'Mballa Jean', 'Vendeur', 'CDI', 'Front office', 'Douala', 'Commerce VN', 612400, 118300, 95000],
+    ['M0187', 'Ngo Bassa Claire', 'Mécanicienne', 'CDI', 'Back office', 'Yaoundé', 'SAV PL', 455000, 87900, 70000],
+    ['M0203', 'Tchoumi Paul', 'Comptable', 'CDD', 'Back office', 'Yaoundé', 'Administration', 520000, 100400, 80000],
+    ['M0219', 'Abena Rose', 'Vendeuse', 'Stage', 'Front office', 'Douala', 'Commerce VN', 150000, 0, 0],
+    ['M0231', 'Fotso Michel', 'Magasinier', 'CDI', 'Back office', 'Garoua', 'Commerce pièces', 398000, 76900, 60000],
+    ['M0112', 'Nana Aïcha', 'Vendeuse', 'Intérim', 'Front office', 'Ngaoundéré', 'Commerce pièces', 310000, 59800, 45000]]
+  /* Fictif : 6 employés × janvier à octobre, pour éprouver l'en-tête et les colonnes figés */
+  const L = MOIS_A.slice(0, 10).flatMap((m, k) => EMP.map((e, n) => ['2026', m[0].toUpperCase() + m.slice(1), e[0], e[1], e[2], e[3], e[4], e[5], e[6], (k + n) % 4 === 0 ? 1 : 0, e[7] + ((k * 7 + n * 3) % 5) * 4300, e[8] + ((k + n) % 3) * 900, e[9]]))
+  const fmt = (x) => x.toLocaleString('fr-FR')
+  const fg = (j) => (j < 4 ? ` class="fg fg${j + 1}"` : '')
+  const corps = L.map((l) => `<tr>${l.slice(0, 9).map((x, j) => `<td${fg(j)}>${x}</td>`).join('')}<td class="n hach">${l[9]}</td><td class="n">${fmt(l[10])}</td><td class="n">${fmt(l[11])}</td><td class="n">${fmt(l[12])}</td><td class="n"><b>${fmt(l[10] + l[11] + l[12])}</b></td><td class="n hach">${l[9]}</td></tr>`).join('')
+  return enteteAdmin({ nom: 'Données', sous: 'Importer, saisir et corriger les chiffres de chaque mois.', action: '<button type="button" class="btn principal compact" data-aller="saisie">Renseigner des données</button>', bas: filtresHtml(f, txt, { lib: '2026, tous les mois', cmp: null }) }) + `<main class="page">` + contenu(`
+    <div class="info-feuille"><b>${L.length} lignes</b><span class="legende-hach"><i aria-hidden="true"></i>Colonnes hachurées : exclues du total</span><span>Montants en FCFA.</span></div>
+    <div class="defile feuille"><table class="dense t-admin t-feuille"><thead><tr>${['Année', 'Mois', 'Matricule', 'Nom', 'Poste', 'Contrat', 'Activité', 'Site', 'Service'].map((x, j) => `<th${fg(j)}${j === 0 ? ' aria-sort="ascending"' : ''}>${x}${j === 0 ? ' <span class="tri" aria-hidden="true">▲</span>' : ''}</th>`).join('')}${rubs.map(([l, h]) => `<th class="n${h ? ' hach' : ''}">${l}</th>`).join('')}</tr></thead>
+    <tbody>${corps}</tbody></table></div>`, 6) + `</main>`
+}
+
+/* Listes de paramétrage : un seul modèle. */
+E.employes = () => {
+  const E1 = [['M0142', 'Mballa Jean', 'CDI', 'Douala', 'Commerce VN', 'Présent', 'Vendeur'], ['M0187', 'Ngo Bassa Claire', 'CDI', 'Yaoundé', 'SAV PL', 'Présent', 'Mécanicienne'],
+    ['M0203', 'Tchoumi Paul', 'CDD', 'Yaoundé', 'Administration', 'Présent', 'Comptable'], ['M0219', 'Abena Rose', 'Stage', 'Douala', 'Commerce VN', 'Présent', 'Vendeuse'],
+    ['M0231', 'Fotso Michel', 'CDI', 'Garoua', '', 'Présent', 'Magasinier'], ['M0240', 'Eyenga Sylvie', 'CDI', 'Douala', '', 'Pas encore payé', 'Assistante'],
+    ['M0098', 'Kamga Pierre', 'CDI', 'Douala', 'SAV PL', 'Parti', 'Chef d’atelier'], ['M0112', 'Nana Aïcha', 'Intérim', 'Ngaoundéré', 'Commerce pièces', 'Présent', 'Vendeuse']]
+    .map(([mat, nom, ct, site, svc, pr, poste]) => ({ mat, nom, ct, site, svc, statut: pr, poste }))
+  const f = [['Site', 'Tous', 0, 0], ['Service', 'Tous', 0, 0], ['Contrat', 'Tous', 0, 0], ['Employé', 'Tous', 0, 0]]
+  return pageListe({
+    nom: 'Employés', sous: 'Fiches des employés : contrat, poste, site et service.', action: boutonNouveau('Nouvel employé'),
+    bas: filtresHtml(f, ([l, val]) => `${l} : ${val}`, { lib: 'oct. 2026', cmp: null }),
+    avis: avis('2 employés n’ont pas de service : ils n’apparaissent dans aucun rapport par service.', 'Rattacher', ' data-choisir="4"'),
+    cols: [['Matricule'], ['Nom'], ['Contrat'], ['Site'], ['Service'], ['Présence']], tri: 1, recherche: 'Nom ou matricule', compte: '412 employés',
+    lignes: E1, cellules: (e) => [e.mat, `<b>${e.nom}</b>`, e.ct, e.site, e.svc || '<span class="t-att">Sans service</span>', badge(e.statut)],
+    titre: (e) => `${e.nom} (${e.mat})`, nouveau: 'Nouvel employé',
+    noteDesact: 'Désactiver : il disparaît des prochaines listes de saisie ; ses mois passés restent dans les rapports. Vous pourrez le réactiver.',
+    champs: (e) => [['Matricule', e ? e.mat : '', e ? { type: 'info' } : { req: 1 }], ['Nom', e ? e.nom : '', { req: 1 }],
+      ['Contrat', e ? e.ct : 'CDI', { type: 'choix', options: ['CDI', 'CDD', 'Stage', 'Intérim'] }],
+      ['Poste', e ? e.poste : '', { type: 'choix', req: 1, options: ['', 'Vendeur', 'Vendeuse', 'Mécanicienne', 'Comptable', 'Magasinier', 'Assistante', 'Chef d’atelier'] }],
+      ['Site', e ? e.site : '', { type: 'choix', req: 1, options: ['', ...SITES_S] }],
+      ['Service', e ? e.svc : '', { type: 'choix', options: ['', ...SERVICES_S, 'Administration'], aide: 'Sans service, cet employé n’apparaît dans aucun rapport par service.' }]],
+  })
+}
+
+const ORGA = (l) => l.map(([nom, actifs, noms = [], statut = 'Actif', x]) => ({ nom, actifs, noms, statut, x }))
 E.sites = () => {
-  const sites = [['Bertoua', 4], ['Douala', 186], ['Garoua', 22], ['Ngaoundéré', 9], ['Yaoundé', 141]]
-  const lignes = sites.map(([s, n]) => `<tr><td>${s}</td><td class="n">${n}</td><td class="t-neutre">Nom du site seulement</td><td><span class="badge ok">Actif</span></td><td class="act"><button class="btn compact">Modifier</button></td></tr>`).join('')
-  return entete({
-    titreHtml: titreSousPage('Sites', ['admin', 'Administration', 'titre-admin']), sousTitre: 'Site principal, agences et sites déportés.',
-    actions: '<button class="btn principal compact">Nouveau site</button>',
-  }) + `<main class="page">` + contenu(`
-    <div class="defile"><table class="dense">
-      <thead><tr><th><button class="btn lien compact" style="color:#fff;padding:0">Site ▲</button></th><th class="n">Employés actifs</th><th>Noms dans le fichier de paie</th><th>Statut</th><th class="act"><span class="sr">Actions</span></th></tr></thead>
-      <tbody><tr class="groupe"><td colspan="5">Site principal (5)</td></tr>${lignes}
-      <tr class="groupe"><td colspan="5">Sites déportés (1)</td></tr>
-      <tr><td>Kribi</td><td class="n">0</td><td class="t-neutre">KRIBI PORT</td><td><span class="badge err">Inactif</span></td><td class="act"><button class="btn compact">Modifier</button></td></tr></tbody>
-    </table></div>`, 7) + `</main>`
+  const G = [['Site principal', ORGA([['Douala', 186, ['DOUALA BASSA']], ['Yaoundé', 141]])], ['Agences', ORGA([['Bertoua', 4], ['Garoua', 22, ['GAROUA AG']], ['Ngaoundéré', 9]])], ['Sites déportés', ORGA([['Kribi', 0, ['KRIBI PORT'], 'Inactif']])]]
+    .map(([n, ls]) => [n, ls, [String(sommeA(ls, 'actifs'))]])
+  return pageListe({
+    nom: 'Sites', sous: 'Site principal, agences et sites déportés.', action: boutonNouveau('Nouveau site'),
+    avis: avis('Le fichier de paie en attente contient un établissement rattaché à aucun site : <b>LIMBE</b> (3 salariés). Créez le site, ou ajoutez ce nom à un site existant (bouton « Modifier »).', 'Créer le site', ' data-nouveau="LIMBE"'),
+    cols: [['Site'], ['Employés actifs', 1], ['Noms dans le fichier de paie'], ['Statut']], recherche: 'Nom du site ou nom dans la paie', compte: '6 sites',
+    groupes: G, cellules: (s) => [`<b>${s.nom}</b>`, s.actifs, nomsPaie(s.noms, 'Nom du site seulement'), badge(s.statut)], titre: (s) => s.nom, nouveau: 'Nouveau site',
+    champs: (s, pre) => [['Nom', s ? s.nom : pre || '', { req: 1 }], ['Type de site', s ? G.find((g) => g[1].includes(s))[0] : 'Agences', { type: 'choix', options: ['Site principal', 'Agences', 'Sites déportés'], aide: 'Sert au filtre « Type de site » des rapports.' }],
+      ['Noms dans le fichier de paie', s ? s.noms : [], { type: 'noms' }]],
+  })
 }
-
+E.services = () => {
+  const G = [['Equipment', ORGA([['Atelier', 64, ['ATELIER EQT']], ['Commerce VN', 58], ['SAV PL', 71, ['SAV POIDS LOURDS']]])], ['Supply Chain', ORGA([['Logistique', 22], ['Magasin', 31, ['MAGASIN CENTRAL']]])],
+    ['Winpart', ORGA([['Commerce pièces', 44], ['Comptoir', 12, [], 'Inactif']])], ['Back office', ORGA([['Administration', 39, ['ADMIN']], ['Finances', 18], ['Ressources humaines', 9]])]]
+    .map(([n, ls]) => [n, ls, [String(sommeA(ls, 'actifs'))]])
+  return pageListe({
+    nom: 'Services', sous: 'Services de chaque département ; les services productifs comptent dans les ratios d’activité.', action: boutonNouveau('Nouveau service'),
+    avis: avis('3 employés n’ont pas de service : ils n’apparaissent dans aucun rapport par service.', 'Rattacher', ' data-aller="employes"'),
+    cols: [['Service'], ['Employés actifs', 1], ['Noms dans le fichier de paie'], ['Statut']], recherche: 'Nom du service ou nom dans la paie', compte: '10 services',
+    groupes: G, cellules: (s) => [`<b>${s.nom}</b>`, s.actifs, nomsPaie(s.noms, 'Nom du service seulement'), badge(s.statut)], titre: (s) => s.nom, nouveau: 'Nouveau service',
+    champs: (s) => [['Nom', s ? s.nom : '', { req: 1 }], ['Département', s ? G.find((g) => g[1].includes(s))[0] : '', { type: 'choix', req: 1, options: ['', 'Equipment', 'Supply Chain', 'Winpart', 'Back office'] }],
+      ['Service productif', '', { type: 'cases', options: [['Compte dans les ratios d’activité (ventes par vendeur, productivité)', s && ['Commerce VN', 'SAV PL', 'Atelier'].includes(s.nom)]] }],
+      ['Noms dans le fichier de paie', s ? s.noms : [], { type: 'noms' }]],
+  })
+}
+E.postes = () => {
+  const G = [['À classer', ORGA([['Conseiller technique', 2, ['CONS. TECHNIQUE'], 'À classer']])], ['Front office', ORGA([['Vendeur', 41, ['VENDEUR VN', 'COMMERCIAL']], ['Conseiller clientèle', 18], ['Réceptionnaire atelier', 9]])],
+    ['Back office', ORGA([['Mécanicien', 62, ['MECANICIEN PL']], ['Comptable', 11], ['Magasinier', 24], ['Assistante de direction', 6, [], 'Inactif']])]]
+    .map(([n, ls]) => [n, ls, [String(sommeA(ls, 'actifs'))]])
+  return pageListe({
+    nom: 'Postes', sous: 'Postes arrivés avec la paie, rangés en front ou back office.',
+    avis: avis('1 poste arrivé avec la paie n’a pas d’activité : ses employés ne comptent ni en front ni en back office.', 'Classer', ' data-choisir="0"'),
+    cols: [['Poste'], ['Employés actifs', 1], ['Noms dans le fichier de paie'], ['Statut']], recherche: 'Intitulé ou nom dans la paie', compte: '24 postes',
+    groupes: G, cellules: (p) => [`<b>${p.nom}</b>`, p.actifs, nomsPaie(p.noms, 'Nom du poste seulement'), badge(p.statut)], titre: (p) => p.nom,
+    champs: (p) => [['Intitulé', p.nom, { req: 1 }], ['Activité', p.statut === 'À classer' ? '' : G.find((g) => g[1].includes(p))[0], { type: 'radios', options: [['Front office'], ['Back office']], aide: 'Range les employés de ce poste en front ou back office dans les rapports.' }],
+      ['Noms dans le fichier de paie', p.noms, { type: 'noms' }]],
+  })
+}
+E.rubriques = () => {
+  const R = (l) => l.map(([nom, unite, mois, par, statut = 'Actif', ind]) => ({ nom, unite, mois, par, statut, ind }))
+  const G = [['Paie', R([['Absences (nb)', 'Jours', 9, null, 'Actif', 1], ['Assurance maladie', 'FCFA', 10, ['ASS. MALADIE']], ['Bonus', 'FCFA', 4, ['BONUS']], ['Brut réel', 'FCFA', 10, ['BRUT'], 'Actif', 1],
+    ['Carburant véhicule de service', 'FCFA', 0, null, 'Jamais remplie'], ['Charges patronales', 'FCFA', 10, ['ALLOC FAM', 'AT PAT', 'CF PAT', 'CNPS PAT', 'FNE'], 'Actif', 1], ['Commission', 'FCFA', 10, ['COMMISSIONS']],
+    ['Crédit téléphonique', 'FCFA', 0, null, 'Jamais remplie'], ['Frais de mission', 'FCFA', 7, ['DEPALCEMENT PRO', 'RAPPEL DEPLAC. PRO']], ['Primes sur ventes', 'FCFA', 10, ['PRIME SUR VENTES']]])],
+  ['Résultat financier', R([['CA individuel', 'FCFA', 8, 'app', 'Actif', 1], ['Marge individuelle', 'FCFA', 8, 'app', 'Actif', 1]])],
+  ['Résultat d’activité', R([['Indice de productivité', 'Nombre', 0, 'app', 'Jamais remplie'], ['Nombre de clients', 'Nombre', 7, 'app', 'Actif', 1], ['Nombre de ventes', 'Nombre', 7, 'app', 'Actif', 1]])]]
+    .map(([n, ls]) => { const j = ls.filter((r) => r.statut === 'Jamais remplie').length; return [n, ls, ['', '', '', j ? `<span class="t-att">${j} jamais remplie${j > 1 ? 's' : ''}</span>` : '']] })
+  const par = (r) => (r.par === 'app' ? '<span class="t-neutre">Saisie dans l’application</span>' : r.par ? r.par.map(CODE).join('') : '<span class="t-att">Aucune colonne de paie</span>')
+  return pageListe({
+    nom: 'Rubriques', sous: 'Rubriques de paie et d’activité suivies dans les rapports : d’où elles viennent, ce qui est rempli.', action: boutonNouveau('Nouvelle rubrique'),
+    cols: [['Rubrique'], ['Unité'], ['Mois remplis en 2026', 1], ['Alimentée par'], ['Statut']], recherche: 'Nom de la rubrique ou colonne de paie', compte: '15 rubriques',
+    groupes: G, cellules: (r) => [`<b>${r.nom}</b>`, r.unite, `${r.mois} sur 10`, par(r), badge(r.statut)], titre: (r) => r.nom, nouveau: 'Nouvelle rubrique',
+    note: '« Mois remplis » : sur les 10 mois de paie intégrés en 2026. « Modifier » ou un clic sur la ligne ouvre la fiche à droite.',
+    bloque: (i) => (lignesDe({ groupes: G })[i].ind ? 'Utilisée par les indicateurs : ne peut pas être désactivée.' : ''),
+    champs: (r) => [['Nom', r ? r.nom : '', { req: 1 }], ['Groupe', r ? G.find((g) => g[1].includes(r))[0] : 'Paie', r ? { type: 'info' } : { type: 'choix', options: ['Paie', 'Résultat financier', 'Résultat d’activité'] }],
+      ['Unité', r ? r.unite : 'FCFA', { type: 'choix', options: ['FCFA', 'Jours', 'Nombre'] }],
+      ...(!r || (r.par !== 'app') ? [['Colonnes du fichier de paie additionnées', r && r.par ? r.par : [], { type: 'noms', lib2: 'Colonne de paie à ajouter', aide: 'Une rubrique de paie se remplit à l’import : rattachez-lui ensuite ses colonnes du fichier de paie.' }]]
+        : [['Alimentée par', 'Saisie dans l’application', { type: 'info', aide: `Renseignée chaque mois dans « Renseigner des données ».` }]])],
+  })
+}
+E.correspondance = () => {
+  const C = (l, statut) => l.map(([col, rub, tot]) => ({ col, rub, tot, statut }))
+  const G = [['À traiter', C([['IND. KILOMETRIQUE', '', 412000], ['PRIME PANIER', '', 1.18e6]], 'À traiter')],
+    ['Additionnées', C([['ALLOC FAM', 'Charges patronales', 3.41e6], ['ASS. MALADIE', 'Assurance maladie', 2.2e6], ['AT PAT', 'Charges patronales', 1.02e6], ['BONUS', 'Bonus', null], ['BRUT', 'Brut réel', 61.2e6], ['CNPS PAT', 'Charges patronales', 5.9e6], ['COMMISSIONS', 'Commission', 9.3e6]], 'Additionnée')],
+    ['Ignorées', C([['NET A PAYER', '', 47.6e6], ['ACOMPTE', '', 2.1e6], ['RETENUE PRET', '', 0.86e6]], 'Ignorée')]]
+    .map(([n, ls]) => [n, ls, ['', ls.some((x) => x.tot !== null) ? ls.reduce((a, x) => a + (x.tot || 0), 0).toLocaleString('fr-FR') : '', '']])
+  return pageListe({
+    nom: 'Correspondance de la paie', sous: 'Colonnes du fichier de paie : celles additionnées dans une rubrique, celles ignorées, celles à traiter.',
+    avis: avis('2 colonnes ne sont ni additionnées ni ignorées : leur montant n’entre dans aucune rubrique.', 'Traiter', ' data-choisir="0"'),
+    cols: [['Colonne du fichier de paie'], ['Rubrique'], ['Total d’oct. 2026 (FCFA)', 1], ['Statut']], recherche: 'Colonne ou rubrique', compte: '12 colonnes',
+    groupes: G, cellules: (c) => [CODE(c.col), c.rub ? `<a href="#" data-aller="rubriques">${c.rub}</a>` : '<span class="t-neutre">—</span>', c.tot === null ? '<span class="t-neutre">Absente</span>' : c.tot.toLocaleString('fr-FR'), badge(c.statut)],
+    titre: (c) => c.col, desactiver: false,
+    note: 'Total : montant de la colonne dans la dernière paie intégrée (octobre 2026) ; « Absente » : colonne absente de ce fichier.',
+    champs: (c) => [['Colonne du fichier de paie', c.col, { type: 'info' }], ['Que faire de cette colonne ?', c.statut === 'Ignorée' ? 'Ignorer' : 'Additionner dans une rubrique', { type: 'radios', options: [['Additionner dans une rubrique'], ['Ignorer']] }],
+      ['Rubrique', c.rub, { type: 'choix', options: ['', 'Brut réel', 'Charges patronales', 'Assurance maladie', 'Bonus', 'Commission', 'Frais de mission'], aide: 'Plusieurs colonnes peuvent aller dans la même rubrique. Le choix s’applique aux prochains fichiers de paie reçus ; un fichier déjà en attente doit être renvoyé.' }]],
+  })
+}
 E.utilisateurs = () => {
-  const u = [['Administrateur RH (vous)', 'Administrateur RH', 'Toutes les données'], ['DRH', 'Lecteur global', 'Toutes les données'], ['DOP', 'Lecteur global', 'Toutes les données'],
-    ['Super administrateur', 'Super administrateur', 'Toutes les données'], ['DOP Equipment', 'Lecteur de périmètre', 'Equipment, Winpart'], ['Directeur commercial VN', 'Lecteur de périmètre', 'Commerce VN'],
-    ['Directeur technique', 'Lecteur de périmètre', 'SAV PL']]
-  const lignes = u.map(([n, r, d], i) => `<tr class="cliquable ${S.choisi === i ? 'choisi' : ''}" data-choisir="${i}" tabindex="0" aria-selected="${S.choisi === i}">
-    <td><b>${n}</b><br><span class="t-neutre">${r}</span></td><td>${d}</td><td><span class="badge ok">Actif</span></td></tr>`).join('')
-  const fiche = S.choisi === null ? '' : `<aside class="panneau fiche" aria-label="Fiche du compte"><div class="panneau-tete"><h3>${u[S.choisi][0]}</h3><button class="btn compact" data-fermer>Fermer</button></div>
-    <div class="panneau-corps"><dl><dt>Modèle</dt><dd>${u[S.choisi][1]}</dd><dt>Données visibles</dt><dd>${u[S.choisi][2]}</dd><dt>Adresse</dt><dd>compte${S.choisi}@exemple.invalid</dd><dt>Statut</dt><dd><span class="badge ok">Actif</span></dd></dl>
-    <div class="actions"><button class="btn principal">Modifier</button><button class="btn">Réinitialiser le mot de passe</button></div></div></aside>`
-  return entete({
-    titreHtml: titreSousPage('Utilisateurs', ['admin', 'Administration', 'titre-admin']),
-    sousTitre: 'Comptes de connexion : qui accède à l\'application et ce que chacun voit.', actions: '<button class="btn principal compact">Nouveau compte</button>',
-  }) + `<main class="page">` + contenu(`
-    <div class="recherche"><label class="sr" for="rech">Rechercher</label><input id="rech" type="search" placeholder="Nom, adresse ou fonction"><span class="compte-lignes">11 utilisateurs</span></div>
-    <div class="${fiche ? 'grille-2' : ''}"><div class="defile"><table class="dense">
-      <thead><tr><th>Nom</th><th>Données visibles</th><th>Statut</th></tr></thead><tbody>${lignes}</tbody></table></div>${fiche}</div>
-    <p class="note-bas">Choisir une ligne ouvre la fiche du compte à droite.</p>`, 8) + `</main>`
+  const U = [['Administrateur RH (vous)', 'Administrateur RH', 'Toutes les données', 'Administrateur RH'], ['DRH', 'Directeur des ressources humaines', 'Toutes les données', 'Lecteur global'], ['DOP', 'Directeur des opérations', 'Toutes les données', 'Lecteur global'],
+    ['Super administrateur', 'Support applicatif', 'Toutes les données', 'Super administrateur'], ['DOP Equipment', 'Directeur des opérations Equipment', 'Equipment, Winpart', 'Lecteur de périmètre'],
+    ['Directeur commercial VN', 'Directeur commercial', 'Commerce VN', 'Lecteur de périmètre'], ['Directeur technique', 'Directeur technique', 'SAV PL', 'Lecteur de périmètre'], ['Contrôleur de gestion', 'Contrôle de gestion', 'Toutes les données', 'Lecteur global', 'Inactif']]
+    .map(([nom, fn, vis, modele, statut = 'Actif']) => ({ nom, fn, vis, modele, statut }))
+  return pageListe({
+    nom: 'Utilisateurs', sous: 'Comptes de connexion : qui accède à l’application et ce que chacun voit.', action: boutonNouveau('Nouveau compte'),
+    cols: [['Nom'], ['Modèle'], ['Données visibles'], ['Statut']], recherche: 'Nom, adresse ou fonction', compte: '8 comptes',
+    lignes: U, cellules: (u) => [`<b>${u.nom}</b><br><span class="t-neutre">${u.fn}</span>`, u.modele, u.vis, badge(u.statut)], titre: (u) => u.nom, nouveau: 'Nouveau compte',
+    seule: (i) => (i === 3 ? 'Ce compte a des droits que vous n’avez pas : consultation seule.' : ''),
+    info: (i) => (i === 0 ? 'Vos propres données visibles se modifient depuis un autre compte qui gère les comptes.' : ''),
+    plus: () => '<p class="ligne-mdp"><button type="button" class="btn lien compact">Réinitialiser le mot de passe</button></p>',
+    champs: (u) => {
+      const tout = !u || u.vis === 'Toutes les données'
+      return [['Partir d’un modèle', u ? u.modele : 'Lecteur de périmètre', { type: 'radios', options: [['Lecteur global'], ['Lecteur de périmètre'], ['Administrateur RH']] }],
+        ['Nom', u ? u.nom : '', { req: 1 }], ['Adresse e-mail', u ? `${u.nom.split(' ')[0].toLowerCase()}@exemple.invalid` : '', { req: 1, type: 'courriel' }],
+        ['Fonction', u ? u.fn : '', { aide: 'La fonction est un libellé affiché ; elle ne donne aucun droit.' }],
+        ['Données visibles', '', { type: 'cases', options: [['Tout', tout], ['Equipment', !tout && /Equipment|Commerce VN|SAV/.test(u.vis)], ['Supply Chain', false], ['Winpart', !tout && /Winpart/.test(u.vis)]] }],
+        ['Permissions', '', { type: 'cases', aide: 'Cases grisées : cochez « Tout » dans les données visibles pour les accorder.', options: [['Consulter les rapports', true], ['Voir les données nominatives', tout, !tout], ['Renseigner des données', u && u.modele === 'Administrateur RH', !tout], ['Gérer les employés et la structure', u && u.modele === 'Administrateur RH', !tout], ['Gérer les comptes', u && u.modele === 'Administrateur RH', !tout]] }],
+        ['Compte', '', { type: 'cases', options: [['Compte actif', !u || u.statut === 'Actif']] }]]
+    },
+  })
 }
 
 /* ---------- Individuel (4b3bis, étude §16) ---------- */
@@ -2084,7 +2620,7 @@ E.individuel = () => {
   }).join('')
   S.mode = modeSauve
 
-  const notes = [mois.some((x) => !x.dans) ? 'Mois en gras : période choisie ; mois grisés : hors période, non comptés.' : '', C.note, !eff && S.periode === 'mois' ? `Primes : comparées à ${ml(P.du - 12)}, le même mois un an plus tôt.` : ''].filter(Boolean) // même règle que l'axe
+  const notes = [mois.some((x) => !x.dans) ? 'Mois en gras : période choisie ; mois grisés : hors période, non comptés.' : '', C.note, !eff && S.periode === 'mois' ? `Primes : comparées à ${ml(P.du - 12)}, le même mois un an plus tôt.` : '', 'Couleur seulement pour les écarts de 20 % et plus ; le détail du brut réel (▸) n’est pas recompté.'].filter(Boolean) // même règle que l'axe
   // Fiche du salarié : reprise de l'écran actuel (carte à filet marine, nom puis libellés au-dessus des valeurs), sous la phrase de contexte.
   const ident = unSeul() ? `<section class="indiv-ident" aria-label="Salarié"><span class="nom">Mballa Jean</span><dl>${[['Matricule', 'M0142'], ['Poste', 'Conseiller commercial VN'], ['Site', 'Douala'], ['Contrat', 'CDI'], ['Ancienneté', '6 ans 4 mois']].map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join('')}</dl><span class="nominatif">Consultation enregistrée (données nominatives)</span></section>` : ''
   const seg = `<div class="segments" role="group" aria-label="Valeurs affichées">${[['montants', 'Montants'], ['effectif', 'Effectif']].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${S.mode === k}">${l}</button>`).join('')}</div>`
@@ -2092,8 +2628,7 @@ E.individuel = () => {
     <p class="contexte">Chiffres de <b>${P.lib}</b>, évolution par rapport à <b>${P.cmpLib}</b>.${enAttente() ? etatCharge() : ''}</p>
     ${ident}
     <div class="tuiles kpis" style="${G.grille}">${tuiles}</div>
-    <div class="tete-tableau"><h2 class="section">Charges de personnel <button type="button" class="aide" data-aide aria-expanded="${!!S.aide}" aria-controls="aide-charges" aria-label="Aide sur ce tableau">?</button> <small>${eff ? 'Nombre de personnes payées.' : 'Montants en FCFA.'}</small></h2>${seg}</div>
-    ${S.aide ? `<p class="aide-txt" id="aide-charges">Couleur seulement pour les écarts forts (20 % et plus). Le total additionne les rubriques du tableau ; le détail du brut réel (▸) n’est pas recompté. Les rubriques hors total se règlent sur la page Données ; l’ordre des lignes se change en les glissant (⠿) ou avec les boutons ↑↓, pour tous les tableaux.</p>` : ''}
+    <div class="tete-tableau"><h2 class="section">Charges de personnel <small>${eff ? 'Nombre de personnes payées.' : 'Montants en FCFA.'}</small></h2>${seg}</div>
     ${cadre('Charges de personnel', `${tete('Rubrique', eff)}<tbody>${corps}${groupeHors}</tbody><tbody class="pied">${pied}</tbody>`)}
     <p class="apres-tableau">${notes.join(' ')}</p>
     <h2 class="section">Activité <small>Ventes et clients en nombre${S.marge === 'oui' ? ', CA et marge en FCFA' : ''}.</small></h2>
@@ -2210,17 +2745,17 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-mode],[data-brut],[data-hors],[data-monter],[data-exporter],[data-choix],[data-donnees]')
   if (!t || !t.closest('#app')) return
   const refocus = (sel) => { const b = document.querySelector(`#app ${sel}`); if (b) b.focus({ preventScroll: true }) }
-  if (t.dataset.choix) { const c = t.dataset.choix; S.choix = t.checked ? [...S.choix, c] : S.choix.filter((x) => x !== c); rendreCalme(); refocus(`[data-choix="${c}"]`); return }
+  if (t.dataset.choix) { const c = t.dataset.choix, coche = t.checked; doux(() => { S.choix = coche ? [...S.choix, c] : S.choix.filter((x) => x !== c); rendreCalme(); refocus(`[data-choix="${c}"]`) }); return }
   e.preventDefault()
-  if (t.dataset.mode) { S.mode = t.dataset.mode; rendreCalme(); refocus(`[data-mode="${S.mode}"]`); return }
-  if ('brut' in t.dataset) { S.brut = !S.brut; rendreCalme(); refocus('button[data-brut]'); return }
-  if ('hors' in t.dataset) { S.hors = !S.hors; rendreCalme(); refocus('button[data-hors]'); return }
-  if (t.dataset.monter) { const [id, s] = t.dataset.monter.split('|'); if (!deplacer(id, +s)) return; rendreCalme(); refocus(`[data-monter="${id}|${s}"]:not(:disabled)`); if (!document.activeElement.closest('#app')) refocus(`[data-monter^="${id}|"]:not(:disabled)`); return }
-  if ('exporter' in t.dataset) { S.exporte = !S.exporte; S.choix = []; rendre(); refocus('[data-exporter]'); return }
-  if (t.dataset.donnees) { const c = t.dataset.donnees, ouvre = !S.donneesG.includes(c); S.donneesG = ouvre ? [c] : []; S.glisse = ouvre ? c : null; rendreCalme(); S.glisse = null; refocus(`.g-pied [data-donnees="${c}"]`) }
+  if (t.dataset.mode) { const m = t.dataset.mode; doux(() => { S.mode = m; rendreCalme(); refocus(`[data-mode="${S.mode}"]`) }); return }
+  if ('brut' in t.dataset) { doux(() => { S.brut = !S.brut; rendreCalme(); refocus('button[data-brut]') }); return }
+  if ('hors' in t.dataset) { doux(() => { S.hors = !S.hors; rendreCalme(); refocus('button[data-hors]') }); return }
+  if (t.dataset.monter) { const [id, s] = t.dataset.monter.split('|'); doux(() => { if (!deplacer(id, +s)) return; rendreCalme(); refocus(`[data-monter="${id}|${s}"]:not(:disabled)`); if (!document.activeElement.closest('#app')) refocus(`[data-monter^="${id}|"]:not(:disabled)`) }); return }
+  if ('exporter' in t.dataset) { doux(() => { S.exporte = !S.exporte; S.choix = []; rendre(); refocus('[data-exporter]') }); return }
+  if (t.dataset.donnees) { const c = t.dataset.donnees; doux(() => { const ouvre = !S.donneesG.includes(c); S.donneesG = ouvre ? [c] : []; S.glisse = ouvre ? c : null; rendreCalme(); S.glisse = null; refocus(`.g-pied [data-donnees="${c}"]`) }) }
 })
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.donneesG.length && S.ecran === 'graphes') { const c = S.donneesG[0]; S.donneesG = []; rendreCalme(); const b = document.querySelector(`#app .g-pied [data-donnees="${c}"]`); if (b) b.focus({ preventScroll: true }); return } })
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.exporte && S.ecran === 'graphes') { S.exporte = false; S.choix = []; rendre(); const b = document.querySelector('#app [data-exporter]'); if (b) b.focus() } })
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.donneesG.length && S.ecran === 'graphes') { const c = S.donneesG[0]; doux(() => { S.donneesG = []; rendreCalme(); const b = document.querySelector(`#app .g-pied [data-donnees="${c}"]`); if (b) b.focus({ preventScroll: true }) }); return } })
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.exporte && S.ecran === 'graphes') doux(() => { S.exporte = false; S.choix = []; rendre(); const b = document.querySelector('#app [data-exporter]'); if (b) b.focus() }) })
 
 
 /* ---------- Notes de revue par écran ---------- */
@@ -2229,22 +2764,68 @@ const NOTES = {
   detail: ['budget-realise_ms', ['Titre : puce de retour « ‹ Budget réalisé » (contour, comme les boutons) puis le nom de l’indicateur, sur une ligne : on voit qu’on est dans une sous-page ; la puce ramène à Budget réalisé (aussi : onglet de la barre, retour du navigateur). Titre plus compact sur toutes les pages.', 'Sous l’en-tête, bande des 8 indicateurs (nom + valeur, ordre des cartes de Budget), l’indicateur affiché souligné en marine : un clic change d’indicateur. Mobile : la bande défile.', 'Transition : en ouvrant une carte, les cartes se contractent vers la bande, puis le reste de la page change ; retour = l’inverse. Mouvement réduit : changement direct.', 'Résumé : les trois lignes de la carte cliquée, puis tout le contenu des anciennes fenêtres de survol (comparaison, base, front / back office, contrats, calcul).', 'Graphique : le même composant que la page Graphiques (barres ou aire, année précédente en gris pointillé, objectif en marine pointillé) ; il prend la hauteur du résumé : pas d\'espace vide.', 'Répartitions en tableaux du modèle unique, deux par rang à hauteur égale à partir de 1280 px (un par rang en dessous : chiffres jamais abrégés) ; nombre impair : le dernier prend toute la largeur. Les lignes font toujours le total, avec les mêmes chiffres que le résumé ; évolution du total en pied. Ratio (CA par salarié) : pas de part, « Ensemble » = ratio global ; Part des MAD : pas de répartition par contrat. Données manquantes : « — » dans le résumé et les répartitions. En-têtes de période exacts (plus « 2026 / 2026 »). Tableau « Chiffres clés » retiré (contenu dans le résumé, gardé dans l\'export).', 'Bandeau de contexte : quand la bande des indicateurs sort de l’écran, une ligne de 40 px se colle sous la barre (indicateur, valeur, période comparée, nombre de filtres, « ↑ Haut de page ») ; les en-têtes de tableaux se collent dessous. Opaque, immobile pendant l’étirement, absent si la fenêtre fait moins de 500 px de haut. Mobile : nom, période et flèche seulement.', 'Bouton des filtres : « Afficher les filtres (n) » / « Masquer les filtres » (« Épingler » laissait croire qu’ils resteraient figés).']],
   charges: ['charges', ['Même schéma que Budget réalisé → Détail : les 6 cartes reprennent la carte validée (trois lignes fixes, chevron, « — » si absent), rangées 3 + 3 dans l’ordre de la bande ; une carte ouvre la répartition de son axe.', 'Les 4 cartes de charges ne répètent pas le même total : nombre d’éléments, site principal ou hausses / baisses, budget réalisé (« 8 sites sur 10 » quand une partie seulement a un budget ; au-delà de 100 % en rouge).', 'Marques : « — », carte non cliquable tant que la liste du client manque (raison au survol).', 'Couleur des écarts (règle de la page) : hausse de charge en rouge, baisse en vert, seulement à partir de 20 % ; en dessous, flèche et signe en gris. Effectif : neutre.', 'Sous l’évolution, 3 éléments par carte, jamais deux fois le même : la plus forte hausse ou baisse de la période (en montant, pour qu’un petit élément à +100 % ne passe pas devant un gros à −5 %), puis les 2 plus gros parmi les autres. Apport par rapport à l’écran actuel : part du total, écart en montant de la variation, hausse comme baisse, et plus de doublon. Coût par vente : indicateurs d’unités différentes, variation jugée en %. Moins de 4 éléments : tous, sans ligne « variation ».']],
   axe: ['charges', ['Sous-page au modèle du détail : « ‹ Répartition des charges » puis le nom de l’axe ; bande des 6 axes pour passer de l’un à l’autre (Marques grisée) ; bandeau de contexte au défilement ; transition depuis la carte.', 'Un seul tableau, repris de l’écran actuel (décision du 11/12) : période comparée puis période sélectionnée, chaque en-tête suivi du mois exact ; « Évolution » en montant et en % (couleur à partir de 20 %, comme les cartes) ; unité dite une fois au-dessus ; total en pied ; lignes du plus grand au plus petit.', 'Arbre : cliquer un nom ouvre la ligne (front / back office › contrat › personnes ; Types de charge : famille › rubrique › personnes). Une seule branche ouverte par niveau ; les lignes ouvertes restent figées sous l’en-tête ; un niveau à une seule valeur est sauté.', 'Personnes (droit nominatif) : dans le même tableau, mêmes colonnes ; recherche dès 10 personnes, pages de 10 à 100, « Consultation enregistrée ». Sans le droit, le dernier niveau ne s’ouvre pas (bascule « Accès nominatif »).', 'Coût par vente : tableau simple des indicateurs d’activité (CA et marge au niveau global seulement, « — » sinon : bascule « Données manquantes »).']],
-  individuel: ['individuel', ['Même en-tête et mêmes filtres que les autres pages (avec le filtre Employé) ; titre en casse de phrase. Un salarié choisi : fiche reprise de l’écran actuel, en carte à filet marine sous la phrase de contexte (nom, puis matricule, poste, site, contrat, ancienneté, libellé au-dessus de la valeur), avec « Consultation enregistrée » à droite.', '4 cartes au modèle validé (trois lignes fixes), sur un rang ; non cliquables (pas de page de détail), donc sans chevron. Fin du 2e modèle de tuile.', 'Tableau « Charges de personnel » au modèle du suivi mensuel : 12 mois en colonnes (mois de la période en gras, autres grisés et hors totaux, mois sans paie masqués avec une note), puis total période, total comparé, évolution. Rubriques et en-têtes figés au défilement. Bascule Montants / Effectif (en effectif : moyennes).', 'Hors total (B1) : dans le même tableau, juste avant le total, sur fond hachuré, groupe repliable ; jamais compté. Brut réel : ligne dépliable (4 composantes).', 'Ordre des rubriques (B6, droit de réordonner) : poignée au survol et boutons ↑ ↓ utilisables au clavier ; passer la limite de la zone hachurée sort la rubrique du total (ou l’y remet) après confirmation, effet sur tout l’historique. Sans le droit : aucune commande.', 'Couleurs : charges, hausse en rouge dès 20 % ; activité, hausse en vert dès 20 % ; en dessous, flèche et signe en gris. « — » partout pour une valeur absente (fin des « - »). La longue note du bas devient l’aide « ? » du titre ; 3 notes courtes au plus sous les tableaux.']],
+  individuel: ['individuel', ['Même en-tête et mêmes filtres que les autres pages (avec le filtre Employé) ; titre en casse de phrase. Un salarié choisi : fiche reprise de l’écran actuel, en carte à filet marine sous la phrase de contexte (nom, puis matricule, poste, site, contrat, ancienneté, libellé au-dessus de la valeur), avec « Consultation enregistrée » à droite.', '4 cartes au modèle validé (trois lignes fixes), sur un rang ; non cliquables (pas de page de détail), donc sans chevron. Fin du 2e modèle de tuile.', 'Tableau « Charges de personnel » au modèle du suivi mensuel : 12 mois en colonnes (mois de la période en gras, autres grisés et hors totaux, mois sans paie masqués avec une note), puis total période, total comparé, évolution. Rubriques et en-têtes figés au défilement. Bascule Montants / Effectif (en effectif : moyennes).', 'Hors total (B1) : dans le même tableau, juste avant le total, sur fond hachuré, groupe repliable ; jamais compté. Brut réel : ligne dépliable (4 composantes).', 'Ordre des rubriques (B6, droit de réordonner) : poignée au survol et boutons ↑ ↓ utilisables au clavier ; passer la limite de la zone hachurée sort la rubrique du total (ou l’y remet) après confirmation, effet sur tout l’historique. Sans le droit : aucune commande.', 'Couleurs : charges, hausse en rouge dès 20 % ; activité, hausse en vert dès 20 % ; en dessous, flèche et signe en gris. « — » partout pour une valeur absente (fin des « - »). Titre comme Répartition des charges (titre + unité), sans pastille « ? » ; l’aide utile passe dans la note courte sous le tableau.']],
   graphes: ['graphes', ['Groupes en bande de cartes compactes, la même que les axes de Répartition des charges : une carte par groupe (nom + nombre de graphes, groupes personnalisés « perso »), puis « Tous les groupes ». Remplace le menu déroulant.', '« Tous les groupes » : les groupes à la suite, un titre par groupe, défilement normal (fin des écrans aimantés et des points de navigation à droite).', 'Graphes 2 par rang (1 sous 1100 px) : les 15 graphes du banc (styles A sobre, B dense, C éditorial × 5 formes) repris à l’identique, en-tête compris ; chaque forme là où elle a un sens (montant en barres, répartition empilée, courbe pour productivité et OR, moyenne pour absences, clients et factures, écart seulement avec un objectif) ; doublons acceptés ; « Mon suivi » (4 graphes au plus) prend la productivité à la place du CA pour que les 15 servent.', 'Forme selon ce qu’on mesure : indicateur avec objectif (ventes, CA, marge, masse salariale) = écart à l’objectif (vert au-dessus, rouge en dessous) ; autres montants = barres N + barre jumelle N-1 ; effectif et rémunération globale = empilé ; ratios (productivité, OR) = courbe avec aire légère ; absences, clients, factures = barres + moyenne de l’année et pic dans le titre.', '« Voir les données » : le tableau glisse à côté du graphe, sur la colonne voisine (à droite, ou à gauche pour une carte de droite) ; un seul ouvert, Fermer ou Échap ; sous 1100 px il se place sous le graphe.', 'Exporter : une case sur chaque graphe, bandeau « n graphes choisis · Exporter · Annuler » (Échap annule).', 'Comparer deux sélections (R9) : sélection A pleine, B en barre jumelle marine clair (courbes pleines pour l’effectif et les ratios), année précédente masquée ; filtres « Période : 2026 », « Comparer à : sélection B » (3 traits au plus). Indicateur sans données : la carte reste, avec « Pas de données pour ces filtres » (bascule « Données manquantes »). Vue empilée (E14) : en attente du client, non ajoutée.']],
-  admin: ['admin', ['Titre et sous-titre dans la même bande que les autres pages.', 'Statuts : badge pour l\'état (Validé, Incomplet), texte simple pour « Manquant » et « En attente » : fini le triangle répété 40 fois.', 'Structure en tuiles cliquables, comme le reste ; plus de filets de couleur différents en haut des cartes.']],
-  sites: ['admin_sites', ['En-tête de tableau sans flèches de tri fantômes : seule la colonne triée l\'indique.', 'Statut en badge (Actif vert, Inactif rouge) ; « Modifier » compact en fin de ligne, toujours visible.']],
-  utilisateurs: ['admin_utilisateurs', ['Plus de panneau pointillé vide : le tableau prend toute la largeur, la fiche s\'ouvre à droite quand on choisit un compte (cliquer une ligne).', 'Un seul en-tête de tableau (plus de bandeau « UTILISATEURS » au-dessus des colonnes) ; recherche sans libellé en majuscules.']],
+  admin: ['admin', ['Moyeu : 3 cartes au modèle Carte KPI (titre et chiffre, puis deux lignes, chevron, survol filet marine) et la bande Structure ; la carte Structure mène à Sites, Services, Postes, Rubriques, Correspondance.', 'Tableau « Données de 2026 » : statuts en texte coloré sans icône (fini « ⚠ Manquant » répété), badge seulement pour l’état du mois ; choisir un mois ouvre ce mois dans Renseigner des données.']],
+  saisie: ['admin_saisie', ['Puce « ‹ Administration » à la place de « ← Retour » + fil à menu.', 'Frise des 12 mois : état en texte, sans triangle ; flèches gauche/droite au clavier ; sur mobile elle défile, mois choisi centré.', 'Groupes Paie / Pilotage / Budgets ; un seul bouton principal (la prochaine chose à faire), boutons sans flèche « → ».', 'Fichiers reçus : volet repliable ; dossier non relié : « Le dossier de paie n’est pas encore relié : utilisez l’envoi manuel. »', 'Contrôle de la paie : seul le point d’entrée « Contrôler la paie » (mois en attente) ; écran refait à part.']],
+  saisieDonnees: [null, ['Étape d’un parcours : puce « ‹ Renseigner des données » et titre « Données : mois 2026 » (fini la barre de parcours).', 'Onglets Résultats / Objectifs ; niveau de saisie en segments ; unité dite une fois ; pied Total.', '« Répartir un objectif annuel » seulement dans Objectifs.']],
+  budgets: [null, ['Même en-tête d’étape que la saisie des données.', 'Bandeau : « rien n’est enregistré avant la vérification » (le bouton dit bien « Vérifier avant d’enregistrer »).', '« Quitter sans enregistrer » au lieu de « Quitter » ; vérification : nouveaux, modifiés, effacés, totaux, contrôles, puis « Enregistrer 15 budgets ».']],
+  donnees: ['admin_donnees', ['Composant Filtres validé (puces), sans « Comparer à », à la place des listes déroulantes brutes.', 'En-têtes en casse de phrase ; colonnes exclues hachurées en gris (plus de rose) ; unité dite une fois ; pas de ligne vide en bas.']],
+  employes: ['admin_employes', ['Filtres au composant validé ; liste au modèle unique ; « Nouvel employé » à droite du titre.', 'Avis « sans service » avec « Rattacher » ; Poste et Site obligatoires marqués et contrôlés dans la fiche.']],
+  sites: ['admin_sites', ['Modèle de liste unique : groupes dépliables « Nom (n) » avec total, tri indiqué sur la seule colonne triée, « Modifier » en fin de ligne.', 'Avis établissement inconnu + « Créer le site » (fiche préremplie) ; fiche à droite, pied Désactiver | Annuler, Enregistrer ; « Quitter sans enregistrer ? » si on part avec des modifications.']],
+  services: ['admin_services', ['Même liste que Sites, groupée par département ; « Back office » en casse de phrase.', 'Avis « employés sans service » + « Rattacher » (vers Employés).']],
+  postes: ['admin_postes', ['Même liste ; groupe « À classer » en tête ; pas d’action principale (les postes naissent de la paie).', 'Avis + « Classer » ouvre directement le poste à classer.']],
+  rubriques: ['admin_rubriques', ['« Aucune colonne de paie » en texte attention, plus en badge comme un statut ; mois remplis « x sur 10 » (mois de paie intégrés).', 'Rubrique utilisée par les indicateurs : « Désactiver » grisé avec sa raison.']],
+  correspondance: ['admin_correspondance', ['Groupes À traiter / Additionnées / Ignorées ; total de la dernière paie expliqué (« Absente » au lieu de « — » muet).', 'Avis + « Traiter » ouvre la première colonne à traiter ; fiche « Que faire de cette colonne ? ».']],
+  utilisateurs: ['admin_utilisateurs', ['« Modifier » en fin de ligne comme partout ; fiche complète : modèle, identité, données visibles, permissions, compte actif.', 'Compte aux droits supérieurs : fiche en consultation seule avec sa raison.']],
 }
 const COMMUN = ['Barre d\'application : onglet actif souligné de rouge au lieu de la pastille rouge pleine (rouge réservé au bouton principal et aux alertes). Survol : filet gris à la place du filet rouge, sans fond.', 'Une seule largeur pour toute la page : la barre, le titre et le contenu partagent les mêmes bords (1440 px au plus, marges de 24 px) ; le logo s\'aligne sur le titre et les tableaux.', 'Notifications : panneau des derniers messages (non lus marqués d\'un filet rouge), « Tout marquer comme lu ». Compte : un seul bouton (initiales, nom, flèche) qui ouvre Mon profil, Préférences, Mot de passe, Se déconnecter. Fermeture par Échap ou clic à côté.', 'Fond uni derrière les données (bascule « Fond » pour comparer avec la photo actuelle).', 'Mobile : barre sur une ligne, menu repliable, filtres derrière « Filtres (n) », tuiles sur une colonne, première colonne des tableaux figée.']
 
 // Changement d'écran animé (page → sous-page : vt-aller, retour : vt-retour, dans la bande : vt-meme) ; sinon direct.
 // Couples : Budget réalisé → Détail d'un indicateur ; Répartition des charges → vue d'un axe.
 const SOUS_PAGE = { budget: 'detail', charges: 'axe' }
-function naviguer(vers, maj) {
-  const de = S.ecran, sens = SOUS_PAGE[de] === vers ? 'vt-aller' : SOUS_PAGE[vers] === de ? 'vt-retour' : de === vers && Object.values(SOUS_PAGE).includes(de) ? 'vt-meme' : ''
-  if (!sens || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { maj(); return }
+const PARENT = { detail: 'budget', axe: 'charges', saisie: 'admin', donnees: 'admin', employes: 'admin', utilisateurs: 'admin', sites: 'admin', services: 'admin', postes: 'admin', rubriques: 'admin', correspondance: 'admin', saisieDonnees: 'saisie', budgets: 'saisie' }
+// Changement dans la page : blocs nommés (classe + rang), la fiche à part ; mouvement réduit ou API absente : direct.
+function nommerBlocs() {
+  const n = {}, nommer = (el, nom, cl) => { el.style.viewTransitionName = nom; el.style.viewTransitionClass = cl; el.dataset.vt = '' }
+  const barre = $('#app > .barre'), tiroir = $('#app > nav.tiroir.ouvert'), ent = $('#app > .entete')
+  if (barre) nommer(barre, 'b-barre', 'haut')
+  if (tiroir) nommer(tiroir, 'b-tiroir', 'tiroir')
+  if (ent) nommer(ent, 'b-entete', 'bloc')
+  document.querySelectorAll('#app .deroulant').forEach((el) => nommer(el, 'b-pop-' + el.id, 'pop'))
+  document.querySelectorAll('#app main > *, #app main > * > .liste-admin, #app main > * > .fiche-admin, #app main .charge > *').forEach((el) => {
+    if (el.matches('.charge, script') || el.querySelector(':scope > .liste-admin')) return // conteneur liste + fiche : on nomme ses deux blocs
+    const fiche = el.matches('.fiche-admin'), k = fiche ? 'fiche' : (el.classList[0] || el.tagName.toLowerCase()) + '-' + (n[el.classList[0] || el.tagName] = (n[el.classList[0] || el.tagName] || 0) + 1)
+    nommer(el, 'b-' + k, fiche ? 'fiche' : 'bloc')
+  })
+}
+// Après la transition en cours (défilement doux qui suit une ouverture) ; sinon tout de suite.
+const apresDoux = (f) => (doux.vt ? doux.vt.finished.finally(f) : f())
+function doux(maj) {
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { maj(); return }
+  const h = document.documentElement; nommerBlocs(); h.classList.add('vt-doux')
+  const vt = doux.vt = document.startViewTransition(() => { maj(); nommerBlocs() }); vt.ready.catch(() => {}) // transition sautée (clic rapide) : changement direct
+  vt.finished.finally(() => {
+    if (doux.vt !== vt) return // une transition suivante a pris la main : ses noms restent
+    doux.vt = null; h.classList.remove('vt-doux')
+    document.querySelectorAll('[data-vt]').forEach((el) => { el.style.viewTransitionName = ''; el.style.viewTransitionClass = ''; delete el.dataset.vt })
+  })
+}
+function naviguer(vers, maj, force = '') {
+  const de = S.ecran, sens = force || (PARENT[vers] === de ? 'vt-aller' : PARENT[de] === vers ? 'vt-retour' : de === vers && Object.values(SOUS_PAGE).includes(de) ? 'vt-meme' : ADMIN.includes(de) && ADMIN.includes(vers) && de !== vers ? 'vt-meme' : '')
+  if (!sens || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { maj(); return Promise.resolve() }
   const h = document.documentElement; h.classList.add(sens)
-  document.startViewTransition(maj).finished.finally(() => h.classList.remove(sens))
+  const vt = document.startViewTransition(maj); vt.ready.catch(() => {})
+  const fin = () => h.classList.remove(sens)
+  return vt.finished.then(fin, fin)
+}
+function allerEcran(vers, { avant, apres, sens } = {}) { // passage d'un écran à l'autre dans l'appli (liens, guide) ; le banc de la maquette change d'écran directement
+  return naviguer(vers, () => {
+    if (avant) avant()
+    S.ecran = vers; S.menu = false; S.pop = null; S.choisi = null; S.verif = false; ficheSale = false
+    const r = document.querySelector(`input[name=ecran][value=${vers}]`); if (r) r.checked = true
+    rendre(); if (apres) apres()
+  }, sens)
 }
 
 const FL = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d < 0 ? 'M10 3.5 5.5 8l4.5 4.5' : 'M6 3.5 10.5 8 6 12.5'}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`
@@ -2296,7 +2877,9 @@ function equiperDefilement() { // zone défilante (§11) : enveloppe, ombres, fl
     const maj = () => {
       z.style.setProperty('--zd-haut', t ? t.offsetHeight + 'px' : '0px')
       z.style.setProperty('--zd-bas', y && p ? p.offsetHeight + 'px' : '0px')
-      z.style.setProperty('--zd-gauche', !y && c && getComputedStyle(c).position === 'sticky' ? c.offsetWidth + 'px' : '0px')
+      // ombre de début : après la dernière colonne figée à gauche (une ou plusieurs)
+      const figees = !y && c ? [...c.parentElement.children].filter((d) => { const st = getComputedStyle(d); return st.position === 'sticky' && st.left !== 'auto' }) : []
+      z.style.setProperty('--zd-gauche', Math.max(0, ...figees.map((d) => parseFloat(getComputedStyle(d).left) + d.offsetWidth)) + 'px')
       const tb = s.querySelector('table'), large = !y && (tb ? tb.offsetWidth > z.clientWidth + 1 : s.scrollWidth > s.clientWidth + 1)
       z.classList.toggle('zd-plat', !y && !large && s.matches('.defile') && !s.closest('.mobile'))
       if (propre || !s.matches('.defile')) return
@@ -2308,7 +2891,7 @@ function equiperDefilement() { // zone défilante (§11) : enveloppe, ombres, fl
     // un nouveau geste lancé au bout (pause de 200 ms) fait défiler la page, comme les sections de l'appli.
     let dernier = -1e9, interne = false
     const corps = s.querySelector('tbody')
-    const etirer = elastique(s, y ? 'y' : 'x', () => y ? (corps ? [corps] : []) : s.querySelector('table') ? [...s.querySelectorAll('tr > :not(:first-child)')] : [...s.children]) // 1re colonne figée : jamais étirée
+    const etirer = elastique(s, y ? 'y' : 'x', () => y ? (corps ? [corps] : []) : s.querySelector('table') ? [...s.querySelectorAll('tr > :not(:first-child)')].filter((d) => { if (!d.matches('.fg')) return true; const st = getComputedStyle(d); return st.position !== 'sticky' || st.left === 'auto' }) : [...s.children]) // colonnes figées (1re, ou .fg de la feuille Données) : jamais étirées
     s.addEventListener('wheel', (e) => {
       if (e.ctrlKey) return
       const ax = Math.abs(e.deltaX) > Math.abs(e.deltaY), d = y ? (ax ? 0 : e.deltaY) : (ax ? e.deltaX : e.shiftKey ? e.deltaY : 0)
@@ -2361,6 +2944,11 @@ document.addEventListener('click', (e) => { // « Haut de page » : retour en ha
   const h1 = document.querySelector('#app h1'); if (h1) { h1.tabIndex = -1; h1.focus({ preventScroll: true }) }
   PAGE().scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 })
+function figerFeuille() { // feuille Données : chaque colonne figée se cale sur la largeur réelle de celles qui la précèdent
+  const t = document.querySelector('#app .t-feuille'); if (!t) return
+  const th = [...t.querySelectorAll('thead th.fg')]; let g = 0
+  th.forEach((c, i) => { const fixe = getComputedStyle(c).position === 'sticky' && !(document.querySelector('#ecran.mobile') && i < 3); t.style.setProperty(`--g${i + 1}`, (fixe ? g : 0) + 'px'); if (fixe) g += c.getBoundingClientRect().width })
+}
 function rendre() {
   const app = $('#app')
   $('#ecran').className = 'ecran' + (S.largeur === 'mobile' || innerWidth <= 720 ? ' mobile' : '')
@@ -2371,6 +2959,14 @@ function rendre() {
   figerOuvertes()
   equiperContexte()
   apercuFiltres()
+  figerFeuille()
+  if (S.arrive && ADMIN.includes(S.ecran)) {
+    let t = 0
+    app.querySelectorAll('main .kpi, main .liens-structure li').forEach((el) => { el.classList.add('arrive-bloc'); el.style.setProperty('--d', `${t}ms`); t += 30 })
+    app.querySelectorAll('main table.dense > tbody > tr').forEach((el) => { el.classList.add('arrive-bloc'); el.style.setProperty('--d', `${Math.min(t, 440)}ms`); t += 50 })
+  }
+  const fm = document.querySelector('.frise [aria-current]') // frise des mois qui défile (mobile) : mois choisi centré
+  if (fm) { const b = fm.closest('.frise'); b.scrollLeft += fm.getBoundingClientRect().left - b.getBoundingClientRect().left - (b.clientWidth - fm.offsetWidth) / 2 }
   const c = document.querySelector('.bande [aria-current]') // bande qui défile (mobile) : indicateur choisi centré
   if (c) { const b = c.parentElement; b.scrollLeft += c.getBoundingClientRect().left - b.getBoundingClientRect().left - (b.clientWidth - c.offsetWidth) / 2 }
   const [img, points] = NOTES[S.ecran] || [null, []]
@@ -2383,41 +2979,69 @@ document.addEventListener('change', (e) => {
   const { name, value } = e.target
   if (name === 'cherche') return
   if (name === 'parPage' || name === 'nominatif') { S.page = 0; if (name === 'nominatif') S.ouvert = [] }
-  if (name in S) { S[name] = value; S.menu = false; S.pop = null; S.filtres = false; if (name === 'ecran') S.choisi = null; rendre() }
+  if (e.target.closest('.fiche-admin')) { ficheSale = true; return }
+  if (name in S) { S[name] = value; S.menu = false; S.pop = null; S.filtres = false; if (name === 'ecran') { S.choisi = null; S.verif = false; ficheSale = false } rendre(); if (name === 'ecran') reperesPage() }
+})
+document.addEventListener('input', (e) => { if (e.target.closest && e.target.closest('.fiche-admin')) ficheSale = true })
+document.addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('details.volet-fichiers')) S.volet = e.target.open }, true)
+document.addEventListener('keydown', (e) => { // frise des mois : flèches gauche / droite
+  const b = e.target.closest && e.target.closest('.frise [data-mois]')
+  if (!b || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return
+  e.preventDefault(); doux(() => { S.mois = (S.mois + (e.key === 'ArrowRight' ? 1 : 11)) % 12; rendre(); $(`.frise [data-mois="${S.mois}"]`).focus() })
 })
 document.addEventListener('pointerover', (e) => { const z = document.querySelector('.fz.esc'); if (z && !z.contains(e.target)) z.classList.remove('esc') })
 document.addEventListener('focusin', (e) => { const z = document.querySelector('.fz.esc'); if (z && !z.contains(e.target)) z.classList.remove('esc') })
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-apercu]')) { document.body.classList.toggle('apercu-reel'); window.scrollTo(0, 0); return }
   const pop = e.target.closest('[data-pop]')
-  if (pop) { S.pop = S.pop === pop.dataset.pop ? null : pop.dataset.pop; rendre(); const d = document.querySelector('.deroulant a, .deroulant button'); if (d && S.pop) d.focus(); else $(`[data-pop=${pop.dataset.pop}]`).focus(); return }
-  if (S.pop && !e.target.closest('.deroulant')) { S.pop = null; rendre() }
+  if (pop) { const k = pop.dataset.pop; doux(() => { S.pop = S.pop === k ? null : k; rendre(); const d = document.querySelector('.deroulant a, .deroulant button'); if (d && S.pop) d.focus(); else $(`[data-pop=${k}]`).focus() }); return }
+  if (S.pop && !e.target.closest('.deroulant')) doux(() => { S.pop = null; rendre() })
   const sim = e.target.closest('[data-simuler]'); if (sim) { simuler(sim.dataset.simuler); return }
-  const t = e.target.closest('[data-kpi],[data-aller],[data-menu],[data-filtres],[data-replier],[data-onglet],[data-choisir],[data-fermer],[data-avant],[data-ouvrir],[data-page],[data-aide]')
+  const ad = e.target.closest('[data-mois]:not([data-aller]),[data-grp],[data-songlet]:not([data-aller]),[data-niveau],[data-verif],[data-garde],[data-nouveau]')
+  if (ad) {
+    e.preventDefault(); const d = ad.dataset
+    if (d.mois) doux(() => { S.mois = +d.mois; rendre(); $(`.frise [data-mois="${S.mois}"]`).focus({ preventScroll: true }) })
+    else if (d.grp) doux(() => { S.fermes = S.fermes.includes(d.grp) ? S.fermes.filter((x) => x !== d.grp) : [...S.fermes, d.grp]; rendre(); $(`[data-grp="${d.grp}"]`).focus({ preventScroll: true }) })
+    else if (d.songlet) doux(() => { S.songlet = d.songlet; rendre(); $(`[data-songlet="${S.songlet}"]`).focus({ preventScroll: true }) })
+    else if (d.niveau) doux(() => { S.niveau = d.niveau; rendre(); $(`[data-niveau="${S.niveau}"]`).focus({ preventScroll: true }) })
+    else if (d.verif) doux(() => { S.verif = d.verif === '1'; rendre(); $('#app').scrollTop = 0; const b = $(S.verif ? '.pied-actions .principal' : '[data-verif="1"]'); if (b) b.focus({ preventScroll: true }) })
+    else if (d.garde === 'rester') { ad.closest('.garde').hidden = true; const c = $('.fiche-admin input, .fiche-admin select'); if (c) c.focus() }
+    else if (d.garde === 'quitter') { ficheSale = false; const v = gardeVers; gardeVers = null; if (v.i === null) fermerFiche(true); else choisir(v.i, v.pre) }
+    else if ('nouveau' in d) choisir(-1, d.nouveau || null)
+    return
+  }
+  const t = e.target.closest('[data-maquette],[data-kpi],[data-aller],[data-menu],[data-filtres],[data-replier],[data-onglet],[data-choisir],[data-fermer],[data-avant],[data-ouvrir],[data-page],[data-aide]')
   if (!t) return
   e.preventDefault()
+  if (t.dataset.maquette) { // Maquette seulement : dit ce que fera l'appli
+    document.querySelector('.toast-maquette')?.remove(); clearTimeout(window.toastT)
+    const d = document.createElement('div'); d.className = 'toast-maquette'; d.setAttribute('role', 'status'); d.textContent = t.dataset.maquette
+    document.body.append(d); window.toastT = setTimeout(() => { d.classList.add('sort'); setTimeout(() => d.remove(), 150) }, 4000); return
+  }
   if (t.dataset.aller) {
     const vers = t.dataset.aller, kpi = t.dataset.kpi, dansBande = !!t.closest('.bande'); if (!E[vers]) return
     const axe = t.dataset.axe, groupe = t.dataset.groupe
-    naviguer(vers, () => {
-      if (kpi) S.onglet = kpi
-      if (groupe) S.groupe = groupe
-      if (axe) { S.axe = axe; S.ouvert = []; S.page = 0; S.cherche = '' }
-      S.ecran = vers; S.menu = false; S.pop = null; S.choisi = null; const r = document.querySelector(`input[name=ecran][value=${S.ecran}]`); if (r) r.checked = true; rendre()
-      if (!dansBande) $('#app').scrollTop = 0
-      if (dansBande) document.querySelector('.bande [aria-current]').focus({ preventScroll: true })
-    })
+    allerEcran(vers, {
+      avant: () => {
+        if (kpi) S.onglet = kpi
+        if (t.dataset.mois) S.mois = +t.dataset.mois
+        if (t.dataset.songlet) S.songlet = t.dataset.songlet
+        if (groupe) S.groupe = groupe
+        if (axe) { S.axe = axe; S.ouvert = []; S.page = 0; S.cherche = '' }
+      },
+      apres: () => { if (dansBande) document.querySelector('.bande [aria-current]').focus({ preventScroll: true }); else $('#app').scrollTop = 0 },
+    }).then(() => reperesPage())
     return
   }
-  if (t.dataset.ouvrir) { ouvrir(t.dataset.ouvrir); return }
-  if (t.dataset.page) { S.page += +t.dataset.page; rendreCalme(); const b = document.querySelector(`#app [data-page="${t.dataset.page}"]`); if (b && !b.disabled) b.focus({ preventScroll: true }); return }
-  if ('menu' in t.dataset) { S.menu = !S.menu; rendre(); $('[data-menu]').focus(); return }
-  if ('replier' in t.dataset) { S.replie = !S.replie; rendre(); return }
-  if ('aide' in t.dataset) { S.aide = !S.aide; rendre(); return }
-  if ('filtres' in t.dataset) { S.filtres = !S.filtres; rendre(); return }
-  if (t.dataset.onglet) { S.onglet = t.dataset.onglet; rendre(); $(`[data-onglet=${S.onglet}]`).focus(); return }
-  if (t.dataset.choisir) { S.choisi = +t.dataset.choisir; rendre(); return }
-  if ('fermer' in t.dataset) { S.choisi = null; rendre(); return }
+  if (t.dataset.ouvrir) { const k = t.dataset.ouvrir; doux(() => ouvrir(k)); return }
+  if (t.dataset.page) { const p = t.dataset.page; doux(() => { S.page += +p; rendreCalme(); const b = document.querySelector(`#app [data-page="${p}"]`); if (b && !b.disabled) b.focus({ preventScroll: true }) }); return }
+  if ('menu' in t.dataset) { doux(() => { S.menu = !S.menu; rendre(); $('[data-menu]').focus() }); return }
+  if ('replier' in t.dataset) { doux(() => { S.replie = !S.replie; rendre(); $('[data-replier]').focus({ preventScroll: true }) }); return }
+  if ('aide' in t.dataset) { doux(() => { S.aide = !S.aide; rendre(); $('[data-aide]').focus({ preventScroll: true }) }); return }
+  if ('filtres' in t.dataset) { doux(() => { S.filtres = !S.filtres; rendre(); $('[data-filtres]').focus({ preventScroll: true }) }); return }
+  if (t.dataset.onglet) { const o = t.dataset.onglet; doux(() => { S.onglet = o; rendre(); $(`[data-onglet=${S.onglet}]`).focus() }); return }
+  if (t.dataset.choisir) { choisir(+t.dataset.choisir); return }
+  if ('fermer' in t.dataset) { fermerFiche(); return }
   if (t.dataset.avant) {
     const f = t.dataset.avant.endsWith('-390') ? t.dataset.avant : `${t.dataset.avant}-1440`
     $('#avant-corps').innerHTML = `<img src="avant/${f}.jpg" alt="Capture de l'écran actuel">`
@@ -2425,15 +3049,16 @@ document.addEventListener('click', (e) => {
   }
 })
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && S.menu) { S.menu = false; rendre(); $('[data-menu]').focus(); return }
-  if (e.key === 'Escape' && S.pop) { const k = S.pop; S.pop = null; rendre(); $(`[data-pop=${k}]`).focus(); return }
+  if (e.key === 'Escape' && S.menu) { doux(() => { S.menu = false; rendre(); $('[data-menu]').focus() }); return }
+  if (e.key === 'Escape' && S.pop) { const k = S.pop; doux(() => { S.pop = null; rendre(); $(`[data-pop=${k}]`).focus() }); return }
   if (e.key === 'Escape') { const z = document.querySelector('.fz.replie'); if (z) z.classList.add('esc') }
   const tr = e.target.closest && e.target.closest('[data-choisir]')
-  if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); S.choisi = +tr.dataset.choisir; rendre(); $(`[data-choisir="${S.choisi}"]`).focus() }
+  if (tr && tr.tagName === 'TR' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choisir(+tr.dataset.choisir) }
   const tab = e.target.closest && e.target.closest('[role=tab]')
+  if (tab && tab.dataset.songlet && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { doux(() => { S.songlet = S.songlet === 'objectifs' ? 'resultats' : 'objectifs'; rendre(); $(`[data-songlet="${S.songlet}"]`).focus() }); return }
   if (tab && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
     const tabs = [...document.querySelectorAll('[role=tab]')]; const i = tabs.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : -1)
-    const n = tabs[(i + tabs.length) % tabs.length]; S.onglet = n.dataset.onglet; rendre(); $(`[data-onglet=${S.onglet}]`).focus()
+    const o = tabs[(i + tabs.length) % tabs.length].dataset.onglet; doux(() => { S.onglet = o; rendre(); $(`[data-onglet=${S.onglet}]`).focus() })
   }
 })
 $('#avant-fermer').addEventListener('click', () => $('#avant').close())
@@ -2462,7 +3087,7 @@ function ouvrir(cle) {
   while (n && !(n.classList.contains('ligne') && +n.dataset.d <= niv)) { fin = n; n = n.nextElementSibling }
   const bas = page.getBoundingClientRect().bottom - 16, haut = r.getBoundingClientRect().top - (+r.dataset.top || 0) - page.getBoundingClientRect().top
   const manque = Math.min(fin.getBoundingClientRect().bottom - bas, haut)
-  if (manque > 0) page.scrollBy({ top: manque, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  if (manque > 0) apresDoux(() => page.scrollBy({ top: manque, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
 }
 // Lignes ouvertes figées sous l'en-tête du tableau (bureau : en-tête collé à la barre), empilées dans l'ordre.
 // useLignesFigees.ts : les trois premières lignes ouvertes restent collées sous l'en-tête, l'une sous l'autre ; « collee » quand elles ont quitté leur place.
@@ -2497,7 +3122,307 @@ document.addEventListener('input', (e) => {
   const i = document.querySelector('#app input[name=cherche]'); if (i) { i.focus({ preventScroll: true }); i.setSelectionRange(pos, pos) }
   const b = document.querySelector('#app .liste-titre strong'); $('#annonce').textContent = S.cherche ? `${document.querySelectorAll('#app tr.pers .pers-mat').length} personne(s) affichée(s)` : (b ? b.textContent : '')
 })
+/* ---------- Guide utilisateur (docs/etude-guide-utilisateur.md) ----------
+   Accueil à la 1re connexion, visite par profil, tutoriels courts, menu Aide. Contenu dans VISITES et TUTOS ; le moteur ne connaît aucun écran.
+   Maquette : mémoire par profil dans localStorage (dans l'appli : PreferenceUtilisateur, côté serveur). ?sansguide : pas d'accueil automatique (tests). */
+const PROFILS = {
+  admin: { nom: 'Administrateur RH', init: 'AR', mail: 'admin.rh@exemple.invalid',
+    accueil: 'Vous préparez les données de chaque mois et lisez les rapports.' },
+  global: { nom: 'Directrice RH', init: 'DR', mail: 'drh@exemple.invalid',
+    accueil: 'Vous lisez les rapports de toute l’entreprise.' },
+  perimetre: { nom: 'Directeur technique', init: 'DT', mail: 'dir.technique@exemple.invalid',
+    accueil: 'Vous lisez les rapports de votre direction, SAV PL.' },
+}
+const navProfil = () => NAV.filter(([k]) => !(k === 'admin' && S.profil !== 'admin') && !(k === 'individuel' && S.profil === 'perimetre'))
+const ecranPermis = (e) => (ADMIN.includes(e) ? S.profil === 'admin' : e === 'individuel' ? S.profil !== 'perimetre' : true)
+
+// Écriture des bulles (étude §10.3) : titre à l'impératif, 2 phrases au plus, exemple tiré des chiffres affichés, une puce au plus. Une page = un chapitre.
+// Visite construite page par page (validation de l'utilisateur à chaque page). Une page = un chapitre : ses rubriques, racontées par un exemple.
+const CH_BUDGET = { chap: 'Budget réalisé', ecran: 'budget', scenario: 'vous voulez savoir comment février s’est passé par rapport à janvier.', etapes: [
+  { cible: '.fz-tete', mobile: '[data-filtres]', titre: 'Choisissez la période',
+    texte: (p, m) => (m ? 'Touchez <b>Filtres</b> : choisissez le mois à analyser, celui auquel le comparer et, si besoin, un site, un service ou une catégorie de personnel. Ici, février comparé à janvier.' : 'Indiquez le mois à analyser, puis celui auquel le comparer. Ici, février comparé à janvier.'),
+    puces: (p) => (p === 'perimetre' ? ['Vos chiffres sont déjà limités à votre direction, <b>SAV PL</b>.'] : null) },
+  { bureau: true, ouvrir: true, cible: '#fz-grille', titre: 'Affinez si besoin', exemple: 'ici, 6 filtres sont déjà appliqués, dont les sites de Douala et Yaoundé.',
+    texte: 'Survolez la barre ou cliquez sur <b>Afficher les filtres</b> : les autres apparaissent. Ciblez un site, un service ou une catégorie de personnel.',
+    puces: ['Chaque choix s’applique à <b>toute la page</b>.'] },
+  { cible: '.tuiles.kpis', titre: 'Repérez ce qui bouge', exemple: 'la masse salariale a augmenté de 0,2 % ; cliquez sur sa carte pour voir d’où vient la hausse.',
+    texte: 'Chaque carte montre le chiffre de février et, le plus souvent, sa variation depuis janvier. Pour comprendre un chiffre, <b>cliquez sur sa carte</b>.' },
+  { cible: 'main .defile', titre: 'Vérifiez mois par mois', exemple: 'vous retrouvez la masse salariale de janvier puis de février, et son évolution, +0,2 %, en bas de colonne.',
+    texte: 'Le tableau donne chaque indicateur mois après mois. En bas, le <b>total</b> de la période et son <b>évolution</b> par rapport à janvier.' }] }
+const CH_GRAPHES = { chap: 'Graphes', ecran: 'graphes', scenario: 'vous préparez le comité de direction et devez montrer la masse salariale de l’année.', etapes: [
+  { cible: '.fz-tete', mobile: '[data-filtres]', titre: 'Vérifiez la période',
+    texte: 'Mêmes filtres que sur Budget réalisé, toujours actifs. Ce qui change : la période est l’année, 2026 mois par mois, comparée à 2025.' },
+  { cible: '.bande', titre: 'Choisissez un thème', exemple: 'la masse salariale est dans le groupe « Effectif et masse salariale ».',
+    texte: 'Les graphes sont rangés par groupe. <b>Mon suivi</b> réunit ceux que vous choisissez avec Personnaliser.' },
+  { cible: '.gm.panneau', titre: 'Lisez l’année', exemple: 'en mars, la masse salariale atteint 92,8 M, juste au-dessus de l’objectif de 92 M.',
+    texte: 'En haut, le dernier mois et son écart sur un an ; en dessous, 2026 à côté de 2025 et le trait de l’objectif. <b>Survolez</b> un mois pour ses chiffres.',
+    puces: ['<b>Voir les données</b> affiche les mêmes chiffres en tableau.'] },
+  { cible: '[data-exporter]', titre: 'Exportez vos graphes', exemple: 'vous cochez la masse salariale et l’effectif, puis les exportez ensemble.',
+    texte: 'Cliquez sur <b>Exporter</b>, cochez les graphes voulus, puis exportez-les en une seule fois.' }] }
+const CH_CHARGES = { chap: 'Répartition des charges', ecran: 'charges', scenario: 'les charges de personnel ont baissé de 2,1 % en février ; vous cherchez d’où vient la baisse.', etapes: [
+  { cible: '.tuiles.kpis', titre: 'Choisissez un angle',
+    texte: 'Chaque carte répartit les charges de février d’une façon : par type de charge, par site, par service… avec le total et son <b>évolution</b> depuis janvier.' },
+  { cible: '.tuiles.kpis .kpi', titre: 'Trouvez ce qui baisse', exemple: 'les primes sur ventes reculent de 17,6 % : c’est la plus forte baisse.',
+    texte: 'Sous le total, les plus gros montants, puis la <b>plus forte baisse</b>. En bas, le budget réalisé du mois.',
+    puces: (p) => (p === 'perimetre' ? ['Vous voyez les totaux de <b>SAV PL</b>, sans le détail par salarié.'] : null) },
+  { cible: '.tuiles.kpis .kpi:nth-child(2)', titre: 'Voyez par site', exemple: 'Douala recule de 4,3 % : la baisse vient surtout de ce site.',
+    texte: 'Même lecture, site par site. Pour la liste complète, <b>cliquez sur la carte</b>.' }] }
+const CH_INDIVIDUEL = { chap: 'Individuel', ecran: 'individuel', scenario: 'les charges de Mballa Jean ont baissé en février ; vous voulez savoir pourquoi.', etapes: [
+  { prep: () => { S.employe = 'un' }, ouvrir: true, cible: '.fz .ch[title^="Employé"]', mobile: '[data-filtres]', titre: 'Choisissez un salarié',
+    texte: 'Mêmes filtres que sur les autres pages, avec un de plus : <b>Employé</b>. Sans nom, vous voyez le groupe filtré ; avec un nom, ce salarié seul.' },
+  { cible: '.indiv-ident', titre: 'Vérifiez la fiche', exemple: 'Mballa Jean, conseiller commercial VN à Douala, en CDI depuis 6 ans.',
+    texte: 'Matricule, poste, site, contrat et ancienneté : assurez-vous que c’est la bonne personne.',
+    puces: ['Chaque consultation d’un salarié est <b>enregistrée</b>.'] },
+  { cible: '.tuiles.kpis', titre: 'Repérez ce qui bouge', exemple: 'ses charges passent à 641 K FCFA, en baisse de 1,4 % depuis janvier.',
+    texte: 'Les mêmes cartes que pour un groupe : charges, brut réel, hors total, ventes. Le détail est dans le tableau, juste en dessous.' },
+  { cible: '.page.indiv .vue-appli', titre: 'Trouvez la rubrique', exemple: 'le brut réel baisse de 3,4 K et les charges patronales de 3,2 K : l’essentiel de la baisse.',
+    texte: 'Une ligne par rubrique, mois par mois. <b>Brut réel</b> s’ouvre sur ses composantes ; le groupe hachuré, <b>hors total</b>, ne compte pas.' }] }
+const CH_ADMIN = { chap: 'Administration', ecran: 'admin', scenario: 'vous faites le point sur ce qui reste à faire avant de valider les mois.', etapes: [
+  { cible: '.admin-cartes', titre: 'Voyez ce qui reste à faire',
+    texte: 'Une carte par tâche : données des mois, employés, comptes ; ici, la paie de novembre est <b>en attente</b> et 3 employés n’ont pas de service. <b>Cliquez sur une carte</b> pour ouvrir sa page.' },
+  { cible: '.bande-structure', titre: 'Tenez la structure à jour', exemple: 'un poste reste à classer et deux codes de paie sont à rattacher.',
+    texte: 'Sites, services, postes, rubriques et correspondance de la paie : les filtres et les répartitions en dépendent. Ce qui attend une action est signalé à côté du nombre, par exemple « 1 à classer ».' },
+  { cible: '.t-mois', titre: 'Suivez chaque mois', exemple: 'mars est incomplet : ses résultats financiers et ses objectifs ne sont saisis qu’en partie.',
+    texte: 'Une ligne par mois, une colonne par source de données, puis l’<b>état</b> du mois. <b>Cliquez sur un mois</b> pour compléter ses données.' }] }
+const chapitre = (c) => c.etapes.map((e) => ({ ecran: c.ecran, chap: c.chap, scenario: c.scenario, ...e }))
+const VISITE_RAPPORTS = [CH_BUDGET, CH_GRAPHES, CH_CHARGES, CH_INDIVIDUEL].flatMap(chapitre)
+const VISITES = { admin: [...VISITE_RAPPORTS, ...chapitre(CH_ADMIN)], global: VISITE_RAPPORTS, perimetre: VISITE_RAPPORTS }
+const REPERES = {} // repères des autres pages : retirés en attendant leur chapitre
+const TOUS = ['admin', 'global', 'perimetre']
+const TUTOS = []
+const ECRAN_AIDE = {
+  budget: 'Les indicateurs de la période choisie et leur évolution, puis le suivi mois par mois.',
+  detail: 'Un indicateur en détail : résumé, graphe mensuel et répartitions.',
+  graphes: 'Les graphes mensuels de l’année, par groupe ; plusieurs peuvent s’exporter ensemble.',
+  charges: 'Les charges de personnel ; chaque carte ouvre sa répartition par site, service ou poste.',
+  axe: 'Une charge répartie ligne par ligne ; une ligne s’ouvre sur la suivante.',
+  individuel: 'Les charges rubrique par rubrique, pour un groupe ou un salarié.',
+  admin: 'Ce qui reste à faire : mois à compléter, employés, comptes et structure.',
+  saisie: 'L’état des données d’un mois et ce qu’il reste à renseigner.',
+  saisieDonnees: 'La saisie des résultats ou des objectifs du mois, par site ou par service.',
+  budgets: 'La saisie des budgets du mois, vérifiés avant l’enregistrement.',
+  donnees: 'Toutes les lignes importées et saisies, mois par mois.',
+  employes: 'Les salariés venus de la paie et leur rattachement : site, service et poste. Ceux à classer sont signalés.',
+  sites: 'Les sites de l’entreprise ; chaque ligne de paie se rattache à un site.',
+  services: 'Les services et leur site ; ils servent aux filtres et aux répartitions.',
+  postes: 'Les postes des salariés ; ils servent à la répartition par poste.',
+  rubriques: 'Les rubriques de paie et la charge à laquelle chacune se rattache.',
+  correspondance: 'La correspondance entre les codes du fichier de paie et les rubriques de l’appli.',
+  utilisateurs: 'Les comptes : modèle (administrateur ou lecteur) et données visibles de chacun.',
+}
+const NOM_ECRAN = { budget: 'Budget réalisé', graphes: 'Graphes', individuel: 'Individuel', saisie: 'Renseigner des données', budgets: 'Budgets', utilisateurs: 'Utilisateurs' }
+
+const GUIDE_V = 1
+const cleGuide = () => `maquette-guide-${S.profil}`
+const memGuide = () => { try { return JSON.parse(localStorage.getItem(cleGuide())) || {} } catch { return {} } }
+const ecrireGuide = (o) => { try { localStorage.setItem(cleGuide(), JSON.stringify({ ...memGuide(), ...o, v: GUIDE_V })) } catch { /* mode privé : rien */ } }
+const visiteFaite = () => { const m = memGuide(); return m.etat === 'fait' && m.v === GUIDE_V }
+const etapesVisite = () => VISITES[S.profil].filter((e) => (!e.ecran || ecranPermis(e.ecran)) && !(e.bureau && $('#ecran').classList.contains('mobile'))) // écran non permis, étape propre au bureau sur mobile : retirées d'avance
+const dureeVisite = (n) => { const m = Math.max(1, Math.round(n / 5)); return `${m === 1 ? 'une minute' : `${m} minutes`}` }
+const txt = (v) => (typeof v === 'function' ? v(S.profil, $('#ecran').classList.contains('mobile')) : v)
+const fermerApercu = () => document.querySelectorAll('#app .fz.apercu').forEach((f) => f.classList.toggle('apercu', false))
+const corpsEtape = (e) => { const pu = txt(e.puces); return `<p id="gb-texte">${txt(e.texte)}</p>${pu ? `<ul class="gb-puces" id="gb-puces">${pu.map((p) => `<li>${p}</li>`).join('')}</ul>` : ''}` }
+const enListe = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} et ${l[l.length - 1]}` : l.join(''))
+const chapitres = (l) => [...new Set(l.map((e) => e.chap).filter(Boolean))]
+const points = (i, n) => (n > 1 ? `<span class="gb-points" aria-hidden="true">${Array.from({ length: n }, (_, k) => `<i${k <= i ? ' class="on"' : ''}></i>`).join('')}</span>` : '')
+const tutosProfil = () => TUTOS.filter((t) => t.profils.includes(S.profil))
+const cocherBanc = (cles) => { for (const k of cles) { const r = document.querySelector(`.banc input[name=${k}][value="${S[k]}"]`); if (r) r.checked = true } } // maquette : banc aligné sur l'état
+const mouvementReduit = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+function menuAide() {
+  const m = memGuide(), fait = visiteFaite(), n = etapesVisite().length
+  const ici = tutosProfil().filter((t) => t.ecran === S.ecran), autres = tutosProfil().filter((t) => t.ecran !== S.ecran)
+  const li = (t) => `<li><a href="#" data-guide-tuto="${t.id}"><b>${t.titre}</b><small>${t.etapes.length} étapes · ${NOM_ECRAN[t.ecran]}</small></a></li>`
+  return `<div class="deroulant notifs ga" id="pop-aide" role="region" aria-label="Aide">
+    <div class="dt"><b>Aide</b><small>${PROFILS[S.profil].nom}</small></div>
+    ${ECRAN_AIDE[S.ecran] || ici.length ? `<h3 class="ga-sec">Sur cet écran</h3>${ECRAN_AIDE[S.ecran] ? `<p class="ga-phrase">${ECRAN_AIDE[S.ecran]}</p>` : ''}${REPERES[S.ecran] || ici.length ? `<ul>${REPERES[S.ecran] ? `<li><a href="#" data-guide-reperes><b>Revoir les repères</b><small>${REPERES[S.ecran].length > 1 ? `${REPERES[S.ecran].length} bulles` : '1 bulle'}</small></a></li>` : ''}${ici.map(li).join('')}</ul>` : ''}` : ''}
+    <h3 class="ga-sec">Visite guidée</h3>
+    <ul><li><a href="#" data-guide-visite><b>Refaire la visite</b><small>${n} étapes · ${fait ? `faite le ${m.date}` : 'à faire'}</small></a></li></ul>
+    ${autres.length ? `<h3 class="ga-sec">Apprendre à faire</h3><ul>${autres.map(li).join('')}</ul>` : ''}
+    <h3 class="ga-sec">Besoin d’aide</h3>
+    <div class="pied"><a href="#" data-maquette="Dans l’appli : ouvre un e-mail ${S.profil === 'admin' ? 'au support applicatif' : 'aux administrateurs RH'}, avec l’écran en cours dans l’objet.">${S.profil === 'admin' ? 'Écrire au support' : 'Écrire à un administrateur RH'}</a></div>
+  </div>`
+}
+
+const GD = { actif: false, liste: [], i: 0, nom: '', type: '', ecran: null, raf: 0, el: null, centre: false, seq: 0, passe: 0, etat: null, retour: null }
+const couche = () => $('#guide'), bulle = () => $('#guide .guide-bulle')
+
+function ouvrirCouche() {
+  const g = couche(); $('#app').inert = true; $('#notes').setAttribute('aria-live', 'off') // notes de la maquette : muettes pendant le guide
+  if (g.hidden) { g.hidden = false; g.classList.remove('vu', 'cible'); void g.offsetWidth }
+  g.classList.add('vu'); GD.actif = true; cancelAnimationFrame(GD.raf); boucle()
+}
+function fermerCouche() {
+  const g = couche(); GD.actif = false; GD.el = null; GD.passe = 0; cancelAnimationFrame(GD.raf); fermerApercu()
+  if (GD.etat) { Object.assign(S, GD.etat); cocherBanc(Object.keys(GD.etat)); GD.etat = null } // réglages changés par les étapes (mois, onglet…) : rendus, quelle que soit la fermeture
+  g.classList.remove('vu', 'cible'); $('#app').inert = false; $('#notes').setAttribute('aria-live', 'polite')
+  setTimeout(() => { if (!GD.actif) g.hidden = true }, mouvementReduit() ? 0 : parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--duree-courte')))
+}
+function montrerBulle(html) {
+  const b = bulle(); b.innerHTML = `<div class="gb-corps">${html}</div>`
+  const t = $('#gb-titre'); if (t) t.focus({ preventScroll: true })
+}
+const boutons = (l) => `<div class="gb-actions">${l.join('')}</div>`
+
+function accueilGuide() {
+  const n = etapesVisite().length
+  GD.liste = []; GD.type = 'accueil'; GD.el = null; GD.centre = true
+  ouvrirCouche(); couche().classList.remove('cible')
+  montrerBulle(`<h2 id="gb-titre" tabindex="-1" aria-describedby="gb-texte">Bienvenue dans Reporting RH</h2><p id="gb-texte">${PROFILS[S.profil].accueil}</p>
+    <p class="gb-note">Visite : ${chapitres(etapesVisite()).join(', ')} · ${n} étapes · environ ${dureeVisite(n)}</p>
+    ${boutons(['<button type="button" class="btn compact" data-g="plustard">Plus tard</button>', '<button type="button" class="btn principal compact" data-g="commencer">Commencer</button>'])}`)
+}
+function lancerGuide(liste, type, nom, ecran = null) {
+  GD.liste = liste.slice(); GD.type = type; GD.nom = nom; GD.ecran = ecran; GD.i = 0; GD.centre = false; GD.etat = {}; GD.retour = type === 'page' ? document.activeElement : null
+  S.pop = null; S.menu = false; ouvrirCouche()
+  $('#ecran').scrollIntoView({ block: 'start', behavior: mouvementReduit() ? 'auto' : 'smooth' }) // écran entier dans la fenêtre (banc de la maquette au-dessus)
+  allerEtape(0, 1)
+}
+const trouverCible = (sel) => { const el = sel && $('#app').querySelector(sel); return el && el.getClientRects().length ? el : null }
+async function allerEtape(i, sens) {
+  const jeton = ++GD.seq // un clic ou une flèche pendant le changement d'écran annule l'appel précédent
+  if (i < 0) i = 0
+  if (i >= GD.liste.length) { finGuide(); return }
+  const e = GD.liste[i], v = e.ecran || GD.ecran
+  if (e.prep) { const av = { ...S }; e.prep(); for (const k in S) if (S[k] !== av[k] && GD.etat && !(k in GD.etat)) GD.etat[k] = av[k]; cocherBanc(Object.keys(GD.etat || {})) } // valeur d'origine gardée pour la fermeture
+  if (v && v !== S.ecran) { GD.passe = jeton; await allerEcran(v, { sens: 'vt-meme', apres: () => { $('#app').scrollTop = 0 } }); if (GD.passe === jeton) GD.passe = 0 } else if (e.prep) rendre()
+  if (!GD.actif || jeton !== GD.seq) return
+  fermerApercu()
+  const mobile = $('#ecran').classList.contains('mobile') // la cible voulue d'abord, l'autre si elle est masquée (menu replié sous 960 px)
+  const el = mobile ? trouverCible(e.mobile) || trouverCible(e.cible) : trouverCible(e.cible) || trouverCible(e.mobile)
+  if (!el || (mobile && e.bureau)) { GD.liste.splice(i, 1); allerEtape(sens < 0 ? i - 1 : i, sens); return } // élément absent : étape retirée, compteur recalculé
+  if (e.ouvrir) el.closest('.fz')?.classList.add('apercu') // filtres cachés montrés comme au survol, sur la barre visée
+  GD.i = i; GD.el = el; GD.centre = false; couche().classList.add('cible')
+  amenerEnVue(el)
+  const n = GD.liste.length, derniere = i === n - 1, fin = GD.type === 'page' ? 'Compris' : 'Terminer'
+  const ch = chapitres(GD.liste), sous = e.chap ? GD.liste.filter((x) => x.chap === e.chap) : GD.liste, j = sous.indexOf(e)
+  const lib = e.chap ? `${e.chap}${ch.length > 1 ? ` · page ${ch.indexOf(e.chap) + 1} sur ${ch.length}` : ''}` : GD.nom
+  montrerBulle(`<div class="gb-tete"><span class="gb-lib">${lib}${points(j, sous.length)}</span><button type="button" class="btn lien compact" data-g="quitter">Passer</button></div>
+    ${e.exemple || e.scenario ? `<p class="gb-scenario" id="gb-ex">Exemple : ${e.exemple || e.scenario}</p>` : ''}
+    <h2 id="gb-titre" tabindex="-1" aria-describedby="gb-texte${txt(e.puces) ? ' gb-puces' : ''}${e.exemple || e.scenario ? ' gb-ex' : ''}">${sous.length > 1 ? `<span class="sr-only">${lib}, étape ${j + 1} sur ${sous.length} : </span>` : ''}${e.titre}</h2>${corpsEtape(e)}
+    ${boutons([i > 0 ? '<button type="button" class="btn compact" data-g="prec">Précédent</button>' : '', `<button type="button" class="btn principal compact" data-g="suiv">${derniere ? fin : 'Suivant'}</button>`])}`)
+}
+function haut(app) { const b = app.querySelector('.barre'), c = app.querySelector('.ctx.vu'); return (b ? b.offsetHeight : 0) + (c ? c.offsetHeight : 0) }
+function amenerEnVue(el) { // défilement de la zone de l'appli : l'élément sous la barre, avec la place de la bulle si possible
+  const app = $('#app'); if (el.closest('.barre')) return
+  const r = el.getBoundingClientRect(), ra = app.getBoundingClientRect(), h = ra.top + haut(app), basVu = Math.min(ra.bottom, innerHeight)
+  if (r.top >= h + 8 && r.bottom <= basVu - 8) return
+  app.scrollTo({ top: app.scrollTop + r.top - h - 24, behavior: mouvementReduit() ? 'auto' : 'smooth' })
+}
+function boucle() { // appli redessinée pendant une étape (banc, passage de 720 px) : l'étape se recale sur le nouvel élément
+  if (!GD.passe && GD.el && !GD.el.isConnected && !GD.centre && ['visite', 'tuto', 'page'].includes(GD.type)) allerEtape(GD.i, 1)
+  const ec = GD.liste[GD.i] // barre des filtres redessinée (classe réécrite au défilement) : panneau gardé ouvert
+  if (ec && ec.ouvrir && GD.el && GD.el.isConnected && !GD.centre) GD.el.closest('.fz')?.classList.add('apercu')
+  positionner(); GD.raf = requestAnimationFrame(boucle)
+}
+function positionner() {
+  if (GD.el && !GD.el.isConnected && !GD.centre) return // changement d'écran en cours : bulle et trou restent en place
+  const g = couche(), b = bulle(), rg = g.getBoundingClientRect(), W = rg.width
+  const h0 = Math.max(0, -rg.top), H = Math.min(rg.height, innerHeight - rg.top) // partie de la couche visible dans la fenêtre
+  const mobile = $('#ecran').classList.contains('mobile'), bw = b.offsetWidth, bh = b.offsetHeight
+  let x, y
+  if (!GD.el || GD.centre || !GD.el.isConnected) {
+    x = (W - bw) / 2; y = h0 + Math.max(8, (H - h0 - bh) / 2)
+  } else {
+    const app = $('#app'), ra = app.getBoundingClientRect(), r = GD.el.getBoundingClientRect(), dansBarre = !!GD.el.closest('.barre')
+    const p = 4, hautVu = dansBarre ? ra.top : ra.top + haut(app)
+    const t = Math.max(r.top - p, hautVu), bas = Math.min(r.bottom + p, ra.bottom), l = Math.max(r.left - p, ra.left), d = Math.min(r.right + p, ra.right)
+    const trou = { top: t - rg.top, left: l - rg.left, width: Math.max(0, d - l), height: Math.max(0, bas - t) }
+    const ecart = 12, bord = 8, hb = h0 + bord // bord haut visible
+    const sansPlace = mobile ? trou.top - ecart - bh < hb + haut(app) : trou.top - ecart - bh < hb && trou.left + trou.width + ecart + bw > W - bord && trou.left - ecart - bw < bord
+    if (trou.top + trou.height + ecart + bh > H - bord && sansPlace) // cible plus haute que l'écran : on n'en éclaire que le haut, la bulle dessous
+      trou.height = Math.max(Math.min(trou.height, 80), H - bord - bh - ecart - trou.top)
+    const s = $('#guide .guide-trou').style
+    s.top = `${trou.top}px`; s.left = `${trou.left}px`; s.width = `${trou.width}px`; s.height = `${trou.height}px`
+    if (mobile) { x = bord; y = trou.top + trou.height + ecart + bh <= H - bord ? H - bh - bord : hb + haut(app) }
+    else {
+      x = Math.min(Math.max(trou.left, bord), W - bw - bord)
+      if (trou.top + trou.height + ecart + bh <= H - bord) y = trou.top + trou.height + ecart
+      else if (trou.top - ecart - bh >= hb) y = trou.top - ecart - bh
+      else if (trou.left + trou.width + ecart + bw <= W - bord) { x = trou.left + trou.width + ecart; y = Math.min(Math.max(trou.top, hb), H - bh - bord) }
+      else if (trou.left - ecart - bw >= bord) { x = trou.left - ecart - bw; y = Math.min(Math.max(trou.top, hb), H - bh - bord) }
+      else y = H - bh - bord
+    }
+  }
+  b.style.width = mobile ? `${W - 16}px` : ''
+  b.style.left = `${Math.round(x)}px`; b.style.top = `${Math.round(y)}px`
+}
+function finGuide() {
+  if (GD.type !== 'visite') { fermerGuide(); return }
+  ecrireGuide({ etat: 'fait', date: new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) })
+  GD.el = null; GD.centre = true; GD.type = 'fin'; couche().classList.remove('cible'); rendre()
+  montrerBulle(`<h2 id="gb-titre" tabindex="-1" aria-describedby="gb-texte">Visite terminée</h2><p id="gb-texte">Vous avez fait le tour de <b>${enListe(chapitres(GD.liste))}</b>.</p>
+    <p class="gb-note">Un rappel ? Bouton <b>?</b> en haut de l’écran.</p>
+    ${boutons([tutosProfil().length ? '<button type="button" class="btn compact" data-g="tutos">Voir les tutoriels</button>' : '', '<button type="button" class="btn principal compact" data-g="fermer">C’est parti</button>'])}`)
+}
+function fermerGuide(ouvrirAide = false) {
+  if (GD.type === 'visite' && !visiteFaite()) ecrireGuide({ etat: 'reporte' }) // visite quittée en route : ne se relance plus d'elle-même
+  const page = GD.type === 'page', r = GD.retour; GD.type = ''; GD.retour = null; fermerCouche()
+  if (ouvrirAide) S.pop = 'aide'
+  rendre()
+  if (page && r && r.isConnected && r !== document.body) { r.focus({ preventScroll: true }); return } // repères d'une page : le focus revient où il était
+  const a = (ouvrirAide && $('#pop-aide a')) || $('[data-pop="aide"]'); if (a) a.focus({ preventScroll: true })
+}
+function reperesPage(force = false) { // première ouverture d'une page : ses repères, une seule fois (après l'accueil)
+  const l = REPERES[S.ecran], m = memGuide(), vus = m.pages || []
+  if (!l || GD.actif || (!force && (!m.etat || vus.includes(S.ecran)))) return
+  if (!vus.includes(S.ecran)) ecrireGuide({ pages: [...vus, S.ecran] })
+  lancerGuide(l, 'page', 'Sur cette page')
+}
+
+couche().addEventListener('click', (e) => {
+  e.stopPropagation()
+  const b = e.target.closest('[data-g]'); if (!b) return
+  const g = b.dataset.g
+  if (g === 'commencer') lancerGuide(etapesVisite(), 'visite', 'Visite guidée')
+  else if (g === 'plustard') { ecrireGuide({ etat: 'reporte' }); GD.type = ''; fermerGuide() }
+  else if (g === 'suiv') allerEtape(GD.i + 1, 1)
+  else if (g === 'prec') allerEtape(GD.i - 1, -1)
+  else if (g === 'quitter' || g === 'fermer') fermerGuide()
+  else if (g === 'tutos') fermerGuide(true)
+})
+document.addEventListener('keydown', (e) => { // clavier pendant le guide : Échap, flèches, focus gardé dans la bulle
+  if (!GD.actif) return
+  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (GD.type === 'accueil') { ecrireGuide({ etat: 'reporte' }); GD.type = '' } fermerGuide(); return }
+  if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && GD.type !== 'accueil' && GD.type !== 'fin' && !e.target.closest?.('.banc')) {
+    e.preventDefault(); e.stopImmediatePropagation()
+    if (e.key === 'ArrowRight') allerEtape(GD.i + 1, 1); else if (GD.i > 0) allerEtape(GD.i - 1, -1)
+    return
+  }
+  if (e.key === 'Tab') {
+    const f = [...bulle().querySelectorAll('button')]; if (!f.length) return
+    const k = f.indexOf(document.activeElement)
+    e.preventDefault(); e.stopImmediatePropagation()
+    f[(k < 0 ? (e.shiftKey ? f.length - 1 : 0) : (k + (e.shiftKey ? -1 : 1) + f.length) % f.length)].focus()
+  }
+}, true)
+document.addEventListener('click', (e) => { // menu Aide : visite et tutoriels
+  const v = e.target.closest('[data-guide-visite]'), t = e.target.closest('[data-guide-tuto]'), sim = e.target.closest('[data-guide-simuler]'), rp = e.target.closest('[data-guide-reperes]')
+  if (GD.actif && e.target.closest('.banc [data-simuler]')) { GD.type = ''; fermerCouche(); return } // simulation de chargement : le guide se referme
+  if (sim) { if (GD.actif) { GD.type = ''; fermerCouche() } try { localStorage.removeItem(cleGuide()) } catch { /* rien */ } S.pop = null; rendre(); accueilGuide(); return }
+  if (!v && !t && !rp) return
+  e.preventDefault(); S.pop = null; rendre()
+  if (rp) reperesPage(true)
+  else if (v) lancerGuide(etapesVisite(), 'visite', 'Visite guidée')
+  else { const tu = TUTOS.find((x) => x.id === t.dataset.guideTuto); lancerGuide(tu.etapes, 'tuto', tu.titre, tu.ecran) }
+})
+document.addEventListener('change', (e) => { // commandes de la maquette pendant le guide : on le referme ; changement de profil
+  if (!e.target.closest('.banc')) return
+  if (GD.actif && e.target.name === 'largeur') return // bureau / mobile : le guide reste ouvert, boucle() recale l'étape sur l'appli redessinée
+  if (GD.actif) { GD.type = ''; fermerCouche() }
+  if (e.target.name !== 'profil') return
+  const p = e.target.value, lecteur = p !== 'admin'
+  S.profil = p
+  S.nominatif = p === 'perimetre' ? 'non' : 'oui'; S.marge = p === 'perimetre' ? 'non' : 'oui'
+  for (const [n, val] of [['nominatif', S.nominatif], ['marge', S.marge], ['employe', S.employe]]) { const r = document.querySelector(`.banc input[name=${n}][value=${val}]`); if (r) r.checked = true }
+  if (!ecranPermis(S.ecran)) { S.ecran = 'budget'; const r = document.querySelector('input[name=ecran][value=budget]'); if (r) r.checked = true }
+  if (lecteur) S.lecture = 'non'
+  setTimeout(() => { if (!memGuide().etat) accueilGuide() }, 0) // 1re connexion de ce profil
+}, true)
+function auDemarrageGuide() { if (new URLSearchParams(location.search).has('sansguide')) return; if (!memGuide().etat) accueilGuide(); else reperesPage() }
+
 rendre()
+auDemarrageGuide()
 // Passage sous / au-dessus de 720 px (§5.11) : on redessine pour basculer le mode mobile.
 matchMedia('(max-width: 720px)').addEventListener('change', () => rendre())
 // Passage de 960 px (rapports derrière « Menu ») : tiroir refermé, il ne réapparaît pas ouvert.
