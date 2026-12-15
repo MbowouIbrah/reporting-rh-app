@@ -2,7 +2,7 @@ import { createContext, useContext, type CSSProperties, type ReactNode } from 'r
 import Contenu, { type Vide } from './Contenu'
 import { annonceCharge, texteCharge, type Chargement } from './useChargement'
 
-const Ctx = createContext<Chargement>({ etat: 'donnees', attente: false, arrive: false })
+export const ChargementCtx = createContext<Chargement>({ etat: 'donnees', attente: false, arrive: false })
 
 interface Props {
   chargement: Chargement
@@ -26,7 +26,7 @@ export default function Progressif({ chargement, erreur, onReessayer, vide, chil
     )
   }
   return (
-    <Ctx.Provider value={chargement}>
+    <ChargementCtx.Provider value={chargement}>
       <span className="sr-only" role="status">{annonceCharge(chargement)}</span>
       {attente ? (
         <div className={etat === 'attente' ? 'progressif att0' : 'progressif'} aria-busy="true">
@@ -36,13 +36,13 @@ export default function Progressif({ chargement, erreur, onReessayer, vide, chil
       ) : (
         children
       )}
-    </Ctx.Provider>
+    </ChargementCtx.Provider>
   )
 }
 
 /** Valeur attendue (maquette, D()) : pavé gris fixe pendant l'attente, puis arrivée en cascade (délai `ms`). */
 export function Val({ ms = 0, children }: { ms?: number; children: ReactNode }) {
-  const { attente, arrive } = useContext(Ctx)
+  const { attente, arrive } = useContext(ChargementCtx)
   if (attente) return <span className="attend" aria-hidden="true" />
   if (arrive) return <span className="arrive" style={{ '--d': `${ms}ms` } as CSSProperties}>{children}</span>
   return <>{children}</>
@@ -50,7 +50,7 @@ export function Val({ ms = 0, children }: { ms?: number; children: ReactNode }) 
 
 /** Ligne de contexte (maquette, .contexte) : période et comparaison, avec l'état du chargement en fin de ligne. */
 export function LigneContexte({ periode, comparaison }: { periode: ReactNode; comparaison?: ReactNode }) {
-  const { etat, attente } = useContext(Ctx)
+  const { etat, attente } = useContext(ChargementCtx)
   return (
     <p className="contexte">
       Chiffres de <b>{periode}</b>

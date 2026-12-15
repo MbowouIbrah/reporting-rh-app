@@ -8,6 +8,7 @@ import ConnexionRapide from './pages/ConnexionRapide'
 import Desabonnement from './pages/Desabonnement'
 import Login from './pages/Login'
 import Reinitialiser from './pages/Reinitialiser'
+import Budget from './ecrans/budget/Budget'
 import Graphes from './ecrans/graphes/Graphes'
 import Coque from './v2/Coque'
 import PagePasFaite from './v2/PagePasFaite'
@@ -40,8 +41,8 @@ export default function App() {
       <Route path="/changer-mot-de-passe" element={<ChangerMotDePasse />} />
       <Route path="/rapport" element={<RequireAuth><PagePasFaite /></RequireAuth>} />
       <Route element={<RequireAuth><Coque /></RequireAuth>}>
-        <Route path="/resume" element={<PagePasFaite />} />
-        <Route path="/budget-realise" element={<PagePasFaite />} />
+        <Route path="/resume" element={<Budget />} />
+        <Route path="/budget-realise" element={<Budget />} />
         <Route path="/resume/:kpi" element={<PagePasFaite />} />
         <Route path="/budget-realise/:kpi" element={<PagePasFaite />} />
         {import.meta.env.DEV && <Route path="/composants" element={<Vitrine />} />}
