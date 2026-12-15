@@ -9,6 +9,7 @@ import Desabonnement from './pages/Desabonnement'
 import Login from './pages/Login'
 import Reinitialiser from './pages/Reinitialiser'
 import Budget from './ecrans/budget/Budget'
+import Detail from './ecrans/budget/Detail'
 import Graphes from './ecrans/graphes/Graphes'
 import Coque from './v2/Coque'
 import PagePasFaite from './v2/PagePasFaite'
@@ -43,8 +44,8 @@ export default function App() {
       <Route element={<RequireAuth><Coque /></RequireAuth>}>
         <Route path="/resume" element={<Budget />} />
         <Route path="/budget-realise" element={<Budget />} />
-        <Route path="/resume/:kpi" element={<PagePasFaite />} />
-        <Route path="/budget-realise/:kpi" element={<PagePasFaite />} />
+        <Route path="/resume/:kpi" element={<Detail />} />
+        <Route path="/budget-realise/:kpi" element={<Detail />} />
         {import.meta.env.DEV && <Route path="/composants" element={<Vitrine />} />}
         <Route path="/charges" element={<PagePasFaite />} />
         <Route path="/mensuel" element={<VersCharges />} />

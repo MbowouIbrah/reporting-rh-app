@@ -5,7 +5,7 @@ import { getAnnuel } from '../../api/rapports'
 import type { Annuel, Val as Valeur } from '../../api/types'
 import { usePeut } from '../../auth/AuthContext'
 import { useFiltres } from '../../hooks/useFiltres'
-import { baseAnnuel, dec, taux, vide } from '../../lib/annuel'
+import { baseAnnuel, dec, perimetre, taux, vide } from '../../lib/annuel'
 import { compact, pct } from '../../lib/format'
 import { lireMois } from '../../lib/periode'
 import type { Kpi } from '../../v2/CarteKpi'
@@ -35,6 +35,8 @@ export function useBudget() {
   const nomSel = (v: string) => (sel ? nomValeur(sel.dim, v) : v)
   const lib = iDu !== null && iAu !== null ? plageMois(iDu, iAu) : ''
   const cmpLib = sel ? nomSel(sel.b) : cDu !== null && cAu !== null ? plageMois(cDu, cAu) : ''
+  // Filtres de données appliqués (hors dimension comparée) : bandeau de contexte et périmètre de l'export.
+  const zone = f.filtres ? perimetre(sel ? { ...f.filtres, [sel.dim]: undefined } : f.filtres) : []
 
   // Sous filtre, le serveur renvoie null pour le CA et la marge qui n'existent pas à ce niveau : carte « — ».
   const filtre = !!(base && (base.departement || base.service || base.site || base.type_site || base.activite || base.type_contrat
@@ -73,5 +75,5 @@ export function useBudget() {
     ] : []),
   ]
 
-  return { f, base, ann, chargement, a, peutCa, iDu, iAu, cDu, cAu, sel, nomSel, lib, cmpLib, cartes }
+  return { f, base, ann, chargement, a, peutCa, iDu, iAu, cDu, cAu, sel, nomSel, lib, cmpLib, zone, cartes }
 }

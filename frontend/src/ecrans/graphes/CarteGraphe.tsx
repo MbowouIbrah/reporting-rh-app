@@ -327,12 +327,13 @@ export function colonnesDonnees(s: SpecGraphe): { nom: string; vals: Val[] }[] {
   return cols
 }
 
-export default function CarteGraphe({ spec, rapport = false, choix, donnees, gauche = false }: {
+export default function CarteGraphe({ spec, rapport = false, choix, donnees, gauche = false, remplir = false }: {
   spec: SpecGraphe
   rapport?: boolean // rapport PDF : montage immédiat, sans animation, sans pied ni volet
   choix?: { coche: boolean; basculer: () => void } // mode « choisir les graphes à exporter »
   donnees?: { ouvert: boolean; basculer: () => void } // volet « Voir les données » (un seul ouvert, état dans la page)
   gauche?: boolean // carte de la colonne de droite : volet ouvert à sa gauche
+  remplir?: boolean // hauteur donnée par le conteneur (détail d'un indicateur : même hauteur que le résumé), 240 px au moins
 }) {
   const { zone, monte } = useMontageDiffere<HTMLElement>(rapport)
   const uid = useId()
@@ -356,7 +357,7 @@ export default function CarteGraphe({ spec, rapport = false, choix, donnees, gau
   const caseChoix = choix && (
     <label className="g-case"><input type="checkbox" checked={choix.coche} onChange={choix.basculer} />Choisir<span className="sr-only"> : {spec.titre}</span></label>
   )
-  const classe = (extra: string) => `gm panneau${extra}${choix?.coche ? ' choisi' : ''}`
+  const classe = (extra: string) => `gm panneau${extra}${remplir ? ' remplir' : ''}${choix?.coche ? ' choisi' : ''}`
 
   if (!aDesDonnees(spec)) {
     return (
@@ -388,7 +389,7 @@ export default function CarteGraphe({ spec, rapport = false, choix, donnees, gau
           {chiffre}
         </header>
         {legende && <div className="legende">{legende}</div>}
-        <div style={{ height: H }}>{monte && <ResponsiveContainer width="100%" height="100%">{corps as React.ReactElement}</ResponsiveContainer>}</div>
+        <div style={remplir ? { flex: 1, minHeight: H } : { height: H }}>{monte && <ResponsiveContainer width="100%" height="100%">{corps as React.ReactElement}</ResponsiveContainer>}</div>
       </div>
       {!rapport && donnees && (
         <div className="g-pied">
