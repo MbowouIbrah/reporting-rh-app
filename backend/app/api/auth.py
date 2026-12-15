@@ -1,6 +1,6 @@
 import logging
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Path, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -240,7 +240,7 @@ def me(principal: Principal = Depends(session_principal)) -> dict:
 
 
 # Réglages d'affichage de l'utilisateur connecté (chacun ne voit que les siens).
-CLE_PREFERENCE = Path(pattern=r"^(graphes|groupes)\.[a-z_]{1,30}$")
+CLE_PREFERENCE = Path(pattern=r"^(graphes|groupes|guide)\.[a-z_]{1,30}$")
 
 
 IdGraphe = Annotated[str, StringConstraints(min_length=1, max_length=50)]
@@ -270,8 +270,19 @@ class ConfigGroupes(BaseModel):
     noms: Annotated[dict[CleGroupe, NomGroupe], Field(max_length=20)] | None = None
 
 
+class EtatGuide(BaseModel):
+    """Visite guidée : faite (avec sa date d'affichage) ou reportée (« Plus tard », quittée
+    en route) ; `v` : version du contenu, une nouvelle version la repropose."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    etat: Literal["fait", "reporte"]
+    date: Annotated[str, StringConstraints(max_length=30)] | None = None
+    v: int = Field(ge=1, le=1000)
+
+
 class PreferenceIn(BaseModel):
-    valeur: Annotated[list[IdGraphe], Field(max_length=50)] | ConfigGroupes
+    valeur: Annotated[list[IdGraphe], Field(max_length=50)] | ConfigGroupes | EtatGuide
 
 
 def _preference(db: Session, uid: int, cle: str) -> PreferenceUtilisateur | None:
@@ -293,12 +304,16 @@ def ecrire_preference(body: PreferenceIn, cle: str = CLE_PREFERENCE,
                       db: Session = Depends(get_db)) -> dict:
     """Liste vide gardée (tout affiché) : la distinguer de « jamais enregistré » évite qu'un
     autre poste renvoie son ancienne copie locale."""
-    if cle.startswith("groupes."):
+    if cle.startswith("guide."):
+        if not isinstance(body.valeur, EtatGuide):
+            raise HTTPException(422, "État du guide : objet attendu")
+        valeur = body.valeur.model_dump(exclude_none=True)
+    elif cle.startswith("groupes."):
         if not isinstance(body.valeur, ConfigGroupes):
             raise HTTPException(422, "Réglage des groupes : objet attendu")
         valeur = body.valeur.model_dump(exclude_none=True)
     else:
-        if isinstance(body.valeur, ConfigGroupes):
+        if isinstance(body.valeur, ConfigGroupes | EtatGuide):
             raise HTTPException(422, "Graphiques masqués : liste attendue")
         valeur = list(dict.fromkeys(body.valeur))
     p = _preference(db, principal.user_id, cle)

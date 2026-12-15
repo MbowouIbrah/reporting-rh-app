@@ -96,8 +96,9 @@ function envoyer(cle: string, valeur: unknown) {
   suivant()
 }
 
-/** `lire` valide une valeur venue du serveur ou du navigateur (null si la forme est mauvaise). */
-export function usePreference<T>(nom: string, lire: Lire<T>, defaut: T): [T, (v: T) => void] {
+/** `lire` valide une valeur venue du serveur ou du navigateur (null si la forme est mauvaise).
+ *  Troisième élément : réponse du serveur reçue (ou serveur injoignable), la valeur n'attend plus rien. */
+export function usePreference<T>(nom: string, lire: Lire<T>, defaut: T): [T, (v: T) => void, boolean] {
   const id = useMonId() ?? 0
   const cle = `${id}.${nom}`
   idCourant = id
@@ -108,12 +109,14 @@ export function usePreference<T>(nom: string, lire: Lire<T>, defaut: T): [T, (v:
   const valeur = etat.cle === cle ? etat.valeur : lirePref(cle, lire, defaut)
   if (etat.cle !== cle) setEtat({ cle, valeur })
   const modifie = useRef(false)
+  const [lue, setLue] = useState('')
   useEffect(() => {
     if (!id) return
     let fini = false
     modifie.current = false
     api<{ valeur?: unknown }>(`/auth/preferences/${nom}`)
       .then((rep) => {
+        if (!fini) setLue(cle)
         if (fini || modifie.current) return // changé entre-temps : le réglage de l'écran prime
         const { lire: lec, defaut: def } = outils.current
         if (enAttente(cle)) {
@@ -130,7 +133,7 @@ export function usePreference<T>(nom: string, lire: Lire<T>, defaut: T): [T, (v:
         }
       })
       .catch(() => {
-        /* serveur injoignable : la copie du navigateur fait foi */
+        if (!fini) setLue(cle) // serveur injoignable : la copie du navigateur fait foi
       })
     return () => {
       fini = true
@@ -154,5 +157,5 @@ export function usePreference<T>(nom: string, lire: Lire<T>, defaut: T): [T, (v:
     modifie.current = true
     if (id) envoyer(cle, v)
   }
-  return [valeur, changer]
+  return [valeur, changer, lue === cle]
 }
