@@ -127,10 +127,11 @@ body { margin: 0; font-family: var(--font-body); color: var(--ink); font-size: v
 .fz.replie .fz-ext-survol { display: grid; gap: 10px; position: absolute; z-index: 30; left: -100vmax; right: -100vmax; top: 54px; padding: 0 100vmax 16px; background: var(--paper, #fff); border-bottom: 1px solid var(--rule);
   visibility: hidden; opacity: 0; transform: translateY(-4px);
   transition: opacity var(--duree-rapide) var(--courbe-sortie) .3s, transform var(--duree-rapide) var(--courbe-sortie) .3s, visibility 0s linear .41s; }
-.fz.replie:is(:hover, :has(:focus-visible), :has(.fz-menu), .apercu):not(.esc) .fz-ext-survol { visibility: visible; opacity: 1; transform: none;
+/* ouverte par « Afficher les filtres » ou la grille elle-même : la Période et « Filtres affichés » ne la déplient pas sur la page */
+.fz.replie:is(:has(.fz-replier:hover), :has(.fz-ext-survol:hover), :has(.fz-replier:focus-visible), :has(.fz-ext-survol :focus-visible), :has(.fz-ext-survol .fz-menu), .apercu):not(.esc) .fz-ext-survol { visibility: visible; opacity: 1; transform: none;
   transition: opacity var(--duree-courte) var(--courbe-entree) .15s, transform var(--duree-courte) var(--courbe-entree) .15s, visibility 0s linear .15s; }
-.fz.replie:is(:hover, :has(:focus-visible), :has(.fz-menu), .apercu):not(.esc) .fz-replier::after { transform: translateY(2px) rotate(-135deg); }
-.fz.replie:has(:focus-visible):not(.esc) .fz-ext-survol { transition-delay: 0s; } /* au clavier : filtres atteignables tout de suite après « Afficher les filtres » ; souris : le focus laissé par un clic ne garde pas la grille ouverte (écart voulu à la maquette) */
+.fz.replie:is(:has(.fz-replier:hover), :has(.fz-ext-survol:hover), :has(.fz-replier:focus-visible), :has(.fz-ext-survol :focus-visible), :has(.fz-ext-survol .fz-menu), .apercu):not(.esc) .fz-replier::after { transform: translateY(2px) rotate(-135deg); }
+.fz.replie:is(:has(.fz-replier:focus-visible), :has(.fz-ext-survol :focus-visible)):not(.esc) .fz-ext-survol { transition-delay: 0s; } /* au clavier : filtres atteignables tout de suite après « Afficher les filtres » ; souris : le focus laissé par un clic ne garde pas la grille ouverte (écart voulu à la maquette) */
 .mobile .fz.replie .fz-ext-survol { position: static; padding: 0; border: 0; visibility: visible; opacity: 1; transform: none; transition: none; }
 .mobile .fz-replier { display: none; }
 .fz-grille { display: grid; grid-template-columns: repeat(var(--pistes, 5), minmax(0, 1fr)); gap: 8px; }

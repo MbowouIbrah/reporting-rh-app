@@ -103,8 +103,11 @@ function construire(s: SpecGraphe, forme: Forme, anim: boolean, idGrad: string) 
 
   // Objectif : constant (une valeur, ligne de repère) ou variable (une valeur par mois, ligne pointillée).
   const objs = s.obj.filter(nb)
-  const objC = objs.length && objs.every((o) => o === objs[0]) ? objs[0] : null
+  // Ligne de repère seulement si chaque mois réalisé a ce même objectif : un objectif saisi pour quelques mois n'est pas étendu à l'année.
+  const objC = objs.length && s.obj.every((o, i) => (o == null ? s.n[i] == null : o === objs[0])) ? objs[0] : null
   const objVar = objs.length > 0 && objC == null
+  // Mois d'objectif sans voisin : trait court, sinon invisible sur la ligne en escalier.
+  const isole = (i: number) => nb(s.obj[i]) && !nb(s.obj[i - 1]) && !nb(s.obj[i + 1])
 
   // Échelles : barres à zéro, courbes resserrées sur les valeurs (comme le banc) ; une valeur négative reste visible.
   const zero = (vals: number[]) => {
@@ -162,7 +165,9 @@ function construire(s: SpecGraphe, forme: Forme, anim: boolean, idGrad: string) 
   // Objectif tracé : ligne de repère s'il est constant, ligne pointillée s'il varie d'un mois à l'autre.
   const ligneObj = (coul: string, plein: boolean, libelle?: object) => (objC != null
     ? <ReferenceLine y={objC} stroke={coul} strokeWidth={plein ? 1.5 : 1} strokeDasharray={plein ? undefined : '4 4'} label={libelle} />
-    : objVar ? <Line dataKey="obj" stroke={coul} strokeWidth={1.5} strokeDasharray={plein ? undefined : '4 4'} dot={false} connectNulls={false} type="stepAfter" isAnimationActive={anim} /> : null)
+    : objVar ? <Line dataKey="obj" stroke={coul} strokeWidth={1.5} strokeDasharray={plein ? undefined : '4 4'} dot={(d: { cx?: number; cy?: number; index: number }) => (isole(d.index) && d.cx != null && d.cy != null
+      ? <line key={d.index} x1={d.cx - 10} x2={d.cx + 10} y1={d.cy} y2={d.cy} stroke={coul} strokeWidth={2} />
+      : <g key={d.index} />)} connectNulls={false} type="stepAfter" isAnimationActive={anim} /> : null)
 
   let titre = s.titre, sous: string | undefined = s.sous, chiffre: ReactNode = null, legende: ReactNode = null, corps: ReactNode = null, message = ''
   const lbl = { position: 'top' as const, fontSize: 12, fill: C.navy }
@@ -236,8 +241,9 @@ function construire(s: SpecGraphe, forme: Forme, anim: boolean, idGrad: string) 
       titre = s.titre.toUpperCase(); sous = undefined
       chiffre = <div className="stats"><span>{maj(moisD)} <b>{V(totD)}</b></span><span>{nomPile[0]} <b>{part0(eff[der])} %</b></span></div>
       legende = <Leg items={[...piles.map((p, k) => [p.nom, PILES[k], 'carre'] as [string, string, F]), ...legObj(C.rouge)]} />
+      // Tranche trop mince pour son étiquette (moins de 8 % de l'axe) : valeur lue dans la bulle et le tableau.
       corps = <ComposedChart data={eff} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}><CartesianGrid stroke={C.grille} /><XAxis {...axeX} axisLine={{ stroke: C.gris }} /><YAxis {...axeY(Ax)} domain={e.domain} ticks={e.ticks} />
-        <Tooltip content={bulleEff} cursor={curseur} />{piles.map((_, j) => <Bar key={j} dataKey={`p${j}`} stackId="e" fill={PILES[j]} barSize={26} isAnimationActive={anim}>{j < 2 && <LabelList dataKey={`p${j}`} position="center" fill={C.blanc} fontSize={12} formatter={(v: unknown) => (v == null ? '' : Et(v as number))} />}</Bar>)}
+        <Tooltip content={bulleEff} cursor={curseur} />{piles.map((_, j) => <Bar key={j} dataKey={`p${j}`} stackId="e" fill={PILES[j]} barSize={26} isAnimationActive={anim}>{j < 2 && <LabelList dataKey={`p${j}`} position="center" fill={C.blanc} fontSize={12} formatter={(v: unknown) => (v == null || (v as number) < e.domain[1] * 0.08 ? '' : Et(v as number))} />}</Bar>)}
         {ligneObj(C.rouge, true)}</ComposedChart>
       break
     }
