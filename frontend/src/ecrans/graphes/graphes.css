@@ -44,8 +44,6 @@
 .gb-l .gm-leg { margin: 0; font-size: 0; }
 .gb-ec { display: block; margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--rule); color: var(--muted); line-height: 1.5; } .gb-ec b { color: var(--navy); font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (hover: none) { .gm-col:hover .gm-bulle { display: none; } }
-/* Graphes : la bande des groupes reste visible au défilement, sous la barre (comme la ligne « Haut de page »). */
-.graphes .zd:has(> .bande) { position: sticky; top: calc(var(--barre-h) + var(--ctx-vu, 0px)); z-index: 27; box-shadow: 0 2px 6px rgba(14,17,38,.06); }
 .gm-x { display: flex; padding-top: 6px; font-size: var(--fs-xs); color: var(--muted); }
 .gm-x span { flex: 1; text-align: center; }
 .gm-leg-val { display: none; }

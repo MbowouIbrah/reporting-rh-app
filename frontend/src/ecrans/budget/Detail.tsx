@@ -8,7 +8,6 @@ import { celluleCsv } from '../../lib/csv'
 import { dec, vide } from '../../lib/annuel'
 import { MOIS, MOIS_COURTS, SEP } from '../../lib/format'
 import { libelleExercicePeriode } from '../../lib/periode'
-import BandeauContexte from '../../v2/BandeauContexte'
 import { type Kpi, Manque } from '../../v2/CarteKpi'
 import EnteteEcran from '../../v2/EnteteEcran'
 import FiltresV2 from '../../v2/filtres/FiltresV2'
@@ -216,13 +215,6 @@ export default function Detail() {
 
   return (
     <>
-      <BandeauContexte
-        nom={c.l}
-        valeur={manque ? '—' : <>{c.val}{c.unite && <small>{c.unite}</small>}</>}
-        periode={libA}
-        comparaison={cmpLib}
-        nbFiltres={zone.length}
-      />
       <EnteteEcran
         titre={c.l}
         parent={{ vers: parent + search, libelle: 'Budget réalisé', transition: 'titre-budget' }}
@@ -234,7 +226,7 @@ export default function Detail() {
         )}
         bas={f.filtres ? <FiltresV2 f={f} avecProfil /> : undefined}
       />
-      <main className="page">
+      <main className="page detail-kpi">
         <Progressif
           chargement={chargement}
           erreur={!!(f.erreur || (ann.error && !ann.data))}
