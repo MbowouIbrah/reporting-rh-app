@@ -16,7 +16,7 @@ import Progressif, { LigneContexte, Val } from '../../v2/Progressif'
 import ZoneDefilante from '../../v2/ZoneDefilante'
 import '../../v2/budget.css'
 import CarteGraphe, { CadreAttente, type SpecGraphe } from '../graphes/CarteGraphe'
-import { type BlocRep, fiche, type Fiche, lignesExport, placerReps, rendu, type Section } from './fiche'
+import { type BlocRep, fiche, type Fiche, lignesExport, type Placement, placerReps, rendu, type Section } from './fiche'
 import { Variation } from './format'
 import { useBudget } from './useBudget'
 
@@ -112,18 +112,20 @@ function Resume({ c, f, manque, neutre, att, tete }: { c: Kpi; f: Fiche | null; 
 /** Répartitions (maquette repartitions()) : tableaux placés par paires de hauteurs proches, 6 lignes visibles au plus. */
 function Repartitions({ f, lib, cmpLib, debut, manque, neutre }: { f: Fiche; lib: string; cmpLib: string; debut: number; manque: boolean; neutre: boolean }) {
   let r = 0
+  /** En-têtes sur une ligne : libellé de période gardé s'il est court (« nov. 2026 »), sinon rappelé au-dessus des tableaux. */
+  const court = lib.length <= 10 && cmpLib.length <= 10
   const td = (x: ReactNode, cle: string | number) => <td key={cle} className="n"><Val ms={debut + r * 50}>{manque ? <Manque /> : x}</Val></td>
-  const bloc = ({ b, h, pleine, limite }: { b: BlocRep; h: number; pleine: boolean; limite: boolean }) => {
+  const bloc = ({ b, h, pleine, limite, borne }: Placement<BlocRep>) => {
     const nb = b.lignes.filter((x) => !x.nr).length
     return (
-      <div key={b.t} className={pleine ? 'rep pleine' : 'rep'} style={{ '--h': `${h.toFixed(2)}px` } as CSSProperties}>
+      <div key={b.t} className={pleine ? 'rep pleine' : borne ? 'rep borne' : 'rep'} style={{ '--h': `${h.toFixed(2)}px` } as CSSProperties}>
         <ZoneDefilante y={limite} nom={b.t}>
           <div className={limite ? 'defile limite' : 'defile'} {...(limite && { tabIndex: 0, role: 'region', 'aria-label': `${b.t}, ${b.lignes.length} lignes` })}>
             <table className={b.ratio ? 'dense ratio' : 'dense'}>
               <thead>
                 <tr>
                   <th>{b.t} <span className="nb">({nb})</span></th>
-                  <th className="n">{lib}</th><th className="n">{cmpLib}</th><th className="n">Évolution</th>{!b.ratio && <th>Part de {lib}</th>}
+                  <th className="n">{court ? lib : 'Période'}</th><th className="n">{court ? cmpLib : 'Comparaison'}</th><th className="n">Évolution</th>{!b.ratio && <th className="n">Part</th>}
                 </tr>
               </thead>
               <tbody>
@@ -133,7 +135,7 @@ function Repartitions({ f, lib, cmpLib, debut, manque, neutre }: { f: Fiche; lib
                       title={x.nr ? 'Mois saisis à un niveau qui ne distingue pas cet axe' : undefined}>
                       <td title={x.nr ? undefined : x.lib}>{x.lib}</td>
                       {td(valRep(x.n, f.unite), 'n')}{td(valRep(x.n1, f.unite), 'n1')}{td(<Variation v={x.evo} neutre={neutre} />, 'e')}
-                      {!b.ratio && <td><Val ms={debut + r * 50}>{manque ? <Manque /> : x.part === null ? '—' : <>
+                      {!b.ratio && <td className="n"><Val ms={debut + r * 50}>{manque ? <Manque /> : x.part === null ? '—' : <>
                         {!x.nr && <span className="barre-part" style={{ width: `${Math.round(x.part * 80)}px` }} />}{esp(NFP.format(x.part * 100))}{SEP}%
                       </>}</Val></td>}
                     </tr>
@@ -146,7 +148,7 @@ function Repartitions({ f, lib, cmpLib, debut, manque, neutre }: { f: Fiche; lib
                 <tr>
                   <td>{b.ratio ? 'Ensemble' : 'Total'}</td>
                   {td(valRep(b.total.n, f.unite), 'n')}{td(valRep(b.total.n1, f.unite), 'n1')}{td(<Variation v={b.total.evo} neutre={neutre} />, 'e')}
-                  {!b.ratio && <td>{manque ? <Manque /> : `100${SEP}%`}</td>}
+                  {!b.ratio && <td className="n">{manque ? <Manque /> : `100${SEP}%`}</td>}
                 </tr>
               </tfoot>
             </table>
@@ -157,13 +159,14 @@ function Repartitions({ f, lib, cmpLib, debut, manque, neutre }: { f: Fiche; lib
   }
   return (
     <>
-      <h2 className="section">Répartition <small>En {UNITE_REP[f.unite]}.</small></h2>
+      <h2 className="section">Répartition <small>En {UNITE_REP[f.unite]}.{!court && <> Période : {lib}, comparaison : {cmpLib}.</>}</small></h2>
+      {f.reps.length > 0 && <div className="reps">{placerReps(f.reps).map(bloc)}</div>}
+      {/* raisons toujours après les tableaux (sous le titre s'il n'y a aucun tableau) */}
       {f.absents.length > 0 && (
         <ul className="rep-absents" aria-label="Répartitions indisponibles">
           {f.absents.map((t) => <li key={t}>{t}</li>)}
         </ul>
       )}
-      {f.reps.length > 0 && <div className="reps">{placerReps(f.reps).map(bloc)}</div>}
     </>
   )
 }

@@ -144,4 +144,8 @@ describe('placerReps', () => {
   it('égalité de longueur : ordre d\'origine gardé', () => {
     expect(placerReps([b('x', 2), b('y', 2)]).map((x) => x.b.t)).toEqual(['x', 'y'])
   })
+  it('deux voisins de plus de 6 lignes : bornés tous deux (aucun ne donne la hauteur)', () => {
+    expect(placerReps([b('a', 11), b('b', 9)]).map((x) => [x.b.t, x.limite, x.borne, x.h])).toEqual([['a', true, true, 36], ['b', true, true, 36]])
+    expect(placerReps([b('a', 9), b('b', 6)]).map((x) => [x.b.t, x.limite, x.borne])).toEqual([['a', true, false], ['b', false, false]])
+  })
 })

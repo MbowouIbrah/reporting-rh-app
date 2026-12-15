@@ -33,6 +33,7 @@ table.mini td.fort { color: var(--navy); font-weight: 600; }
 
 .reps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
 /* Répartitions impossibles avec les données saisies : la raison, à la place du tableau. */
+.reps + .rep-absents { margin-top: 12px; }
 .rep-absents { margin: 0 0 12px; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--muted); }
 .rep-absents li { padding-left: 10px; border-left: 2px solid var(--rule-strong); }
 /* « Non réparti » : mois saisis sans le détail de l'axe, en dernière ligne. */
@@ -42,12 +43,12 @@ table.mini td.fort { color: var(--navy); font-weight: 600; }
 .rep h3 { margin: 0 0 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--navy-2); }
 .rep .defile { flex: 1; background: var(--paper); overflow-y: auto; }
 .rep > .zd { flex: 1 1 auto; display: flex; flex-direction: column; }
-.rep:not(.pleine) > .zd:has(> .limite) { flex: 1 1 0; min-height: 0; }
+.rep:not(.pleine, .borne) > .zd:has(> .limite) { flex: 1 1 0; min-height: 0; }
 .rep thead .nb { font-weight: 400; opacity: .8; }
 .rep table.dense { table-layout: fixed; } /* mêmes colonnes dans tous les tableaux de répartition */
 .rep table.dense th:nth-child(1) { width: 31%; } .rep table.dense th:nth-child(2), .rep table.dense th:nth-child(3), .rep table.dense th:nth-child(4) { width: 15%; } .rep table.dense th:nth-child(5) { width: 24%; }
 .rep table.dense :is(th, td):first-child { overflow: hidden; text-overflow: ellipsis; } /* seul le libellé peut être abrégé, jamais un chiffre */
-.rep table.dense thead th { white-space: normal; vertical-align: bottom; }
+.rep table.dense thead th { white-space: nowrap; vertical-align: bottom; } /* en-têtes sur une ligne (période longue rappelée au-dessus) */
 .rep table.dense td { white-space: nowrap; }
 .rep table.ratio th:nth-child(1) { width: 40%; } .rep table.ratio th:nth-child(n+2) { width: 20%; }
 .rep .defile { overflow-x: hidden; } .mobile .rep .defile { overflow-x: auto; }
@@ -57,7 +58,7 @@ table.mini td.fort { color: var(--navy); font-weight: 600; }
 .rep tbody tr { height: var(--h); }
 .rep h3 small { font-weight: 400; color: var(--muted); margin-left: 6px; }
 .rep .defile.limite { flex: 1 1 0; height: 0; min-height: 0; overflow-y: auto; } /* côte à côte : hauteur donnée par le voisin */
-.rep.pleine .defile.limite { flex: none; height: auto; max-height: calc(36px * 8 + 2px); } /* seul : 6 lignes visibles */
+.rep:is(.pleine, .borne) .defile.limite { flex: none; height: auto; max-height: calc(36px * 8 + 2px); } /* seul, ou voisin lui aussi limité : 6 lignes visibles */
 .rep .defile.limite tfoot td { position: sticky; bottom: 0; }
 .rep .defile.limite:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .mobile .rep tbody tr { height: auto; }
