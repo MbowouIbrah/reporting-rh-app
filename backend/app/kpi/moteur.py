@@ -871,6 +871,151 @@ def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
     }
 
 
+AXES_REP = ("service", "site", "contrat", "activite")
+# Saisies (CA, marge) : le niveau le plus fin est la case site x service.
+AXES_SAISIE = ("service", "site")
+LIBELLE_AXE = {"service": "service", "site": "site", "contrat": "type de contrat",
+               "activite": "activité"}
+
+
+def _cle_axe(L: Ligne, axe: str) -> str:
+    if axe == "activite":
+        return ("Front office" if _est(L, "front") else "Back office" if _est(L, "back")
+                else "Sans activité")
+    return getattr(L, axe)
+
+
+def _paie_par(pds, mois_ok, axe, mesure) -> dict[str, Decimal] | None:
+    """Cumul d'une mesure de paie par valeur de l'axe sur les mois donnés ; None sans mois."""
+    if not mois_ok:
+        return None
+    out: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    for m in mois_ok:
+        for L in pds[m].lignes:
+            out[_cle_axe(L, axe)] += mesure(L)
+    return dict(out)
+
+
+def _effectif_par(pds, mois_ok, axe, garder=lambda L: True) -> dict[str, Decimal] | None:
+    """Effectif moyen par valeur de l'axe (salariés distincts de chaque mois, moyenne des mois)."""
+    if not mois_ok:
+        return None
+    out: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    for m in mois_ok:
+        vus: dict[str, set] = defaultdict(set)
+        for L in pds[m].lignes:
+            if garder(L):
+                vus[_cle_axe(L, axe)].add(L.salarie_id)
+        for k, s in vus.items():
+            out[k] += len(s)
+    return {k: v / len(mois_ok) for k, v in out.items()}
+
+
+def _saisi_par(pds, mois_ok, indicateur, axe):
+    """Valeurs saisies par site ou service des mois détaillés sur l'axe, total des autres mois
+    (« non réparti ») et nombre de mois détaillés. Un mois est détaillé si toutes ses cases
+    distinguent l'axe (niveau de l'axe ou case site x service) ; None sans mois."""
+    if not mois_ok:
+        return None, None, 0
+    out: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    reste, detailles = ZERO, 0
+    for m in mois_ok:
+        cases = [s for s in pds[m].saisies if s.indicateur == indicateur and s.valeur is not None]
+        if cases and all(getattr(s, axe) is not None for s in cases):
+            detailles += 1
+            for s in cases:
+                out[getattr(s, axe)] += s.valeur
+        else:
+            reste += somme(s.valeur for s in cases)
+    return dict(out), reste, detailles
+
+
+def _bloc_rep(a: dict | None, b: dict | None, reste=None, reste1=None) -> dict:
+    """Lignes d'une répartition (N et période comparée), ligne « non réparti » et total."""
+    noms = sorted(set(a or {}) | set(b or {}))
+    lignes = [{"lib": k, **cell(None if a is None else a.get(k, ZERO),
+                                None if b is None else b.get(k, ZERO))} for k in noms]
+    tot = None if a is None else somme(a.values()) + (reste or ZERO)
+    tot1 = None if b is None and reste1 is None else somme((b or {}).values()) + (reste1 or ZERO)
+    nr = cell(reste, reste1) if (reste or reste1) else None
+    return {"lignes": lignes, "non_reparti": nr, "total": cell(tot, tot1)}
+
+
+def _bloc_ratio(num, den, num1, den1, total: dict) -> dict:
+    def r(x, y):
+        return None if x is None or y is None else {
+            k: x.get(k, ZERO) / y[k] for k in y if y[k]}
+    a, b = r(num, den), r(num1, den1)
+    noms = sorted(set(a or {}) | set(b or {}))
+    return {"lignes": [{"lib": k, **cell(None if a is None else a.get(k),
+                                         None if b is None else b.get(k))} for k in noms],
+            "non_reparti": None, "total": total}
+
+
+def repartitions(n, ok, n1, ok1, mois_ca, mois_ca1, mois_marge, mois_marge1,
+                 ca_par_effectif: dict) -> dict:
+    """Répartitions du détail de chaque indicateur (étude repartitions-par-niveau) : axe ->
+    bloc, ou {"raison": texte} quand les données ne le permettent pas. Paie : quatre axes.
+    CA et marge : site et service, selon le niveau de saisie de chaque mois."""
+    def paie(mesure):
+        return {axe: _bloc_rep(_paie_par(n, ok, axe, mesure), _paie_par(n1, ok1, axe, mesure))
+                for axe in AXES_REP}
+
+    def com(L):
+        return L.montants.get(COMMISSION, ZERO)
+
+    def pri(L):
+        return somme(L.montants.get(r, ZERO) for r in PRIMES)
+
+    def mad(L):
+        return L.contrat == "MAD"
+
+    out: dict = {
+        "commissions": paie(com),
+        "primes": paie(pri),
+        "part_mad": {axe: _bloc_rep(_effectif_par(n, ok, axe, mad),
+                                    _effectif_par(n1, ok1, axe, mad))
+                     for axe in ("service", "site", "activite")},
+    }
+    for ind, nom, mm, mm1 in (("ca", "Le CA", mois_ca, mois_ca1),
+                              ("marge", "La marge", mois_marge, mois_marge1)):
+        reps: dict = {}
+        for axe in AXES_REP:
+            if axe not in AXES_SAISIE:
+                reps[axe] = {"raison": f"{nom} est saisi au plus par site et par service : "
+                                       f"il n'existe pas par {LIBELLE_AXE[axe]}."}
+                continue
+            a, reste, det = _saisi_par(n, mm, ind, axe)
+            b, reste1, det1 = _saisi_par(n1, mm1, ind, axe)
+            b = b if det1 else None  # période comparée jamais détaillée : pas de 0 trompeur
+            if not mm:
+                reps[axe] = {"raison": f"{nom} n'est saisi sur aucun mois de la période."}
+            elif det == 0:
+                reps[axe] = {"raison": f"{nom} de la période n'est saisi par {axe} sur aucun "
+                                       f"mois (saisie au niveau global ou sur l'autre axe)."}
+            else:
+                reps[axe] = _bloc_rep(a, b, reste, reste1)
+        out[ind] = reps
+    cas: dict = {}
+    for axe in AXES_REP:
+        if axe not in AXES_SAISIE:
+            cas[axe] = {"raison": f"Le CA est saisi au plus par site et par service : le CA par "
+                                  f"salarié n'existe pas par {LIBELLE_AXE[axe]}."}
+            continue
+        a, reste, det = _saisi_par(n, mois_ca, "ca", axe)
+        b, reste1, det1 = _saisi_par(n1, mois_ca1, "ca", axe)
+        if not mois_ca or det < len(mois_ca):
+            cas[axe] = {"raison": f"Le CA n'est pas saisi par {axe} sur tous les mois de la "
+                                  f"période : un CA par salarié par {axe} serait faux."}
+            continue
+        complet1 = bool(mois_ca1) and det1 == len(mois_ca1)
+        cas[axe] = _bloc_ratio(a, _effectif_par(n, ok, axe), b if complet1 else None,
+                               _effectif_par(n1, ok1, axe) if complet1 else None,
+                               ca_par_effectif)
+    out["ca_salarie"] = cas
+    return out
+
+
 def annuel(
     n: dict[int, PeriodeData], n1: dict[int, PeriodeData], mois: int, refs: Refs, params: Params,
     budgets: dict[int, Budgets] | None = None, params_mois: dict[int, Params] | None = None,
@@ -1111,7 +1256,9 @@ def annuel(
             eff_fin(lambda L: L.contrat == "MAD" and L.type_site == "deporte"), mad_fin),
         "ms_contrat": {ct: avec_part(cell(ms_contrat(n, ok, ct), ms_contrat(n1, ok1, ct)),
                                      ms_total) for ct in refs.contrats},
-        "ca_par_effectif": cell(ratio(ca_ytd, eff["m"]), ratio(ca1, eff["m1"])),
+        "ca_par_effectif": (ca_eff := cell(ratio(ca_ytd, eff["m"]), ratio(ca1, eff["m1"]))),
+        "repartitions": repartitions(n, ok, n1, ok1, avec_ca, avec_ca1, avec_marge, avec_marge1,
+                                     ca_eff),
         "cumul_annee_n1": complet1 if avec_donnees(n1_tout) else None,
         "par_service": [
             {"service": s, **cell(s_n.get(s, ZERO) if nb else None,
