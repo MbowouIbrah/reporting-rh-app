@@ -930,14 +930,24 @@ def _saisi_par(pds, mois_ok, indicateur, axe):
     return dict(out), reste, detailles
 
 
-def _bloc_rep(a: dict | None, b: dict | None, reste=None, reste1=None) -> dict:
-    """Lignes d'une répartition (N et période comparée), ligne « non réparti » et total."""
+def _sans_evolution(c: dict) -> dict:
+    return {**c, "var": None, "var_pct": None}
+
+
+def _bloc_rep(a: dict | None, b: dict | None, reste=None, reste1=None,
+              comparable: bool = True) -> dict:
+    """Lignes d'une répartition (N et période comparée), ligne « non réparti » et total.
+    comparable=False (mois détaillés différents entre N et la période comparée) : pas
+    d'évolution sur les lignes ni sur « non réparti », seul le total reste comparable."""
     noms = sorted(set(a or {}) | set(b or {}))
     lignes = [{"lib": k, **cell(None if a is None else a.get(k, ZERO),
                                 None if b is None else b.get(k, ZERO))} for k in noms]
     tot = None if a is None else somme(a.values()) + (reste or ZERO)
     tot1 = None if b is None and reste1 is None else somme((b or {}).values()) + (reste1 or ZERO)
     nr = cell(reste, reste1) if (reste or reste1) else None
+    if not comparable:
+        lignes = [_sans_evolution(x) for x in lignes]
+        nr = nr and _sans_evolution(nr)
     return {"lignes": lignes, "non_reparti": nr, "total": cell(tot, tot1)}
 
 
@@ -980,21 +990,26 @@ def repartitions(n, ok, n1, ok1, mois_ca, mois_ca1, mois_marge, mois_marge1,
     for ind, nom, mm, mm1 in (("ca", "Le CA", mois_ca, mois_ca1),
                               ("marge", "La marge", mois_marge, mois_marge1)):
         reps: dict = {}
+        e = "e" if ind == "marge" else ""  # accord : la marge est saisie
         for axe in AXES_REP:
             if axe not in AXES_SAISIE:
-                reps[axe] = {"raison": f"{nom} est saisi au plus par site et par service : "
+                reps[axe] = {"raison": f"{nom} est saisi{e} au plus par site et par service : "
                                        f"il n'existe pas par {LIBELLE_AXE[axe]}."}
                 continue
             a, reste, det = _saisi_par(n, mm, ind, axe)
             b, reste1, det1 = _saisi_par(n1, mm1, ind, axe)
             b = b if det1 else None  # période comparée jamais détaillée : pas de 0 trompeur
             if not mm:
-                reps[axe] = {"raison": f"{nom} n'est saisi sur aucun mois de la période."}
+                reps[axe] = {"raison": f"{nom} n'est saisi{e} sur aucun mois de la période."}
+            elif not a and not reste:
+                reps[axe] = {"raison": f"{nom} : aucune saisie ne correspond au périmètre "
+                                       f"choisi sur la période."}
             elif det == 0:
-                reps[axe] = {"raison": f"{nom} de la période n'est saisi par {axe} sur aucun "
+                reps[axe] = {"raison": f"{nom} de la période n'est saisi{e} par {axe} sur aucun "
                                        f"mois (saisie au niveau global ou sur l'autre axe)."}
             else:
-                reps[axe] = _bloc_rep(a, b, reste, reste1)
+                comparable = not mm1 or (det == len(mm) and det1 == len(mm1))
+                reps[axe] = _bloc_rep(a, b, reste, reste1, comparable)
         out[ind] = reps
     cas: dict = {}
     for axe in AXES_REP:

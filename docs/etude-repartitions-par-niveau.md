@@ -33,9 +33,14 @@ ce que les données permettent. Quand une répartition est impossible, le dire e
   détaillés sur l'axe vont dans « Non réparti ». Contrat et activité : raison affichée.
 - CA par salarié (ratio) : CA de chaque site ou service ÷ son effectif moyen, seulement si **tous** les mois avec CA sont
   détaillés sur l'axe (un ratio partiel serait faux). Sinon, raison affichée.
-- Aucun mois détaillé sur un axe : raison « Le CA de la période est saisi au niveau global… ».
-- Affichage : une note sous le titre « Répartition » liste les axes indisponibles et pourquoi. Le tableau
-  garde le rendu de la maquette ; la ligne « Non réparti » est en italique, sans barre de part.
+- Aucun mois détaillé sur un axe : raison « … n'est saisi par site sur aucun mois (saisie au niveau global ou sur
+  l'autre axe) ». Aucune saisie dans le périmètre filtré : raison « … aucune saisie ne correspond au périmètre ».
+- Mois détaillés différents entre la période et la comparaison : pas d'évolution sur les lignes ni sur « Non
+  réparti » (elle serait fausse) ; le total garde la sienne.
+- Contrat et activité pour le CA et la marge : raison affichée (décision du 15/12, backlog B-031).
+- Affichage : les raisons des axes indisponibles viennent après les tableaux (décision du 15/12). Un tableau de
+  moins de deux lignes, ou sur l'axe de deux sélections comparées (A / B), est remplacé par sa raison. La ligne
+  « Non réparti » est en italique, sans barre de part, avec un astérisque expliqué sous le tableau.
 
 ## Données de démonstration
 `tools/recette/reinit.py --demo` : le CA et la marge de certains mois sont saisis par site (2 mois) et par case

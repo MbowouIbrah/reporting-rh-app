@@ -247,7 +247,7 @@ table.dense :is(tr.ouverte, tr.choisi, tfoot tr, tbody tr:hover) .var.stable { c
 .zd { position: relative; min-width: 0; timeline-scope: --zd; --zd-teinte: color-mix(in srgb, var(--navy) 22%, transparent); }
 .zd:has(> .bande) { margin: 0 0 12px; } .zd > .bande { margin: 0; }
 /* Graphes et détail d'un indicateur : la bande reste visible au défilement, sous la barre (demande utilisateur 15/12). */
-:is(.graphes, .detail-kpi) .zd:has(> .bande) { position: sticky; top: calc(var(--barre-h) + var(--ctx-vu, 0px)); z-index: 27; box-shadow: 0 2px 6px rgba(14,17,38,.06); }
+:is(.graphes, .detail-kpi) .zd:has(> .bande) { position: sticky; top: calc(var(--barre-h) + var(--ctx-vu, 0px)); z-index: 27; box-shadow: var(--shadow-1); }
 .zd > :first-child { scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; }
 .zd-y > :first-child { scrollbar-gutter: stable; }
 .zd-ombre { display: none; }

@@ -19,7 +19,8 @@ export interface LigneRep { lib: string; n: Val; n1: Val; evo: Val | undefined; 
 export interface BlocRep { t: string; lignes: LigneRep[]; total: { n: Val; n1: Val; evo: Val | undefined }; ratio?: boolean }
 /** `absents` : répartitions impossibles, avec leur raison (« Par type de contrat : … »). */
 export interface Fiche { sections: Section[]; calcul: string; reps: BlocRep[]; absents: string[]; unite: 'M' | 'K' | 'n' }
-export interface Contexte { lib: string; cmpLib: string }
+/** `dim` : filtre dont deux sélections sont comparées (A / B), s'il y en a. */
+export interface Contexte { lib: string; cmpLib: string; dim?: string }
 
 const mt = (v: Val | undefined) => (vide(v) ? '—' : valeurBrute(v))
 const ecartMt = (v: Val | undefined) => (vide(v) ? '—' : signe(valeurBrute(v)))
@@ -53,15 +54,15 @@ export function rendu(c: Cellule, neutre: boolean): ReactNode {
   )
 }
 
-/** Lignes non nulles, de la plus grande à la plus petite ; part du serveur, sinon part d'affichage dans le total N. */
+/** Lignes non nulles (négatives comprises), de la plus grande à la plus petite ; part du serveur, sinon part d'affichage dans le total N. */
 function lignes(l: Omit<LigneRep, 'part'>[], parts: (Val | undefined)[], total: Val): LigneRep[] {
   const t = vide(total) ? 0 : Number(total)
   return l
     .map((x, i) => ({ ...x, part: !vide(parts[i]) ? Number(parts[i]) : t > 0 && !vide(x.n) ? Number(x.n) / t : null }))
-    .filter((x) => Number(x.n ?? 0) > 0 || Number(x.n1 ?? 0) > 0)
+    .filter((x) => Number(x.n ?? 0) !== 0 || Number(x.n1 ?? 0) !== 0)
     .sort((a, b) => Number(b.n ?? 0) - Number(a.n ?? 0))
 }
-const bloc = (t: string, l: LigneRep[], c: Cell): BlocRep[] => (l.length < 2 ? [] : [{ t, lignes: l, total: { n: c.m, n1: c.m1, evo: c.var_pct } }])
+const bloc = (t: string, l: LigneRep[], c: Cell): BlocRep[] => [{ t, lignes: l, total: { n: c.m, n1: c.m1, evo: c.var_pct } }]
 
 const AXES: [string, string][] = [['service', 'Par service'], ['site', 'Par site'], ['contrat', 'Par type de contrat'], ['activite', 'Par activité']]
 /** Répartitions servies par /annuel (ordre service, site, contrat, activité) ; un axe impossible donne sa raison.
@@ -89,7 +90,25 @@ function moisPeriode(a: Annuel) {
   return a.serie_n.map((_, j) => j).filter((j) => dans(a.serie_n[j]))
 }
 
+/** Répartition égale à la dimension comparée : chaque sélection n'y occupe que ses propres valeurs. */
+const AXE_DIM: Record<string, string> = { service: 'Par service', site: 'Par site', type_contrat: 'Par type de contrat', activite: 'Par activité' }
+const NOM_DIM: Record<string, string> = { service: 'services', site: 'sites', type_contrat: 'types de contrat', activite: 'activités' }
+
+/** Contenu du détail ; un tableau de moins de deux lignes ou sur l'axe comparé est remplacé par sa raison. */
 export function fiche(id: string, a: Annuel, P: Contexte): Fiche | null {
+  const f = contenu(id, a, P)
+  if (!f) return null
+  const axeCmp = P.dim ? AXE_DIM[P.dim] : undefined
+  const reps: BlocRep[] = [], absents: string[] = []
+  for (const b of f.reps) {
+    if (b.t === axeCmp) absents.push(`${b.t} : sans objet, la comparaison porte sur deux ${NOM_DIM[P.dim!]}.`)
+    else if (b.lignes.length >= 2) reps.push(b)
+    else absents.push(`${b.t} : ${b.lignes.length ? `une seule valeur (${b.lignes[0].lib}), rien à répartir` : 'aucune valeur sur la période'}.`)
+  }
+  return { ...f, reps, absents: [...absents, ...f.absents] }
+}
+
+function contenu(id: string, a: Annuel, P: Contexte): Fiche | null {
   /** `ratio` : quotient (CA par salarié…) affiché à 2 décimales, pas en montant exact. */
   const comparaison = (c: Cell | undefined, ratio = false): Section => ({ t: 'Comparaison', rows: [
     [P.lib, (ratio ? dec : mt)(c?.m), true], [P.cmpLib, (ratio ? dec : mt)(c?.m1)], ['Écart en montant', (ratio ? ecartNb : ecartMt)(c?.var), false, true], ['Évolution', { evo: c?.var_pct }],

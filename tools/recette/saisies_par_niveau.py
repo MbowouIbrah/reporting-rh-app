@@ -77,7 +77,7 @@ def main() -> None:
             for (si, se), v in partager(Decimal(str(ligne[1])), poids).items():
                 c.execute("INSERT INTO valeur_saisie (periode_id, indicateur, site_id, service_id,"
                           " valeur, modifie_le) VALUES (?, ?, ?, ?, ?, ?)",
-                          (pid, ind, si, se, int(v), maintenant))
+                          (pid, ind, si, se, str(v), maintenant))
             print(f"{annee}-{mois:02d} {ind} : {len(poids)} cases au niveau {niveau}")
     c.commit()
 

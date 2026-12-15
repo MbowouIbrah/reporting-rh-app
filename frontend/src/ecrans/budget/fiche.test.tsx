@@ -119,6 +119,25 @@ describe('fiche', () => {
     expect(ratio).toContainEqual(['Ensemble', '45', '35', '—'])
   })
 
+  it('tableau retiré : sa raison (une seule valeur, aucune valeur)', () => {
+    expect(n(fiche('ms', A, P)!.absents)).toContain('Par service : une seule valeur (Seul), rien à répartir.')
+    expect(n(fiche('effectif', A, P)!.absents)).toEqual(['Par site : aucune valeur sur la période.', 'Par type de contrat : aucune valeur sur la période.'])
+  })
+
+  it('deux sélections comparées : l’axe comparé est remplacé par sa raison', () => {
+    const f = fiche('commissions', A, { ...P, dim: 'site' })!
+    expect(f.reps.map((b) => b.t)).toEqual([])
+    expect(f.absents[0]).toBe('Par site : sans objet, la comparaison porte sur deux sites.')
+    expect(fiche('commissions', A, { ...P, dim: 'sexe' })!.reps.map((b) => b.t)).toEqual(['Par site'])
+  })
+
+  it('ligne négative gardée, ligne nulle des deux côtés retirée', () => {
+    const r = { commissions: { site: { lignes: [{ lib: 'Douala', ...c('400', '200') }, { lib: 'Kribi', ...c('-50', '0') }, { lib: 'Edéa', ...c('0', '0') }],
+      non_reparti: null, total: c('350', '200') } } }
+    const f = fiche('commissions', { ...A, repartitions: r } as unknown as Annuel, P)!
+    expect(f.reps[0].lignes.map((l) => l.lib)).toEqual(['Douala', 'Kribi'])
+  })
+
   it('indicateur inconnu : null', () => {
     expect(fiche('inconnu', A, P)).toBeNull()
   })

@@ -37,7 +37,12 @@ table.mini td.fort { color: var(--navy); font-weight: 600; }
 .rep-absents { margin: 0 0 12px; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--muted); }
 .rep-absents li { padding-left: 10px; border-left: 2px solid var(--rule-strong); }
 /* « Non réparti » : mois saisis sans le détail de l'axe, en dernière ligne. */
-.rep tbody tr.nr td { font-style: italic; color: var(--muted); }
+.rep tbody tr.nr :is(th, td) { font-style: italic; color: var(--muted); }
+/* Libellé de ligne en <th scope="row"> : même rendu qu'une cellule (socle.css cible td). */
+.rep tbody th { font-weight: 400; background: var(--paper); }
+.rep tbody tr:hover th { background: var(--surface-hover); }
+.rep tbody th sup { margin-left: 2px; font-style: normal; }
+.rep-note { margin: 4px 0 0; font-size: var(--fs-xs); color: var(--muted); }
 .rep { display: flex; flex-direction: column; min-width: 0; }
 .rep.pleine { grid-column: 1 / -1; }
 .rep h3 { margin: 0 0 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--navy-2); }

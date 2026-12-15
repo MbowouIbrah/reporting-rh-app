@@ -131,9 +131,8 @@ function Repartitions({ f, lib, cmpLib, debut, manque, neutre }: { f: Fiche; lib
               <tbody>
                 {b.lignes.map((x) => {
                   const ligne = (
-                    <tr key={x.lib} className={x.nr ? 'nr' : undefined}
-                      title={x.nr ? 'Mois saisis à un niveau qui ne distingue pas cet axe' : undefined}>
-                      <td title={x.nr ? undefined : x.lib}>{x.lib}</td>
+                    <tr key={x.lib} className={x.nr ? 'nr' : undefined}>
+                      <th scope="row" title={x.nr ? undefined : x.lib}>{x.lib}{x.nr && <sup aria-hidden="true">*</sup>}</th>
                       {td(valRep(x.n, f.unite), 'n')}{td(valRep(x.n1, f.unite), 'n1')}{td(<Variation v={x.evo} neutre={neutre} />, 'e')}
                       {!b.ratio && <td className="n"><Val ms={debut + r * 50}>{manque ? <Manque /> : x.part === null ? '—' : <>
                         {!x.nr && <span className="barre-part" style={{ width: `${Math.round(x.part * 80)}px` }} />}{esp(NFP.format(x.part * 100))}{SEP}%
@@ -154,6 +153,7 @@ function Repartitions({ f, lib, cmpLib, debut, manque, neutre }: { f: Fiche; lib
             </table>
           </div>
         </ZoneDefilante>
+        {b.lignes.some((x) => x.nr) && <p className="rep-note">* Non réparti : mois saisis à un niveau qui ne distingue pas cet axe.</p>}
       </div>
     )
   }
@@ -183,7 +183,7 @@ export default function Detail() {
   if (!c) return <Navigate to={{ pathname: `${parent}/${cartes[0].id}`, search }} replace />
 
   const libA = sel ? nomSel(sel.a) : lib
-  const P = { lib: libA, cmpLib }
+  const P = { lib: libA, cmpLib, dim: sel?.dim }
   const fi = a ? fiche(c.id, a, P) : null
   const manque = c.val === null
   const neutre = !!sel
