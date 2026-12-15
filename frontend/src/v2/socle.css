@@ -66,6 +66,10 @@ body { margin: 0; font-family: var(--font-body); color: var(--ink); font-size: v
 
 /* En-tête de page unique */
 .entete { background: var(--paper); border-bottom: 1px solid var(--rule); overflow-x: clip; }
+/* En-tête toujours au-dessus du contenu de l'écran, même quand la butée élastique transforme les deux (sinon la bande
+   des groupes recouvre la grille des filtres repliée ouverte au survol). */
+.app > .entete { position: relative; z-index: 1; }
+.app > main.page { position: relative; z-index: 0; }
 .entete-in { max-width: var(--conteneur); margin: 0 auto; padding: 16px var(--gouttiere) 0; }
 .mobile .entete-in { padding: 12px 12px 0; }
 .titre-ligne { display: flex; align-items: center; min-height: 36px; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
