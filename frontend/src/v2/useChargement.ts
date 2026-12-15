@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigationAnimee } from '../lib/doux'
 
 /** États du chargement (maquette, simuler() l.1408). */
 export type EtatCharge = 'donnees' | 'attente' | 'chargement' | 'lent' | 'recharge'
@@ -20,9 +21,12 @@ export interface Chargement {
  * Chargement d'un écran : 0-300 ms rien (`attente`), puis barre et pavés (`chargement`, ou `recharge` si des chiffres
  * étaient déjà affichés), « lent » à 10 s ; à la réponse, les valeurs arrivent en cascade.
  */
-export function useChargement(occupe: boolean, dejaCharge: boolean): Chargement {
-  const [etat, setEtat] = useState<EtatCharge>(occupe ? 'attente' : 'donnees')
+export function useChargement(occupeReel: boolean, dejaCharge: boolean): Chargement {
+  // Réponse arrivée pendant un changement d'écran animé : affichée à la fin de l'animation, pas au milieu.
+  const nav = useNavigationAnimee()
+  const [etat, setEtat] = useState<EtatCharge>(occupeReel ? 'attente' : 'donnees')
   const [arrive, setArrive] = useState(false)
+  const occupe = occupeReel || (nav && etat !== 'donnees')
   // Ajusté pendant le rendu : jamais un rendu de chiffres périmés avant les pavés.
   if (occupe && etat === 'donnees') {
     setEtat('attente')
@@ -32,11 +36,12 @@ export function useChargement(occupe: boolean, dejaCharge: boolean): Chargement 
     setArrive(true)
   }
   useEffect(() => {
-    if (!occupe) return
+    // Pendant un changement d'écran animé, pas de redessin (barre, pavés) : il reprend à la fin de l'animation.
+    if (!occupe || nav) return
     const ids = [setTimeout(() => setEtat(dejaCharge ? 'recharge' : 'chargement'), DELAI_VISIBLE)]
     if (!dejaCharge) ids.push(setTimeout(() => setEtat('lent'), DELAI_LENT))
     return () => ids.forEach(clearTimeout)
-  }, [occupe, dejaCharge])
+  }, [occupe, dejaCharge, nav])
   return { etat, attente: etat !== 'donnees', arrive }
 }
 

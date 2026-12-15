@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 
 /** Nomme les blocs de l'appli pour la transition (maquette, nommerBlocs l.2789). */
@@ -67,6 +68,29 @@ export function naviguerDoux(sens: SensEcran | '', maj: () => void): Promise<voi
   h.classList.add(sens)
   const vt = document.startViewTransition(() => flushSync(maj))
   vt.ready.catch(() => {})
-  const fin = () => h.classList.remove(sens)
+  changerNav(navEnCours + 1)
+  const fin = () => {
+    h.classList.remove(sens)
+    changerNav(navEnCours - 1)
+  }
   return vt.finished.then(fin, fin)
+}
+
+/** Nombre de changements d'écran animés en cours ; les valeurs qui arrivent attendent la fin (pas de saccade). */
+let navEnCours = 0
+const abonnes = new Set<() => void>()
+function changerNav(n: number) {
+  navEnCours = n
+  abonnes.forEach((f) => f())
+}
+
+/** Vrai pendant un changement d'écran animé. */
+export function useNavigationAnimee(): boolean {
+  return useSyncExternalStore(
+    (f) => {
+      abonnes.add(f)
+      return () => abonnes.delete(f)
+    },
+    () => navEnCours > 0,
+  )
 }

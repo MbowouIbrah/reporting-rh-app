@@ -10,7 +10,7 @@ import CarteKpi from '../../v2/CarteKpi'
 import EnteteEcran from '../../v2/EnteteEcran'
 import FiltresV2 from '../../v2/filtres/FiltresV2'
 import { grilleKpi } from '../../v2/grilleKpi'
-import Progressif, { Val } from '../../v2/Progressif'
+import Progressif, { CONTEXTE_VT, Val } from '../../v2/Progressif'
 import { texteCharge } from '../../v2/useChargement'
 import ZoneDefilante from '../../v2/ZoneDefilante'
 import { moisLib, plageMois, Variation } from './format'
@@ -76,7 +76,7 @@ export default function Budget() {
           onReessayer={() => (f.erreur ? f.relancer() : void ann.refetch())}
           vide={f.vide ? { titre: 'Aucune donnée', texte: 'Aucune période de paie n’a encore été importée.' } : false}
         >
-          <p className="contexte">
+          <p className="contexte" style={CONTEXTE_VT}>
             {sel
               ? <>Chiffres de <b>{nomSel(sel.a)}</b> comparés à <b>{nomSel(sel.b)}</b>{lib && <>, {lib}</>}.</>
               : <>Chiffres de <b>{lib}</b>, évolution par rapport à <b>{cmpLib}</b>.</>}

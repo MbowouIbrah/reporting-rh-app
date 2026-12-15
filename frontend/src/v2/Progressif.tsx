@@ -48,11 +48,14 @@ export function Val({ ms = 0, children }: { ms?: number; children: ReactNode }) 
   return <>{children}</>
 }
 
+/** Nom de transition de la ligne de contexte : elle glisse d'un écran à l'autre comme les cartes au lieu de s'effacer. */
+export const CONTEXTE_VT = { viewTransitionName: 'contexte', viewTransitionClass: 'kpi' } as CSSProperties
+
 /** Ligne de contexte (maquette, .contexte) : période et comparaison, avec l'état du chargement en fin de ligne. */
 export function LigneContexte({ periode, comparaison }: { periode: ReactNode; comparaison?: ReactNode }) {
   const { etat, attente } = useContext(ChargementCtx)
   return (
-    <p className="contexte">
+    <p className="contexte" style={CONTEXTE_VT}>
       Chiffres de <b>{periode}</b>
       {comparaison && (
         <>
