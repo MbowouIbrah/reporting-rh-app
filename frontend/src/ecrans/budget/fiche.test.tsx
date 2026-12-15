@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Annuel, Cell } from '../../api/types'
-import { fiche, lignesExport, texte, type Section } from './fiche'
+import { fiche, lignesExport, placerReps, texte, type Section } from './fiche'
 
 const c = (m: string | null, m1: string | null, v: string | null = null, vp: string | null = null): Cell => ({ m, m1, var: v, var_pct: vp })
 const mois = (m: number, x: Record<string, unknown> = {}) => ({ mois: m, annee: 2026, ms: '1', effectif: 10, commissions: null, primes: null, effectif_contrat: null, ...x })
@@ -80,5 +80,20 @@ describe('fiche', () => {
     expect(out.slice(0, 4)).toEqual([['Budget réalisé : Masse salariale'], ['Période', '2026'], ['Comparé à', '2025'], ['Périmètre', 'Tout le groupe']])
     expect(out).toContainEqual(['CDD', '30618950,5', '31408950', '−2,5 %', '34 %'])
     expect(out).toContainEqual(['Calcul', 'Somme des masses salariales mensuelles. Moyenne par mois : 45 309 475,25.'])
+  })
+})
+
+describe('placerReps', () => {
+  const b = (t: string, n: number) => ({ t, lignes: Array.from({ length: n }, () => 0) })
+  it('paire si rapport ≤ 1,5, le plus court étiré ; sinon pleine largeur ; tri du plus long', () => {
+    const p = placerReps([b('court', 2), b('a', 4), b('long', 10), b('b', 3)])
+    // 6 visibles / 4 = 1,5 : paire ; 3 / 2 = 1,5 : paire ; le plus court étire ses lignes
+    expect(p.map((x) => [x.b.t, x.pleine, x.limite, x.h])).toEqual([
+      ['long', false, true, 36], ['a', false, false, 54], ['b', false, false, 36], ['court', false, false, 54],
+    ])
+    expect(placerReps([b('l', 5), b('c', 2)]).map((x) => [x.b.t, x.pleine])).toEqual([['l', true], ['c', true]])
+  })
+  it('égalité de longueur : ordre d\'origine gardé', () => {
+    expect(placerReps([b('x', 2), b('y', 2)]).map((x) => x.b.t)).toEqual(['x', 'y'])
   })
 })

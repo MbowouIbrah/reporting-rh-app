@@ -197,3 +197,23 @@ export function lignesExport(titre: string, P: Contexte & { portee: string }, ca
   }
   return out
 }
+
+/** Placement des répartitions (maquette repartitions() l.1790) : au plus 6 lignes visibles (au-delà, le tableau défile) ;
+ *  du plus long au plus court, deux côte à côte si leurs hauteurs sont proches (rapport ≤ 1,5), le plus court étirant ses lignes
+ *  à la hauteur du voisin (`h`, hauteur de ligne en px) ; sinon pleine largeur. */
+export const MAX_LIGNES = 6
+export function placerReps<T extends { lignes: unknown[] }>(blocs: T[]): { b: T; h: number; pleine: boolean; limite: boolean }[] {
+  const eff = (b: T) => Math.min(b.lignes.length, MAX_LIGNES)
+  const tries = blocs.map((b, i) => [b, i] as const).sort((x, y) => eff(y[0]) - eff(x[0]) || x[1] - y[1]).map((x) => x[0])
+  const h = (b: T, m: number) => (b.lignes.length > MAX_LIGNES ? 36 : (36 * m) / b.lignes.length)
+  const place: { b: T; h: number; pleine: boolean; limite: boolean }[] = []
+  for (let i = 0; i < tries.length; i++) {
+    const a = tries[i], b = tries[i + 1]
+    if (b && eff(a) / eff(b) <= 1.5) {
+      const m = eff(a)
+      place.push({ b: a, h: h(a, m), pleine: false, limite: a.lignes.length > MAX_LIGNES }, { b, h: h(b, m), pleine: false, limite: b.lignes.length > MAX_LIGNES })
+      i++
+    } else place.push({ b: a, h: h(a, eff(a)), pleine: true, limite: a.lignes.length > MAX_LIGNES })
+  }
+  return place
+}
