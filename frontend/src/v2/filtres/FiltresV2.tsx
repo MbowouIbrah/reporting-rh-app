@@ -1,0 +1,309 @@
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react'
+import type { DimComparee } from '../../api/rapports'
+import { valeurs, type useFiltres } from '../../hooks/useFiltres'
+import { doux } from '../../lib/doux'
+import type { ClePartagee } from '../../lib/filtresPartages'
+import { indice, libelle, longueur, mois as moisSel, texteMois, anneeDe, moisDe, versTexte } from '../../lib/periode'
+import { usePreference } from '../../lib/preference'
+import MenuEmploye, { nomSalarie, type Salarie } from './MenuEmploye'
+import MenuMulti, { type Comparer, type ModeListe } from './MenuMulti'
+import MenuPeriode from './MenuPeriode'
+import Puce from './Puce'
+import {
+  disposition, FILTRES_PAR_DEFAUT, GROUPE, LIBELLE_DIM, lireAffiches, nomValeur, PROFIL,
+} from './libelles'
+import './filtres.css'
+
+type Filtres = ReturnType<typeof useFiltres>
+
+interface Props {
+  /** Résultat de `useFiltres` de l'écran : valeurs, listes proposées, période. */
+  f: Filtres
+  /** Employés proposés ; absent sans le droit nominatif : pas de filtre « Employé ». */
+  salaries?: Salarie[]
+  /** Filtres de profil (sexe, âge, ancienneté). */
+  avecProfil?: boolean
+  /** Pas de « Comparer à » (maquette : `pp.cmp === null`). */
+  sansComparaison?: boolean
+}
+
+/** Une puce de données : un filtre de la grille (ou de la ligne d'en-tête quand il y en a 3 ou moins). */
+interface Donnee {
+  id: DimComparee | 'matricule'
+  libelle: string
+  /** Noms choisis (vide : tous). */
+  noms: string[]
+  tous: string
+  /** Texte de la puce en mode « Comparer » (R9). */
+  cmp?: string
+}
+
+// Repli de la grille : gardé le temps de la session, comme l'état de la maquette (S.replie, ouvert par défaut : non).
+const CLE_REPLI = 'fz.replie'
+const lireRepli = () => {
+  try { return sessionStorage.getItem(CLE_REPLI) !== '0' } catch { return true }
+}
+// Aperçu de 2,5 s des filtres repliés : une fois par session (maquette, apercuFiltres() l.2931).
+let apercuFait = false
+
+const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
+
+/** Barre de filtres v2 (maquette, filtresHtml() l.1325, CSS l.161-210) branchée sur `useFiltres`. */
+export default function FiltresV2({ f, salaries, avecProfil, sansComparaison }: Props) {
+  const { filtres, set: onChange, partage, periode, cmpDim } = f
+  const racine = useRef<HTMLDivElement>(null)
+  const [replie, setReplie] = useState(lireRepli)
+  const [ouvertMobile, setOuvertMobile] = useState(false)
+  const [esc, setEsc] = useState(false)
+  const [apercu, setApercu] = useState(false)
+  const [affiches, setAffiches] = usePreference('graphes.filtres_affiches', lireAffiches, FILTRES_PAR_DEFAUT)
+
+  // R9 : la liste comparée montre A et B ; les filtres envoyés au serveur n'ont que A dans la dimension.
+  const val = (d: DimComparee) => (cmpDim === d && filtres?.cmp_val ? `${filtres[d] ?? ''}|${filtres.cmp_val}` : filtres?.[d]) ?? ''
+  const comparer = (d: DimComparee): Comparer | undefined => cmpDim === undefined ? undefined : {
+    actif: cmpDim === d,
+    autre: cmpDim && cmpDim !== d ? LIBELLE_DIM[cmpDim] : undefined,
+    onMode: (m: ModeListe) => onChange(
+      m === 'comparer' ? { ...(cmpDim && { [cmpDim]: undefined }), cmp_dim: d, [d]: valeurs(val(d)).slice(0, 2).join('|') || undefined }
+      : m === 'cumuler' ? { cmp_dim: undefined }
+      : { [d]: undefined, ...(cmpDim === d && { cmp_dim: undefined }) },
+    ),
+  }
+
+  // Filtres proposés, dans l'ordre de la barre ; liste vide : le filtre n'existe pas sur l'écran.
+  const listes: [DimComparee, string[] | undefined, string][] = [
+    ['type_site', f.typesSite, 'Tous'], ['site', f.sites, 'Tous'], ['departement', f.departements, 'Tous'],
+    ['service', f.services, 'Tous'], ['activite', f.activites, 'Toutes'], ['poste', f.postes, 'Tous'],
+    ['type_contrat', f.typesContrat, 'Tous'],
+    ...(avecProfil ? PROFIL.map((p) => [p.id, p.valeurs.map(([c]) => c), 'Tous'] as [DimComparee, string[], string]) : []),
+  ]
+  const dispo = listes.filter(([, l]) => l?.length)
+  const optionsDe = (d: DimComparee) => dispo.find(([x]) => x === d)?.[1] ?? []
+  const nomDe = (d: DimComparee) => (d === 'type_site' || PROFIL.some((p) => p.id === d) ? (v: string) => nomValeur(d, v) : (v: string) => v)
+  const libelleDe = (d: DimComparee) => PROFIL.find((p) => p.id === d)?.court ?? LIBELLE_DIM[d]
+  const voir = (d: DimComparee) => affiches.includes(d) || !!filtres?.[d] || cmpDim === d
+
+  const donnees: Donnee[] = dispo.filter(([d]) => voir(d)).map(([d, , tous]) => {
+    const choisis = valeurs(val(d))
+    const nom = nomDe(d)
+    return {
+      id: d, libelle: libelleDe(d), tous, noms: cmpDim === d ? [] : choisis.map(nom),
+      cmp: cmpDim === d ? (choisis.length >= 2 ? `⇄ ${choisis.slice(0, 2).map(nom).join(' / ')}` : '⇄ Cochez 2 valeurs') : undefined,
+    }
+  })
+  if (salaries) {
+    const m = filtres?.matricule ?? ''
+    const s = salaries.find((x) => x.matricule === m) ?? (m ? { matricule: m, nom: m } : null)
+    donnees.push({ id: 'matricule', libelle: 'Employé', tous: 'Tous', noms: s ? [nomSalarie(s)] : [] })
+  }
+  const actifs = donnees.filter((x) => x.noms.length || x.cmp)
+  const { enLigne, pistes, place } = disposition(donnees.length)
+
+  // Réinitialiser rend aux filtres affichés leur valeur par défaut (dernière période, période d'avant, tous).
+  const cles: ClePartagee[] = [
+    ...(periode ? (['periode', 'comparee'] as const) : (['annee', 'mois', 'cmp_periode'] as const)),
+    ...dispo.map(([d]) => d as ClePartagee),
+    ...(salaries ? (['matricule'] as const) : []),
+    ...(cmpDim !== undefined ? (['cmp_dim'] as const) : []),
+  ]
+  const peutReinit = cles.some((k) => partage[k])
+  const reinitialiser = () => onChange(Object.fromEntries(cles.map((k) => [k, undefined])))
+
+  // Aperçu des filtres repliés à la première arrivée (2,5 s), interrompu par un défilement.
+  const repliee = replie && !enLigne
+  useEffect(() => {
+    if (!repliee || apercuFait) return
+    apercuFait = true
+    const debut = Date.now()
+    setApercu(true)
+    const fin = () => setApercu(false)
+    const t = setTimeout(fin, 2500)
+    const defil = () => { if (Date.now() - debut > 300) fin() } // ignore le retour en haut fait par la navigation
+    window.addEventListener('scroll', defil, { passive: true })
+    return () => { clearTimeout(t); window.removeEventListener('scroll', defil) }
+  }, [repliee])
+
+  // Échap replie l'aperçu au survol ; il revient dès que le pointeur ou le focus quitte les filtres (maquette l.3000-3062).
+  useEffect(() => {
+    const touche = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || !repliee) return
+      setEsc(true)
+      setApercu(false)
+    }
+    document.addEventListener('keydown', touche)
+    return () => document.removeEventListener('keydown', touche)
+  }, [repliee])
+  useEffect(() => {
+    if (!esc) return
+    const dehors = (e: Event) => { if (!racine.current?.contains(e.target as Node)) setEsc(false) }
+    document.addEventListener('pointerover', dehors)
+    document.addEventListener('focusin', dehors)
+    return () => { document.removeEventListener('pointerover', dehors); document.removeEventListener('focusin', dehors) }
+  }, [esc])
+
+  const basculerRepli = () => doux(() => {
+    const r = !replie
+    setReplie(r)
+    try { sessionStorage.setItem(CLE_REPLI, r ? '1' : '0') } catch { /* stockage indisponible */ }
+  })
+
+  const puceDonnee = (x: Donnee, i: number, ligne: boolean) => {
+    const commun = { donnee: ligne, place: ligne ? undefined : place[i], aDroite: !ligne && i % 5 >= 3 }
+    if (x.id === 'matricule') {
+      return (
+        <Puce key={x.id} {...commun} libelle={x.libelle} valeur={x.noms[0] ?? x.tous} defaut={!x.noms.length}>
+          {(fermer) => <MenuEmploye salaries={salaries!} valeur={filtres?.matricule ?? ''} onChange={(m) => onChange({ matricule: m })} fermer={fermer} />}
+        </Puce>
+      )
+    }
+    const d = x.id
+    const limite = d === 'site' ? valeurs(val('type_site')).map(nomDe('type_site')).join(', ')
+      : d === 'service' ? valeurs(val('departement')).join(', ') : ''
+    return (
+      <Puce key={d} {...commun} libelle={x.libelle} nom={LIBELLE_DIM[d]} valeur={x.cmp ?? (x.noms.length ? x.noms : x.tous)} defaut={!x.noms.length && !x.cmp}>
+        {() => (
+          <MenuMulti
+            libelle={LIBELLE_DIM[d]} options={optionsDe(d)} valeur={val(d)} onChange={(v) => onChange({ [d]: v })}
+            nomOption={nomDe(d)} comparer={comparer(d)} limite={limite || undefined}
+          />
+        )}
+      </Puce>
+    )
+  }
+
+  // Période et comparaison : calendrier (pages annuelles, R6) ou un mois (pages mensuelles).
+  const selectionB = cmpDim && filtres?.cmp_val ? nomValeur(cmpDim, filtres.cmp_val) : undefined
+  const premier = f.periodes[0]
+  const dernier = f.periodes.at(-1)
+  const borne = premier && dernier ? { min: indice(premier.annee, premier.mois), max: indice(dernier.annee, dernier.mois) } : null
+  const moisCourant = filtres ? indice(filtres.annee, filtres.mois) : null
+  const moisCmp = filtres
+    ? (filtres.ref_annee && filtres.ref_mois ? indice(filtres.ref_annee, filtres.ref_mois) : (moisCourant ?? 0) - 1)
+    : null
+  const temps = periode ? (
+    <>
+      <Puce libelle="Période" valeur={libelle(periode.sel)} menu="dialog">
+        {(fermer) => (
+          <MenuPeriode valeur={periode.sel} min={periode.min} max={periode.max} fermer={fermer}
+            onChange={(s) => onChange({ periode: versTexte(s), comparee: undefined })} />
+        )}
+      </Puce>
+      {!sansComparaison && (
+        <>
+          <span className="fz-fl" aria-hidden="true">↔</span>
+          <Puce libelle="Comparer à" valeur={selectionB ? `Sélection B : ${selectionB}` : libelle(periode.cmp)} menu="dialog" desactivee={!!selectionB}>
+            {(fermer) => (
+              <MenuPeriode valeur={periode.cmp} min={periode.min} max={periode.max} fermer={fermer}
+                longueur={longueur(periode.sel)} modele={periode.sel} onChange={(s) => onChange({ comparee: versTexte(s) })} />
+            )}
+          </Puce>
+        </>
+      )}
+    </>
+  ) : borne && moisCourant !== null && moisCmp !== null ? (
+    <>
+      <Puce libelle="Période" valeur={libelle(moisSel(moisCourant))} menu="dialog">
+        {(fermer) => (
+          <MenuPeriode moisSeul valeur={moisSel(moisCourant)} min={borne.min} max={borne.max} fermer={fermer}
+            onChange={(s) => onChange({ annee: anneeDe(s.d), mois: moisDe(s.d) })} />
+        )}
+      </Puce>
+      {!sansComparaison && (
+        <>
+          <span className="fz-fl" aria-hidden="true">↔</span>
+          <Puce libelle="Comparer à" valeur={libelle(moisSel(moisCmp))} menu="dialog">
+            {(fermer) => (
+              <MenuPeriode moisSeul valeur={moisSel(moisCmp)} min={borne.min} max={borne.max} fermer={fermer}
+                onChange={(s) => onChange({ cmp_periode: texteMois(s.d) })} />
+            )}
+          </Puce>
+        </>
+      )}
+    </>
+  ) : null
+
+  // « Filtres affichés » : choisit les filtres de données montrés ; un filtre qui porte une valeur reste visible.
+  const choixAffiches = dispo.map(([d]) => d)
+  const montres = choixAffiches.filter((d) => affiches.includes(d))
+  const basculer = (d: DimComparee, afficher: boolean) => {
+    setAffiches(afficher ? [...affiches, d] : affiches.filter((x) => x !== d))
+    if (!afficher && (filtres?.[d] || cmpDim === d)) onChange({ [d]: undefined, ...(cmpDim === d && { cmp_dim: undefined }) })
+  }
+  const resumeAffiches = montres.length === choixAffiches.length ? 'Tous' : montres.length ? `${montres.length} sur ${choixAffiches.length}` : 'Aucun'
+
+  const perimetre = (
+    <div className="fz-bas">
+      <p className="fz-perim" aria-live="polite">
+        <b>Périmètre :</b>{' '}
+        {actifs.length
+          ? `${pluriel(actifs.length, 'filtre')} appliqué${actifs.length > 1 ? 's' : ''} · ${actifs.map((x) => x.cmp ?? (x.noms.length > 2 ? `${x.noms.slice(0, 2).join(', ')} +${x.noms.length - 2}` : x.noms.join(', '))).join(' · ')}`
+          : 'aucun filtre appliqué · tous les salariés'}
+      </p>
+      <button type="button" className="btn lien" disabled={!peutReinit} onClick={reinitialiser}>Réinitialiser</button>
+    </div>
+  )
+  const grille = (
+    <div className="fz-grille" style={{ '--pistes': pistes } as CSSProperties}>
+      {donnees.map((x, i) => puceDonnee(x, i, false))}
+    </div>
+  )
+
+  return (
+    <>
+      <button type="button" className="btn compact btn-filtres" aria-expanded={ouvertMobile} onClick={() => doux(() => setOuvertMobile(!ouvertMobile))}>
+        Filtres ({actifs.length})
+      </button>
+      <div
+        ref={racine}
+        className={`fz entete-bas${ouvertMobile ? ' ouvert' : ''}${repliee ? ' replie' : ''}${apercu ? ' apercu' : ''}${esc ? ' esc' : ''}`}
+        role="group" aria-label="Filtres"
+      >
+        <div className="fz-tete">
+          <span className="lib">Filtres :</span>
+          {choixAffiches.length > 0 && (
+            <>
+              <Puce libelle="Filtres affichés" sansLibelle valeur={resumeAffiches}>
+                {() => (
+                  <>
+                    <p className="fm-compte" aria-live="polite">{montres.length} sur {choixAffiches.length}</p>
+                    <div className="fm-liste fm-affiches">
+                      {choixAffiches.map((d, i) => (
+                        <Fragment key={d}>
+                          {GROUPE[d] !== GROUPE[choixAffiches[i - 1]] && <p className="fm-groupe">{GROUPE[d]}</p>}
+                          <label>
+                            <input type="checkbox" checked={affiches.includes(d)} onChange={(e) => basculer(d, e.target.checked)} />
+                            {LIBELLE_DIM[d]}
+                          </label>
+                        </Fragment>
+                      ))}
+                    </div>
+                    <p className="fm-pied fm-aide">Mémorisé pour votre compte</p>
+                  </>
+                )}
+              </Puce>
+              <span className="fz-sep" aria-hidden="true" />
+            </>
+          )}
+          {temps}
+          {enLigne ? (
+            <>
+              {donnees.length > 0 && <span className="fz-sep" aria-hidden="true" />}
+              {donnees.map((x, i) => puceDonnee(x, i, true))}
+              <button type="button" className="btn lien fz-reinit" disabled={!peutReinit} onClick={reinitialiser}>Réinitialiser</button>
+            </>
+          ) : (
+            <button type="button" className="fz-replier" aria-expanded={!replie} aria-controls="fz-grille" onClick={basculerRepli}>
+              {replie ? `Afficher les filtres (${actifs.length})` : 'Masquer les filtres'}
+            </button>
+          )}
+        </div>
+        {!enLigne && (
+          <div className={replie ? 'fz-ext-survol' : 'fz-ext'} id="fz-grille" {...(replie && { role: 'group', 'aria-label': 'Filtres de données' })}>
+            {grille}
+            {perimetre}
+          </div>
+        )}
+      </div>
+    </>
+  )
+}

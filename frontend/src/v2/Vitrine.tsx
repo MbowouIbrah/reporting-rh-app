@@ -6,8 +6,18 @@ import { SEP } from '../lib/format'
 import Onglets from './Onglets'
 import Progressif, { LigneContexte, Val } from './Progressif'
 import { useChargement } from './useChargement'
+import FiltresV2 from './filtres/FiltresV2'
+import { useFiltres } from '../hooks/useFiltres'
+import { useSalaries } from '../hooks/useSalaries'
 
-type Vue = 'boutons' | 'badges' | 'tableau' | 'etats'
+type Vue = 'boutons' | 'badges' | 'tableau' | 'etats' | 'filtres'
+
+/** Filtres réels (période, comparaison, listes de l'API), comme sur Graphes. */
+function DemoFiltres() {
+  const f = useFiltres({ avecMois: false, comparaison: 'annee', selections: true })
+  const s = useSalaries(f.filtres?.annee, f.calendrier, f.filtres?.du, f.filtres?.au)
+  return <FiltresV2 f={f} salaries={f.garderSalaries(s)} avecProfil />
+}
 
 const LIGNES: [string, number, number][] = [
   ['Siège', 1248, 1190],
@@ -47,8 +57,10 @@ export default function Vitrine() {
                 { cle: 'badges', libelle: 'Badges' },
                 { cle: 'tableau', libelle: 'Tableau' },
                 { cle: 'etats', libelle: 'États' },
+                { cle: 'filtres', libelle: 'Filtres' },
               ]}
             />
+            {vue === 'filtres' && <DemoFiltres />}
           </div>
         }
       />
