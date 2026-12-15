@@ -48,3 +48,6 @@
 
 - 15/12/2026 : composants globaux arrêtés après 40-i, outil de mesure (3h) abandonné ; on passe directement aux pages (Graphes puis Budget réalisé). Raison : demande de l'utilisateur, avancer sur les écrans.
 - 15/12/2026 : Graphes, objectif par mois : la carte de la page Graphes trace l'objectif mois par mois (ligne de repère s'il est constant, ligne pointillée en escalier s'il varie) ; base = `CarteGraphe` de l'archive 39-k (port du banc avec objectif mensuel), copiée dans l'écran ; le banc `src/banc/` reste figé. Raison : le serveur donne un objectif par mois (masse salariale = budget par salarié × effectif du mois) ; choix de l'utilisateur.
+- 15/12/2026 : pas de saisie du CA, des OR, devis, factures ni des objectifs par type de contrat ou par activité pour l'instant ; le détail d'un indicateur affiche la raison à la place de la répartition (backlog B-031). Raison : choix de l'utilisateur.
+- 15/12/2026 : détail d'un indicateur, les raisons d'indisponibilité d'une répartition viennent toujours après les tableaux, s'il y en a au moins un. Raison : demande de l'utilisateur.
+- 15/12/2026 : détail d'un indicateur, la bande des indicateurs reste collée sous la barre au défilement (comme la bande des groupes de Graphes) ; plus de bandeau de contexte compact sur cet écran. Raison : demande de l'utilisateur.
