@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent } from 'react'
 import { doux } from '../lib/doux'
+import ZoneDefilante from './ZoneDefilante'
 
 export interface Onglet<K extends string> {
   cle: K
@@ -40,6 +41,7 @@ export default function Onglets<K extends string>({ libelle, onglets, actif, onC
   }
 
   return (
+    <ZoneDefilante>
     <div className="onglets" role="tablist" aria-label={libelle} ref={rangee} onKeyDown={clavier}>
       {onglets.map((o) => (
         <button
@@ -56,5 +58,6 @@ export default function Onglets<K extends string>({ libelle, onglets, actif, onC
         </button>
       ))}
     </div>
+    </ZoneDefilante>
   )
 }

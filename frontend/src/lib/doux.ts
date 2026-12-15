@@ -53,3 +53,20 @@ export function doux(maj: () => void) {
     })
   })
 }
+
+/** Sens du changement d'écran (maquette naviguer() l.2822) : page → sous-page, retour, ou dans la bande. */
+export type SensEcran = 'vt-aller' | 'vt-retour' | 'vt-meme'
+
+/** Changement d'écran animé selon son sens ; sans sens, API absente ou mouvement réduit : changement direct. */
+export function naviguerDoux(sens: SensEcran | '', maj: () => void): Promise<void> {
+  if (!sens || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    maj()
+    return Promise.resolve()
+  }
+  const h = document.documentElement
+  h.classList.add(sens)
+  const vt = document.startViewTransition(() => flushSync(maj))
+  vt.ready.catch(() => {})
+  const fin = () => h.classList.remove(sens)
+  return vt.finished.then(fin, fin)
+}

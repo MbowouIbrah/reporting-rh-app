@@ -9,8 +9,11 @@ import { useChargement } from './useChargement'
 import FiltresV2 from './filtres/FiltresV2'
 import { useFiltres } from '../hooks/useFiltres'
 import { useSalaries } from '../hooks/useSalaries'
+import ZoneDefilante from './ZoneDefilante'
+import BandeauContexte from './BandeauContexte'
+import { naviguerDoux } from '../lib/doux'
 
-type Vue = 'boutons' | 'badges' | 'tableau' | 'etats' | 'filtres'
+type Vue = 'boutons' | 'badges' | 'tableau' | 'etats' | 'filtres' | 'defilement'
 
 /** Filtres réels (période, comparaison, listes de l'API), comme sur Graphes. */
 function DemoFiltres() {
@@ -36,6 +39,9 @@ export default function Vitrine() {
   const [vue, setVue] = useState<Vue>('boutons')
   return (
     <>
+      {vue === 'defilement' && (
+        <BandeauContexte nom="Masse salariale" valeur={<>1{SEP}248,6<small>M FCFA</small></>} periode="janv. – nov. 2026" comparaison="janv. – nov. 2025" nbFiltres={2} />
+      )}
       <EnteteEcran
         titre="Composants"
         sousTitre="Pièces communes à tous les écrans, copiées de la maquette."
@@ -58,6 +64,7 @@ export default function Vitrine() {
                 { cle: 'tableau', libelle: 'Tableau' },
                 { cle: 'etats', libelle: 'États' },
                 { cle: 'filtres', libelle: 'Filtres' },
+                { cle: 'defilement', libelle: 'Défilement' },
               ]}
             />
             {vue === 'filtres' && <DemoFiltres />}
@@ -86,6 +93,7 @@ export default function Vitrine() {
         )}
         {vue === 'tableau' && <Tableau />}
         {vue === 'etats' && <DemoEtats />}
+        {vue === 'defilement' && <DemoDefilement />}
       </main>
     </>
   )
@@ -165,5 +173,76 @@ function DemoEtats() {
         <Tableau />
       </Progressif>
     </>
+  )
+}
+
+const INDICATEURS: [string, string, string][] = [
+  ['Masse salariale', `1${SEP}248,6`, 'M FCFA'],
+  ['Effectif moyen', '2 715'.replace(' ', SEP), ''],
+  ['Salaire moyen', '459,2', 'k FCFA'],
+  ['Charges sociales', '312,4', 'M FCFA'],
+  ['Heures supplémentaires', `18${SEP}420`, 'h'],
+  ['Absentéisme', '3,8', '%'],
+  ['Entrées', '146', ''],
+  ['Sorties', '121', ''],
+]
+const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+const SITES = ['Siège', 'Agence Nord', 'Agence Sud', 'Agence Est', 'Agence Ouest', 'Dépôt central', 'Atelier', 'Plateforme', 'Magasin 1', 'Magasin 2', 'Magasin 3', 'Logistique']
+
+/** Bande des indicateurs, tableaux qui débordent (en largeur, en hauteur), butée, bandeau de contexte, transitions d'écran. */
+function DemoDefilement() {
+  const [sous, setSous] = useState(false)
+  const val = (i: number, j: number) => fmt(800 + ((i * 37 + j * 53) % 500))
+  return (
+    <div className={sous ? 'demo-sous' : undefined}>
+      <ZoneDefilante>
+        <nav className="bande" aria-label="Indicateurs" style={{ '--nb': INDICATEURS.length } as React.CSSProperties}>
+          {INDICATEURS.map(([n, v, u], i) => (
+            <a key={n} href="#" aria-current={i === 0 ? 'page' : undefined} onClick={(e) => e.preventDefault()}>
+              <span className="b-nom">{n}</span>
+              <span className="b-val">{v}{u && <small>{u}</small>}</span>
+            </a>
+          ))}
+        </nav>
+      </ZoneDefilante>
+      <div className="actions" style={{ marginBottom: 24 }}>
+        <Bouton compact onClick={() => naviguerDoux(sous ? 'vt-retour' : 'vt-aller', () => setSous(!sous))}>
+          {sous ? 'Retour (vt-retour)' : 'Aller vers le détail (vt-aller)'}
+        </Bouton>
+        <Bouton compact onClick={() => naviguerDoux('vt-meme', () => setSous(sous))}>Même niveau (vt-meme)</Bouton>
+      </div>
+      <h2 className="section">{sous ? 'Détail par mois' : 'Par site et par mois'}</h2>
+      <ZoneDefilante nom="Par site et par mois">
+        <div className="defile">
+          <table className="dense">
+            <thead>
+              <tr><th>Site</th>{MOIS.flatMap((m) => [<th key={m} className="n">{m} 2026</th>, <th key={m + '1'} className="n">{m} 2025</th>])}<th className="n">Total</th></tr>
+            </thead>
+            <tbody>
+              {SITES.map((s, i) => (
+                <tr key={s}><td>{s}</td>{MOIS.flatMap((m, j) => [<td key={m} className="n">{val(i, j)}</td>, <td key={m + '1'} className="n">{val(i, j + 5)}</td>])}<td className="n">{fmt(12000 + i * 311)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </ZoneDefilante>
+      <h2 className="section">Hauteur limitée</h2>
+      <ZoneDefilante y>
+        <div className="defile limite" style={{ maxHeight: 'calc(36px * 8 + 2px)', overflowY: 'auto' }}>
+          <table className="dense">
+            <thead><tr><th>Site</th><th className="n">2026</th><th className="n">2025</th></tr></thead>
+            <tbody>
+              {SITES.map((s, i) => <tr key={s} style={{ height: 36 }}><td>{s}</td><td className="n">{val(i, 1)}</td><td className="n">{val(i, 2)}</td></tr>)}
+            </tbody>
+            <tfoot><tr><td style={{ position: 'sticky', bottom: 0 }}>Total</td><td className="n" style={{ position: 'sticky', bottom: 0 }}>{fmt(12480)}</td><td className="n" style={{ position: 'sticky', bottom: 0 }}>{fmt(12120)}</td></tr></tfoot>
+          </table>
+        </div>
+      </ZoneDefilante>
+      <h2 className="section">Tableau qui tient en largeur</h2>
+      <ZoneDefilante nom="Petit tableau">
+        <div className="defile"><Tableau /></div>
+      </ZoneDefilante>
+      <div style={{ height: 600 }} aria-hidden="true" />
+    </div>
   )
 }

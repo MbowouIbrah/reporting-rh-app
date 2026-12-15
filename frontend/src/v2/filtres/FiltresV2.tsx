@@ -119,8 +119,11 @@ export default function FiltresV2({ f, salaries, avecProfil, sansComparaison }: 
     const fin = () => setApercu(false)
     const t = setTimeout(fin, 2500)
     const defil = () => { if (Date.now() - debut > 300) fin() } // ignore le retour en haut fait par la navigation
-    window.addEventListener('scroll', defil, { passive: true })
-    return () => { clearTimeout(t); window.removeEventListener('scroll', defil) }
+    // la page défile dans .app ; un cran de molette au bout (butée) compte aussi (maquette l.2882)
+    const app = document.querySelector('.app') ?? window
+    app.addEventListener('scroll', defil, { passive: true })
+    app.addEventListener('wheel', defil, { passive: true })
+    return () => { clearTimeout(t); app.removeEventListener('scroll', defil); app.removeEventListener('wheel', defil) }
   }, [repliee])
 
   // Échap replie l'aperçu au survol ; il revient dès que le pointeur ou le focus quitte les filtres (maquette l.3000-3062).

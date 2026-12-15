@@ -405,3 +405,49 @@ html.vt-doux::view-transition-old(*.pop):only-child, html.vt-doux::view-transiti
 
 /* Cas non prévu par la maquette (4 notifications) : longue liste bornée, seule la liste défile ; titre et pied restent visibles. */
 #pop-notifs ul { max-height: min(420px, calc(100vh - var(--barre-h) - 160px)); overflow: auto; overscroll-behavior: contain; }
+
+/* Bandeau de contexte, bande des indicateurs, transitions de page (maquette l.382-426) */
+.ctx { --ctx-h: 40px; position: sticky; top: var(--barre-h); z-index: 28; height: var(--ctx-h); margin-bottom: calc(-1 * var(--ctx-h)); background: var(--paper); border-bottom: 1px solid var(--rule-strong); box-shadow: 0 2px 6px rgba(14,17,38,.06); opacity: 0; visibility: hidden; transition: opacity 150ms ease, visibility 0s linear 150ms; }
+.ctx.vu { opacity: 1; visibility: visible; transition: opacity 150ms ease, visibility 0s; }
+.app:has(.ctx.vu) { --ctx-vu: 40px; }
+.ctx-in { display: flex; align-items: center; gap: 10px; height: 100%; max-width: var(--conteneur); margin: 0 auto; padding: 0 var(--gouttiere); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.ctx-in > b { color: var(--navy); font-weight: 600; }
+.ctx-val { color: var(--navy); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ctx-val small { margin-left: 3px; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
+.ctx-sep { color: var(--muted-2); }
+.ctx-per { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ctx-haut { flex: none; margin-left: auto; }
+.mobile .ctx-in { padding: 0 12px; gap: 8px; }
+.mobile .ctx :is(.ctx-val, .ctx-sep, .ctx-lib, .ctx-cmp) { display: none; }
+@media (prefers-reduced-motion: reduce) { .ctx, .ctx.vu { transition: none; } }
+.bande { display: grid; grid-template-columns: repeat(var(--nb, 8), minmax(max-content, 1fr)); overflow-x: auto; gap: 1px; margin: 0 0 12px; background: var(--rule); border: 1px solid var(--rule); }
+.bande a { view-transition-class: kpi; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px 9px; background: var(--paper); color: inherit; text-decoration: none; }
+.bande .b-nom { overflow: hidden; color: var(--navy-2); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.bande .b-val { color: var(--navy); font-size: var(--fs-base); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bande .b-val small { margin-left: 3px; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
+.bande .b-off { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px 9px; background: var(--paper); cursor: not-allowed; }
+.bande .b-off :is(.b-nom, .b-val) { color: var(--muted); }
+.bande a[aria-current] { box-shadow: inset 0 -3px 0 var(--navy); } /* choisi : filet marine en bas (validé 11/12) */
+.bande a[aria-current] .b-nom { color: var(--navy); font-weight: 600; }
+.bande a:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (hover: hover) { .bande a:not([aria-current]):hover { background: var(--surface-hover); } }
+.mobile .bande .b-nom { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: 2lh; }
+.mobile .bande { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 148px; overflow-x: auto; }
+/* Transition Budget ↔ détail (View Transitions) : chaque carte porte le nom de son indicateur, comme l'élément de la bande.
+   Aller : les cartes se contractent vers la bande (image ancrée en haut à gauche, lignes 2 et 3 rognées), 240 ms ; puis le reste
+   de la page change (fondu). Retour : l'inverse. Dans la bande : seul le contenu change. Mouvement réduit ou API absente : changement direct. */
+.kpi { view-transition-class: kpi; }
+::view-transition-group(*.kpi) { overflow: clip; animation-duration: var(--duree-moyenne); animation-timing-function: var(--courbe-standard); }
+::view-transition-old(*.kpi), ::view-transition-new(*.kpi) { width: 100%; height: 100%; object-fit: none; object-position: left top; animation-duration: var(--duree-moyenne); }
+::view-transition-old(*.kpi) { animation-duration: var(--duree-courte); }
+@keyframes vt-sortie { to { opacity: 0; } }
+@keyframes vt-entree { from { opacity: 0; } }
+/* Ancien et nouvel état de la page en fondu enchaîné simultané (même durée) : les parties identiques (barre, filtres) ne clignotent pas. */
+html.vt-aller::view-transition-old(root) { animation: var(--duree-moyenne) var(--courbe-standard) var(--duree-moyenne) both vt-sortie; }
+html.vt-aller::view-transition-new(root), html.vt-aller::view-transition-new(*.kpi):only-child { animation: var(--duree-moyenne) var(--courbe-standard) var(--duree-moyenne) both vt-entree; }
+html.vt-retour::view-transition-old(root) { animation: var(--duree-courte) var(--courbe-standard) both vt-sortie; }
+html.vt-retour::view-transition-new(root) { animation: var(--duree-courte) var(--courbe-standard) both vt-entree; }
+html.vt-retour::view-transition-old(*.kpi):only-child { animation: var(--duree-courte) var(--courbe-sortie) both vt-sortie; }
+html.vt-retour::view-transition-group(*.kpi), html.vt-retour::view-transition-old(*.kpi), html.vt-retour::view-transition-new(*.kpi) { animation-delay: var(--duree-courte); }
+html.vt-meme::view-transition-old(root) { animation: var(--duree-courte) var(--courbe-standard) both vt-sortie; }
+html.vt-meme::view-transition-new(root) { animation: var(--duree-courte) var(--courbe-standard) both vt-entree; }

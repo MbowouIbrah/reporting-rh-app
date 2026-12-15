@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { auBout, elastique, etireurPage, zonesTraitees } from '../lib/elastique'
+
+const Fleche = ({ d }: { d: number }) => (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d={d < 0 ? 'M10 3.5 5.5 8l4.5 4.5' : 'M6 3.5 10.5 8 6 12.5'} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
+interface Props {
+  /** Le seul enfant est l'élément qui défile (.defile, .bande, .onglets…). */
+  children: ReactNode
+  /** Défilement vertical (tableau à hauteur limitée) ; sinon horizontal. */
+  y?: boolean
+  /** Nom annoncé quand la zone déborde et devient focusable (« … (défile horizontalement) »). */
+  nom?: string
+}
+
+/**
+ * Zone défilante (maquette equiperDefilement() l.2876-2918, CSS l.288-320, étude §11) : sans barre ; une ombre au bord
+ * tant qu'il reste du contenu caché de ce côté, flèches au survol, zone focusable au clavier si le contenu déborde ;
+ * butée élastique au bout (§13). Un tableau qui tient en largeur passe « à plat » (en-tête collé sous la barre).
+ */
+export default function ZoneDefilante({ children, y = false, nom = 'Tableau' }: Props) {
+  const z = useRef<HTMLDivElement>(null)
+  const [plat, setPlat] = useState(false)
+
+  useEffect(() => {
+    const zone = z.current
+    const s = zone?.firstElementChild
+    if (!zone || !(s instanceof HTMLElement)) return
+    const propre = s.hasAttribute('tabindex')
+    const maj = () => {
+      const t = s.querySelector<HTMLElement>('thead')
+      const p = s.querySelector<HTMLElement>('tfoot')
+      const c = s.querySelector('tbody td:first-child')
+      zone.style.setProperty('--zd-haut', t ? t.offsetHeight + 'px' : '0px')
+      zone.style.setProperty('--zd-bas', y && p ? p.offsetHeight + 'px' : '0px')
+      // ombre de début : après la dernière colonne figée à gauche (une ou plusieurs)
+      const figees = !y && c?.parentElement
+        ? [...c.parentElement.children].filter((d) => { const st = getComputedStyle(d); return st.position === 'sticky' && st.left !== 'auto' })
+        : []
+      zone.style.setProperty('--zd-gauche', Math.max(0, ...figees.map((d) => parseFloat(getComputedStyle(d).left) + (d as HTMLElement).offsetWidth)) + 'px')
+      const tb = s.querySelector('table')
+      const large = !y && (tb ? tb.offsetWidth > zone.clientWidth + 1 : s.scrollWidth > s.clientWidth + 1)
+      setPlat(!y && !large && s.matches('.defile') && !s.closest('.mobile'))
+      if (propre || !s.matches('.defile')) return
+      if (large) {
+        s.tabIndex = 0
+        s.setAttribute('role', 'region')
+        s.setAttribute('aria-label', `${nom} (défile horizontalement)`)
+      } else ['tabindex', 'role', 'aria-label'].forEach((a) => s.removeAttribute(a))
+    }
+    const obs = new ResizeObserver(maj)
+    obs.observe(s)
+    maj()
+
+    // Butée : un geste commencé dans la zone s'arrête au bout et l'étire (§13) ;
+    // un nouveau geste lancé au bout (pause de 200 ms) fait défiler la page, comme les sections de l'appli.
+    const app = s.closest<HTMLElement>('.app')
+    let dernier = -1e9
+    let interne = false
+    const corps = s.querySelector<HTMLElement>('tbody')
+    const etirer = elastique(s, y ? 'y' : 'x', () =>
+      y
+        ? corps ? [corps] : []
+        : s.querySelector('table')
+          ? [...s.querySelectorAll<HTMLElement>('tr > :not(:first-child)')].filter((d) => {
+              if (!d.matches('.fg')) return true
+              const st = getComputedStyle(d)
+              return st.position !== 'sticky' || st.left === 'auto'
+            }) // colonnes figées (1re, ou .fg) : jamais étirées
+          : ([...s.children] as HTMLElement[]),
+    )
+    const etirerPage = app ? etireurPage(app) : null
+    const roue = (e: WheelEvent) => {
+      if (e.ctrlKey) return
+      const ax = Math.abs(e.deltaX) > Math.abs(e.deltaY)
+      const d = y ? (ax ? 0 : e.deltaY) : ax ? e.deltaX : e.shiftKey ? e.deltaY : 0
+      if (!d) return
+      const nouveau = e.timeStamp - dernier > 200
+      dernier = e.timeStamp
+      const max = y ? s.scrollHeight - s.clientHeight : s.scrollWidth - s.clientWidth
+      if (max <= 1) return
+      zonesTraitees.add(e) // la page n'y touche pas
+      const bout = auBout(s, y ? 'y' : 'x', d)
+      if (nouveau) interne = !bout
+      if (!bout) return
+      e.preventDefault()
+      if (interne || !y) etirer(d)
+      else if (app && auBout(app, 'y', d)) etirerPage?.(d)
+      else app?.scrollBy(0, e.deltaMode === 1 ? d * 16 : d) // l'enchaînement natif est coupé (overscroll none) : la page est défilée ici
+    }
+    s.addEventListener('wheel', roue, { passive: false })
+    return () => {
+      obs.disconnect()
+      s.removeEventListener('wheel', roue)
+    }
+  }, [y, nom])
+
+  const defiler = (d: number) => {
+    const s = z.current?.firstElementChild
+    if (!(s instanceof HTMLElement)) return
+    s.scrollBy({ left: d * s.clientWidth * 0.8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }
+
+  return (
+    <div ref={z} className={`zd ${y ? 'zd-y' : 'zd-x'}${plat ? ' zd-plat' : ''}`}>
+      {children}
+      {[-1, 1].map((d) => (
+        <span key={d} className={`zd-ombre ${d < 0 ? 'debut' : 'fin'}`} aria-hidden="true">
+          {!y && (
+            <button type="button" className="zd-fl" tabIndex={-1} onClick={() => defiler(d)}>
+              <Fleche d={d} />
+            </button>
+          )}
+        </span>
+      ))}
+    </div>
+  )
+}
