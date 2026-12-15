@@ -419,7 +419,7 @@ export function CadreAttente({ titre, note, legende }: { titre: string; note: st
   return (
     <figure className="gm panneau" aria-label={`${titre} : ${note}`}>
       <figcaption className="gm-tete"><span><span className="gm-titre">{titre}</span><span className="gm-sous">{note}</span></span></figcaption>
-      <div className="gm-legende">{legende.map(([nom, forme, c]) => <span key={nom} className={`gm-leg ${forme}`} style={{ ['--c' as string]: c }}>{nom}</span>)}</div>
+      <div className="gm-legende">{legende.map(([nom, forme, c], k) => <span key={k} className={`gm-leg ${forme}`} style={{ ['--c' as string]: c }}>{nom}</span>)}</div>
       <div className="gm-zone">
         <div className="gm-plot">{[0, 1, 2, 3, 4].map((k) => <Fragment key={k}><span className="gm-gl" style={{ bottom: `${k * 25}%` }} /><span className="gm-y" style={{ bottom: `${k * 25}%` }} /></Fragment>)}</div>
         <div className="gm-x">{MOIS_X.map((m) => <span key={m}>{m}</span>)}</div>

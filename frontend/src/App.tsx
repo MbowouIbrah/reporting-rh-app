@@ -8,6 +8,7 @@ import ConnexionRapide from './pages/ConnexionRapide'
 import Desabonnement from './pages/Desabonnement'
 import Login from './pages/Login'
 import Reinitialiser from './pages/Reinitialiser'
+import Graphes from './ecrans/graphes/Graphes'
 import Coque from './v2/Coque'
 import PagePasFaite from './v2/PagePasFaite'
 import Vitrine from './v2/Vitrine'
@@ -47,7 +48,7 @@ export default function App() {
         <Route path="/charges" element={<PagePasFaite />} />
         <Route path="/mensuel" element={<VersCharges />} />
         <Route path="/annuel" element={<VersCharges />} />
-        <Route path="/graphes" element={<PagePasFaite />} />
+        <Route path="/graphes" element={<Graphes />} />
         <Route path="/individuel" element={<Reserve perm="nominatif:read"><PagePasFaite /></Reserve>} />
         <Route path="/profil" element={<PagePasFaite />} />
         <Route path="/preferences" element={<PagePasFaite />} />

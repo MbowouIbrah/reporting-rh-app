@@ -231,6 +231,8 @@ export interface SerieMois {
   carburant?: Dec | null
   credit_telephonique?: Dec | null
   remuneration: Dec | null
+  /** Part de la rémunération globale hors masse salariale (calculée par le serveur). */
+  remuneration_hors_ms?: Dec | null
   effectif_contrat: Record<string, number> | null
   ca?: Val
   marge?: Val
