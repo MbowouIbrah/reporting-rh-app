@@ -2,7 +2,7 @@
 // étude docs/etude-detail-kpi-identique.md § Contenu du résumé). Tout vient de /annuel : aucun calcul d'indicateur ici,
 // seulement des formats d'affichage (montants exacts, parts d'affichage quand le serveur ne les donne pas).
 import type { ReactNode } from 'react'
-import type { Annuel, Cell, SerieMois, Val } from '../../api/types'
+import type { Annuel, AxeRep, Cell, SerieMois, Val } from '../../api/types'
 import { dec, taux, vide } from '../../lib/annuel'
 import { pct, SEP, valeurBrute } from '../../lib/format'
 import { indice, lireMois } from '../../lib/periode'
@@ -13,9 +13,12 @@ export type Cellule = string | { evo: Val | undefined } | { pts: number | null }
 /** Ligne : libellé, valeur, en gras, filet au-dessus. */
 export type Ligne = [string, Cellule, boolean?, boolean?]
 export type Section = { t: string; rows: Ligne[]; cols?: undefined } | { t: string; cols: string[]; rows: [string, ...Cellule[]][] }
-export interface LigneRep { lib: string; n: Val; n1: Val; evo: Val | undefined; part: number | null }
-export interface BlocRep { t: string; lignes: LigneRep[]; total: { n: Val; n1: Val; evo: Val | undefined } }
-export interface Fiche { sections: Section[]; calcul: string; reps: BlocRep[]; unite: 'M' | 'n' }
+/** `nr` : mois saisis à un niveau qui ne distingue pas l'axe (« Non réparti »), toujours en dernière ligne. */
+export interface LigneRep { lib: string; n: Val; n1: Val; evo: Val | undefined; part: number | null; nr?: boolean }
+/** `ratio` : valeurs par ligne qui ne s'additionnent pas (pas de part, pied « Ensemble »). */
+export interface BlocRep { t: string; lignes: LigneRep[]; total: { n: Val; n1: Val; evo: Val | undefined }; ratio?: boolean }
+/** `absents` : répartitions impossibles, avec leur raison (« Par type de contrat : … »). */
+export interface Fiche { sections: Section[]; calcul: string; reps: BlocRep[]; absents: string[]; unite: 'M' | 'K' | 'n' }
 export interface Contexte { lib: string; cmpLib: string }
 
 const mt = (v: Val | undefined) => (vide(v) ? '—' : valeurBrute(v))
@@ -60,6 +63,25 @@ function lignes(l: Omit<LigneRep, 'part'>[], parts: (Val | undefined)[], total: 
 }
 const bloc = (t: string, l: LigneRep[], c: Cell): BlocRep[] => (l.length < 2 ? [] : [{ t, lignes: l, total: { n: c.m, n1: c.m1, evo: c.var_pct } }])
 
+const AXES: [string, string][] = [['service', 'Par service'], ['site', 'Par site'], ['contrat', 'Par type de contrat'], ['activite', 'Par activité']]
+/** Répartitions servies par /annuel (ordre service, site, contrat, activité) ; un axe impossible donne sa raison.
+ *  Ratio : ni part ni ligne « Non réparti » (le serveur ne le donne que si tous les mois sont détaillés). */
+function duServeur(r: Record<string, AxeRep> | undefined, ratio = false): Pick<Fiche, 'reps' | 'absents'> {
+  const reps: BlocRep[] = [], absents: string[] = []
+  for (const [axe, t] of AXES) {
+    const x = r?.[axe]
+    if (!x) continue
+    if ('raison' in x) { absents.push(`${t} : ${x.raison}`); continue }
+    const tot = ratio ? null : x.total.m
+    const l = lignes(x.lignes.map((y) => ({ lib: y.lib, n: y.m, n1: y.m1, evo: y.var_pct })), [], tot)
+    const nr = x.non_reparti
+    if (nr) l.push({ lib: 'Non réparti', n: nr.m, n1: nr.m1, evo: nr.var_pct, nr: true,
+      part: !vide(tot) && Number(tot) > 0 && !vide(nr.m) ? Number(nr.m) / Number(tot) : null })
+    reps.push(...bloc(t, l, x.total).map((b) => (ratio ? { ...b, ratio } : b)))
+  }
+  return { reps, absents }
+}
+
 /** Mois de la période servie dans la série (le cadre peut en montrer d'autres). */
 function moisPeriode(a: Annuel) {
   const iDu = lireMois(a.du), iAu = lireMois(a.au)
@@ -85,7 +107,7 @@ export function fiche(id: string, a: Annuel, P: Contexte): Fiche | null {
       sections: [comparaison(a.ca_cumul),
         { t: 'Front office', rows: [['CA par employé front office', mt(a.ca_par_front)], ['Effectif moyen front office', dec(a.effectif_moyen_front)]] },
         ...budget(a.lignes_ca_marge?.ca)],
-      calcul: 'Somme des CA saisis sur les mois de la période.', reps: [], unite: 'M',
+      calcul: 'Somme des CA saisis sur les mois de la période.', ...duServeur(a.repartitions?.ca), unite: 'M',
     }
     case 'marge': return {
       sections: [
@@ -94,12 +116,12 @@ export function fiche(id: string, a: Annuel, P: Contexte): Fiche | null {
         { t: 'Base du taux', rows: [['CA des mois avec marge', mt(a.ca_avec_marge)],
           ['Mois saisis', a.nb_mois_marge != null ? `${a.nb_mois_marge} sur ${nbMois}` : '—'], ['Marge par employé front office', mt(a.marge_par_front)]] },
         ...budget(a.lignes_ca_marge?.marge)],
-      calcul: 'Taux = marge cumulée ÷ CA des mois où la marge est saisie.', reps: [], unite: 'M',
+      calcul: 'Taux = marge cumulée ÷ CA des mois où la marge est saisie.', ...duServeur(a.repartitions?.marge), unite: 'M',
     }
     case 'ca_salarie': return {
       sections: [comparaison(a.ca_par_effectif),
         { t: 'Calcul', rows: [['CA cumulé', mt(a.ca_cumul?.m)], ['÷ Effectif moyen', dec(a.effectif_moyen.m)], ['= CA par salarié', mt(a.ca_par_effectif?.m), true, true]] }],
-      calcul: 'CA cumulé de la période ÷ effectif moyen de la période.', reps: [], unite: 'M',
+      calcul: 'CA cumulé de la période ÷ effectif moyen de la période.', ...duServeur(a.repartitions?.ca_salarie, true), unite: 'M',
     }
     case 'ms': {
       const contrats = Object.entries(a.ms_contrat)
@@ -120,7 +142,7 @@ export function fiche(id: string, a: Annuel, P: Contexte): Fiche | null {
             { lib: 'Back office', n: msFb.back, n1: msFb.back1 ?? null, evo: msFb.back_var_pct },
           ], [msFb.front_pct, msFb.back_pct], a.cumul_ytd.m), a.cumul_ytd) : []),
         ],
-        unite: 'M',
+        absents: [], unite: 'M',
       }
     }
     case 'commissions':
@@ -133,7 +155,7 @@ export function fiche(id: string, a: Annuel, P: Contexte): Fiche | null {
         calcul: id === 'commissions'
           ? 'Somme des commissions des fichiers de paie de la période.'
           : 'Somme des primes de productivité des fichiers de paie de la période.',
-        reps: [], unite: 'M',
+        ...duServeur(a.repartitions?.[id]), unite: 'K',
       }
     }
     case 'effectif': {
@@ -162,7 +184,7 @@ export function fiche(id: string, a: Annuel, P: Contexte): Fiche | null {
             { lib: 'Back office', n: String(fb.back), n1: fb1 ? String(fb1.back) : null, evo: a.front_back_var?.back },
           ], [fb.front_pct, fb.back_pct], a.effectif_fin.m), a.effectif_fin) : []),
         ],
-        unite: 'n',
+        absents: [], unite: 'n',
       }
     }
     case 'part_mad': return {
@@ -172,7 +194,7 @@ export function fiche(id: string, a: Annuel, P: Contexte): Fiche | null {
         { t: 'Fin de période', cols: [P.lib, P.cmpLib], rows: [['MAD globaux', dec(a.mad_fin.m), dec(a.mad_fin.m1)],
           ['dont sites déportés', dec(a.mad_deportes_fin.m), dec(a.mad_deportes_fin.m1)], ['Part des sites déportés', pct(a.mad_deportes_fin.part), '—']] },
       ],
-      calcul: 'Effectif moyen MAD ÷ effectif moyen total.', reps: [], unite: 'n',
+      calcul: 'Effectif moyen MAD ÷ effectif moyen total.', ...duServeur(a.repartitions?.part_mad), unite: 'n',
     }
     default: return null
   }
@@ -191,10 +213,12 @@ export function lignesExport(titre: string, P: Contexte & { portee: string }, ca
   }
   out.push([], ['Calcul', f.calcul])
   for (const b of f.reps) {
-    out.push([], [`Répartition ${b.t.toLowerCase()}`], ['Libellé', P.lib, P.cmpLib, 'Évolution', `Part de ${P.lib}`])
-    for (const x of b.lignes) out.push([x.lib, brut(x.n), brut(x.n1), texteEvo(x.evo), x.part === null ? '' : `${String(Math.round(x.part * 1000) / 10).replace('.', ',')} %`])
-    out.push(['Total', brut(b.total.n), brut(b.total.n1), texteEvo(b.total.evo), '100 %'])
+    const part = (p: number | null) => (b.ratio ? [] : [p === null ? '' : `${String(Math.round(p * 1000) / 10).replace('.', ',')} %`])
+    out.push([], [`Répartition ${b.t.toLowerCase()}`], ['Libellé', P.lib, P.cmpLib, 'Évolution', ...(b.ratio ? [] : [`Part de ${P.lib}`])])
+    for (const x of b.lignes) out.push([x.lib, brut(x.n), brut(x.n1), texteEvo(x.evo), ...part(x.part)])
+    out.push([b.ratio ? 'Ensemble' : 'Total', brut(b.total.n), brut(b.total.n1), texteEvo(b.total.evo), ...part(1)])
   }
+  if (f.absents.length) out.push([], ['Répartitions indisponibles'], ...f.absents.map((t) => [t]))
   return out
 }
 

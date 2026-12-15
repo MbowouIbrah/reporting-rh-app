@@ -30,8 +30,9 @@ const num = (v: Valeur | number | undefined) => (v == null ? null : Number(v))
 const NF1 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const NFP = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 const esp = (t: string) => t.replace(/ | /g, SEP)
-/** Valeur d'une répartition : millions de FCFA à une décimale, ou nombre de salariés. */
-const valRep = (v: Valeur | undefined, u: Fiche['unite']) => (vide(v) ? '—' : u === 'n' ? dec(v) : esp(NF1.format(Number(v) / 1e6)))
+/** Valeur d'une répartition : millions ou milliers de FCFA à une décimale, ou nombre de salariés. */
+const valRep = (v: Valeur | undefined, u: Fiche['unite']) => (vide(v) ? '—' : u === 'n' ? dec(v) : esp(NF1.format(Number(v) / (u === 'K' ? 1e3 : 1e6))))
+const UNITE_REP: Record<Fiche['unite'], string> = { M: 'millions de FCFA', K: 'milliers de FCFA', n: 'salariés' }
 
 /** Export tableur : CSV séparé par « ; », UTF-8 avec BOM (Excel l'ouvre tel quel), montants exacts à virgule. */
 function telechargerCsv(nom: string, lignes: string[][]) {
@@ -112,48 +113,57 @@ function Resume({ c, f, manque, neutre, att, tete }: { c: Kpi; f: Fiche | null; 
 function Repartitions({ f, lib, cmpLib, debut, manque, neutre }: { f: Fiche; lib: string; cmpLib: string; debut: number; manque: boolean; neutre: boolean }) {
   let r = 0
   const td = (x: ReactNode, cle: string | number) => <td key={cle} className="n"><Val ms={debut + r * 50}>{manque ? <Manque /> : x}</Val></td>
-  const bloc = ({ b, h, pleine, limite }: { b: BlocRep; h: number; pleine: boolean; limite: boolean }) => (
-    <div key={b.t} className={pleine ? 'rep pleine' : 'rep'} style={{ '--h': `${h.toFixed(2)}px` } as CSSProperties}>
-      <ZoneDefilante y={limite} nom={b.t}>
-        <div className={limite ? 'defile limite' : 'defile'} {...(limite && { tabIndex: 0, role: 'region', 'aria-label': `${b.t}, ${b.lignes.length} lignes` })}>
-          <table className="dense">
-            <thead>
-              <tr>
-                <th>{b.t} <span className="nb">({b.lignes.length})</span></th>
-                <th className="n">{lib}</th><th className="n">{cmpLib}</th><th className="n">Évolution</th><th>Part de {lib}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {b.lignes.map((x) => {
-                const ligne = (
-                  <tr key={x.lib}>
-                    <td title={x.lib}>{x.lib}</td>
-                    {td(valRep(x.n, f.unite), 'n')}{td(valRep(x.n1, f.unite), 'n1')}{td(<Variation v={x.evo} neutre={neutre} />, 'e')}
-                    <td><Val ms={debut + r * 50}>{manque ? <Manque /> : x.part === null ? '—' : <>
-                      <span className="barre-part" style={{ width: `${Math.round(x.part * 80)}px` }} />{esp(NFP.format(x.part * 100))}{SEP}%
-                    </>}</Val></td>
-                  </tr>
-                )
-                r++
-                return ligne
-              })}
-            </tbody>
-            <tfoot>
-              <tr>
-                <td>Total</td>
-                {td(valRep(b.total.n, f.unite), 'n')}{td(valRep(b.total.n1, f.unite), 'n1')}{td(<Variation v={b.total.evo} neutre={neutre} />, 'e')}
-                <td>{manque ? <Manque /> : `100${SEP}%`}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </ZoneDefilante>
-    </div>
-  )
+  const bloc = ({ b, h, pleine, limite }: { b: BlocRep; h: number; pleine: boolean; limite: boolean }) => {
+    const nb = b.lignes.filter((x) => !x.nr).length
+    return (
+      <div key={b.t} className={pleine ? 'rep pleine' : 'rep'} style={{ '--h': `${h.toFixed(2)}px` } as CSSProperties}>
+        <ZoneDefilante y={limite} nom={b.t}>
+          <div className={limite ? 'defile limite' : 'defile'} {...(limite && { tabIndex: 0, role: 'region', 'aria-label': `${b.t}, ${b.lignes.length} lignes` })}>
+            <table className={b.ratio ? 'dense ratio' : 'dense'}>
+              <thead>
+                <tr>
+                  <th>{b.t} <span className="nb">({nb})</span></th>
+                  <th className="n">{lib}</th><th className="n">{cmpLib}</th><th className="n">Évolution</th>{!b.ratio && <th>Part de {lib}</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {b.lignes.map((x) => {
+                  const ligne = (
+                    <tr key={x.lib} className={x.nr ? 'nr' : undefined}
+                      title={x.nr ? 'Mois saisis à un niveau qui ne distingue pas cet axe' : undefined}>
+                      <td title={x.nr ? undefined : x.lib}>{x.lib}</td>
+                      {td(valRep(x.n, f.unite), 'n')}{td(valRep(x.n1, f.unite), 'n1')}{td(<Variation v={x.evo} neutre={neutre} />, 'e')}
+                      {!b.ratio && <td><Val ms={debut + r * 50}>{manque ? <Manque /> : x.part === null ? '—' : <>
+                        {!x.nr && <span className="barre-part" style={{ width: `${Math.round(x.part * 80)}px` }} />}{esp(NFP.format(x.part * 100))}{SEP}%
+                      </>}</Val></td>}
+                    </tr>
+                  )
+                  r++
+                  return ligne
+                })}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>{b.ratio ? 'Ensemble' : 'Total'}</td>
+                  {td(valRep(b.total.n, f.unite), 'n')}{td(valRep(b.total.n1, f.unite), 'n1')}{td(<Variation v={b.total.evo} neutre={neutre} />, 'e')}
+                  {!b.ratio && <td>{manque ? <Manque /> : `100${SEP}%`}</td>}
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </ZoneDefilante>
+      </div>
+    )
+  }
   return (
     <>
-      <h2 className="section">Répartition <small>En {f.unite === 'n' ? 'salariés' : 'millions de FCFA'}.</small></h2>
-      <div className="reps">{placerReps(f.reps).map(bloc)}</div>
+      <h2 className="section">Répartition <small>En {UNITE_REP[f.unite]}.</small></h2>
+      {f.absents.length > 0 && (
+        <ul className="rep-absents" aria-label="Répartitions indisponibles">
+          {f.absents.map((t) => <li key={t}>{t}</li>)}
+        </ul>
+      )}
+      {f.reps.length > 0 && <div className="reps">{placerReps(f.reps).map(bloc)}</div>}
     </>
   )
 }
@@ -251,7 +261,7 @@ export default function Detail() {
             <Resume c={c} f={fi} manque={manque} neutre={neutre} att={att} tete={tete} />
             {graphe}
           </div>
-          {fi && fi.reps.length > 0 && (
+          {fi && (fi.reps.length > 0 || fi.absents.length > 0) && (
             <Repartitions f={fi} lib={libA} cmpLib={cmpLib} debut={Math.min(nbValRes * 30, 300) + 120} manque={manque} neutre={neutre} />
           )}
         </Progressif>

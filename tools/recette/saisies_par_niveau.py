@@ -51,7 +51,9 @@ def main() -> None:
     ap.add_argument("--mois", default=DEFAUT)
     args = ap.parse_args()
     c = sqlite3.connect(args.base)
-    maintenant = datetime.now(UTC).isoformat(sep=" ")
+    # Format de SQLAlchemy sous SQLite (UTC sans décalage) : un « +00:00 » rendrait la date relue
+    # comparable à aucune autre (naïve contre datée).
+    maintenant = datetime.now(UTC).replace(tzinfo=None).isoformat(sep=" ", timespec="microseconds")
     for item in args.mois.split(","):
         quand, niveau = item.split(":")
         annee, mois = (int(x) for x in quand.split("-"))

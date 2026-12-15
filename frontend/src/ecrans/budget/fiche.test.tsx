@@ -25,6 +25,20 @@ const A = {
   marge_ytd: '338700000', taux_marge_ytd: '0.14', taux_marge_cmp: '0.144', ca_avec_marge: '2414137500', nb_mois_marge: 1,
   part_mad: { m: '0.1091', m1: '0.1098' },
   effectif_moyen_mad: c('18', '18'), mad_fin: c('18', '18'), mad_deportes_fin: { ...c('3', '3'), part: '0.167' },
+  repartitions: {
+    ca: {
+      site: { lignes: [{ lib: 'Douala', ...c('300', null) }, { lib: 'Kribi', ...c('600', null) }], non_reparti: c('100', '900'), total: c('1000', '900') },
+      service: { raison: 'Le CA de la période n’est saisi par service sur aucun mois.' },
+      contrat: { raison: 'Le CA est saisi au plus par site et par service : il n’existe pas par type de contrat.' },
+    },
+    ca_salarie: {
+      site: { lignes: [{ lib: 'Douala', ...c('30', '20') }, { lib: 'Kribi', ...c('60', '50') }], non_reparti: null, total: c('45', '35') },
+    },
+    commissions: {
+      site: { lignes: [{ lib: 'Douala', ...c('400', '200') }, { lib: 'Kribi', ...c('100', '100') }], non_reparti: null, total: c('500', '300') },
+      activite: { lignes: [{ lib: 'Front office', ...c('500', '300') }], non_reparti: null, total: c('500', '300') },
+    },
+  },
 } as unknown as Annuel
 const P = { lib: '2026', cmpLib: '2025' }
 /** Espaces insécables (SEP) ramenés à des espaces pour la lecture des attentes. */
@@ -69,6 +83,40 @@ describe('fiche', () => {
 
   it('part des MAD : écart en points à deux décimales', () => {
     expect(n(texte(fiche('part_mad', A, P)!.sections[0].rows[2][1]))).toBe('−0,07 pt')
+  })
+
+  it('CA : répartition du serveur, « Non réparti » en dernière ligne, raisons des axes impossibles dans l’ordre des axes', () => {
+    const f = fiche('ca', A, P)!
+    expect(f.reps.map((b) => b.t)).toEqual(['Par site'])
+    expect(f.reps[0].lignes.map((l) => [l.lib, l.part, !!l.nr])).toEqual([['Kribi', 0.6, false], ['Douala', 0.3, false], ['Non réparti', 0.1, true]])
+    expect(f.absents).toEqual([
+      'Par service : Le CA de la période n’est saisi par service sur aucun mois.',
+      'Par type de contrat : Le CA est saisi au plus par site et par service : il n’existe pas par type de contrat.',
+    ])
+  })
+
+  it('CA par salarié : ratio sans part ; sans répartitions servies (droit marge absent) : ni tableau ni raison', () => {
+    const b = fiche('ca_salarie', A, P)!.reps[0]
+    expect([b.ratio, b.lignes.map((l) => l.part)]).toEqual([true, [null, null]])
+    const sans = fiche('ca', { ...A, repartitions: undefined }, P)!
+    expect([sans.reps, sans.absents]).toEqual([[], []])
+  })
+
+  it('commissions : en milliers, bloc à une ligne retiré', () => {
+    const f = fiche('commissions', A, P)!
+    expect([f.unite, f.reps.map((b) => b.t)]).toEqual(['K', ['Par site']])
+  })
+
+  it('export : ligne « Non réparti », ratio sans colonne Part, raisons des répartitions indisponibles', () => {
+    const ex = (id: string) => n(lignesExport('T', { ...P, portee: 'Tout le groupe' }, [], fiche(id, A, P)!))
+    const ca = ex('ca')
+    expect(ca).toContainEqual(['Non réparti', '100', '900', '—', '10 %'])
+    expect(ca.slice(-3)).toEqual([['Répartitions indisponibles'],
+      ['Par service : Le CA de la période n’est saisi par service sur aucun mois.'],
+      ['Par type de contrat : Le CA est saisi au plus par site et par service : il n’existe pas par type de contrat.']])
+    const ratio = ex('ca_salarie')
+    expect(ratio).toContainEqual(['Libellé', '2026', '2025', 'Évolution'])
+    expect(ratio).toContainEqual(['Ensemble', '45', '35', '—'])
   })
 
   it('indicateur inconnu : null', () => {

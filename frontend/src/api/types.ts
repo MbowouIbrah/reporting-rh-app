@@ -23,6 +23,9 @@ export interface Cell {
   var_pct: Val
 }
 
+/** Répartition d'un indicateur sur un axe (moteur repartitions()) : lignes, mois non détaillés sur l'axe, total ; ou raison. */
+export type AxeRep = { lignes: (Cell & { lib: string })[]; non_reparti: Cell | null; total: Cell } | { raison: string }
+
 /** Cellule dont le total manque une case attendue (saisie incomplète). */
 export type CellPartiel = Cell & { partiel?: true }
 
@@ -360,6 +363,9 @@ export interface Annuel {
   ms_contrat: Record<string, Cell & { part: Val; part1?: Val }>
   ca_avec_marge?: Val
   ca_par_effectif?: Cell
+  /** Répartitions du détail d'un indicateur, par axe (service, site, contrat, activite) : tableau, ou raison de son absence.
+   *  CA, marge et CA par salarié absents sans le droit « marge ». */
+  repartitions?: Record<string, Record<string, AxeRep>>
   /** R9 : masse salariale cumulée en front et en back office, et leurs parts. */
   ms_front_back?: {
     front: Val; back: Val; front_pct: Val; back_pct: Val

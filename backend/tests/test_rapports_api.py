@@ -326,6 +326,13 @@ def test_annuel_serie_sans_marge_pour_perimetre(charge, make_client):
     assert sav["nb_mois"] == 2 and sav["moy_m"] is not None
 
 
+def test_annuel_repartitions_sans_ca_ni_marge_pour_perimetre(charge, make_client):
+    """Répartitions du détail : CA, marge et CA par salarié réservés au droit marge."""
+    rep = get(make_client(EQUIP), "annuel", annee=2026, mois=2).json()["repartitions"]
+    assert {"ca", "marge", "ca_salarie"}.isdisjoint(rep) and "commissions" in rep
+    assert {"ca", "marge", "ca_salarie"} <= set(get(charge, "annuel", annee=2026, mois=2).json()["repartitions"])
+
+
 def test_mensuel_bloc_d_indicateurs_et_permissions(charge, make_client):
     r = get(charge, "mensuel", annee=2026, mois=2).json()
     ind = r["d_contrat"]["indicateurs"]
