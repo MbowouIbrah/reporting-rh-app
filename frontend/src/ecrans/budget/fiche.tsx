@@ -90,8 +90,9 @@ function moisPeriode(a: Annuel) {
 }
 
 export function fiche(id: string, a: Annuel, P: Contexte): Fiche | null {
-  const comparaison = (c: Cell | undefined): Section => ({ t: 'Comparaison', rows: [
-    [P.lib, mt(c?.m), true], [P.cmpLib, mt(c?.m1)], ['Écart en montant', ecartMt(c?.var), false, true], ['Évolution', { evo: c?.var_pct }],
+  /** `ratio` : quotient (CA par salarié…) affiché à 2 décimales, pas en montant exact. */
+  const comparaison = (c: Cell | undefined, ratio = false): Section => ({ t: 'Comparaison', rows: [
+    [P.lib, (ratio ? dec : mt)(c?.m), true], [P.cmpLib, (ratio ? dec : mt)(c?.m1)], ['Écart en montant', (ratio ? ecartNb : ecartMt)(c?.var), false, true], ['Évolution', { evo: c?.var_pct }],
   ] })
   const budget = (c: { budget?: Val; ecart?: Val; ecart_pct?: Val } | undefined): Section[] => (!c || vide(c.budget) ? [] : [
     { t: 'Budget', rows: [['Budget', mt(c.budget)], ['Écart au budget', ecartMt(c.ecart)], ['Écart au budget en %', { evo: c.ecart_pct }]] },
@@ -105,7 +106,7 @@ export function fiche(id: string, a: Annuel, P: Contexte): Fiche | null {
   switch (id) {
     case 'ca': return {
       sections: [comparaison(a.ca_cumul),
-        { t: 'Front office', rows: [['CA par employé front office', mt(a.ca_par_front)], ['Effectif moyen front office', dec(a.effectif_moyen_front)]] },
+        { t: 'Front office', rows: [['CA par employé front office', dec(a.ca_par_front)], ['Effectif moyen front office', dec(a.effectif_moyen_front)]] },
         ...budget(a.lignes_ca_marge?.ca)],
       calcul: 'Somme des CA saisis sur les mois de la période.', ...duServeur(a.repartitions?.ca), unite: 'M',
     }
@@ -114,13 +115,13 @@ export function fiche(id: string, a: Annuel, P: Contexte): Fiche | null {
         { t: 'Comparaison', rows: [[`Marge ${P.lib}`, mt(a.marge_ytd), true], [`Taux de marge ${P.lib}`, pct(a.taux_marge_ytd), true],
           [`Taux de marge ${P.cmpLib}`, pct(a.taux_marge_cmp)], ['Écart de taux', points(a.taux_marge_ytd, a.taux_marge_cmp), false, true]] },
         { t: 'Base du taux', rows: [['CA des mois avec marge', mt(a.ca_avec_marge)],
-          ['Mois saisis', a.nb_mois_marge != null ? `${a.nb_mois_marge} sur ${nbMois}` : '—'], ['Marge par employé front office', mt(a.marge_par_front)]] },
+          ['Mois saisis', a.nb_mois_marge != null ? `${a.nb_mois_marge} sur ${nbMois}` : '—'], ['Marge par employé front office', dec(a.marge_par_front)]] },
         ...budget(a.lignes_ca_marge?.marge)],
       calcul: 'Taux = marge cumulée ÷ CA des mois où la marge est saisie.', ...duServeur(a.repartitions?.marge), unite: 'M',
     }
     case 'ca_salarie': return {
-      sections: [comparaison(a.ca_par_effectif),
-        { t: 'Calcul', rows: [['CA cumulé', mt(a.ca_cumul?.m)], ['÷ Effectif moyen', dec(a.effectif_moyen.m)], ['= CA par salarié', mt(a.ca_par_effectif?.m), true, true]] }],
+      sections: [comparaison(a.ca_par_effectif, true),
+        { t: 'Calcul', rows: [['CA cumulé', mt(a.ca_cumul?.m)], ['÷ Effectif moyen', dec(a.effectif_moyen.m)], ['= CA par salarié', dec(a.ca_par_effectif?.m), true, true]] }],
       calcul: 'CA cumulé de la période ÷ effectif moyen de la période.', ...duServeur(a.repartitions?.ca_salarie, true), unite: 'M',
     }
     case 'ms': {
