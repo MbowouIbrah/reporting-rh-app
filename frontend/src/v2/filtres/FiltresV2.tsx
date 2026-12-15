@@ -113,17 +113,18 @@ export default function FiltresV2({ f, salaries, avecProfil, sansComparaison }: 
   const repliee = replie && !enLigne
   useEffect(() => {
     if (!repliee || apercuFait) return
-    apercuFait = true
     const debut = Date.now()
     setApercu(true)
-    const fin = () => setApercu(false)
+    // l'aperçu ne compte comme fait qu'une fois mené à son terme : une interruption (double montage
+    // en développement, changement de disposition) le referme sans le marquer, il repart au montage suivant
+    const fin = () => { apercuFait = true; setApercu(false) }
     const t = setTimeout(fin, 2500)
     const defil = () => { if (Date.now() - debut > 300) fin() } // ignore le retour en haut fait par la navigation
     // la page défile dans .app ; un cran de molette au bout (butée) compte aussi (maquette l.2882)
     const app = document.querySelector('.app') ?? window
     app.addEventListener('scroll', defil, { passive: true })
     app.addEventListener('wheel', defil, { passive: true })
-    return () => { clearTimeout(t); app.removeEventListener('scroll', defil); app.removeEventListener('wheel', defil) }
+    return () => { clearTimeout(t); app.removeEventListener('scroll', defil); app.removeEventListener('wheel', defil); setApercu(false) }
   }, [repliee])
 
   // Échap replie l'aperçu au survol ; il revient dès que le pointeur ou le focus quitte les filtres (maquette l.3000-3062).
