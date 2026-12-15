@@ -1,5 +1,6 @@
 import { useContext, type CSSProperties, type ReactNode } from 'react'
-import { Link, type To } from 'react-router-dom'
+import { type To } from 'react-router-dom'
+import LienDoux from './LienDoux'
 import { ChargementCtx, Val } from './Progressif'
 
 /** Carte KPI (maquette, carteKpi() l.1504, registre §5 bis) : trois lignes fixes (titre / valeur, ligne 2, pied). */
@@ -35,7 +36,7 @@ export default function CarteKpi({ c, ms, style, vers, action = 'voir le détail
   const absent = c.val === null
   const x = (v: ReactNode) => <Val ms={ms}>{absent ? <Manque /> : v}</Val>
   return (
-    <Link className="kpi" to={vers} style={style} aria-label={`${c.l} : ${action}`}>
+    <LienDoux sens="vt-aller" className="kpi" to={vers} style={style} aria-label={`${c.l} : ${action}`}>
       <div>
         <span className="lib">
           <span className="nom">{c.l}</span>
@@ -49,6 +50,6 @@ export default function CarteKpi({ c, ms, style, vers, action = 'voir le détail
       </div>
       <div className="ligne"><span>{c.g}</span><span>{x(c.d)}</span></div>
       <div className="ligne pied"><span>{c.pied[0]}</span><span>{x(c.pied[1])}</span></div>
-    </Link>
+    </LienDoux>
   )
 }

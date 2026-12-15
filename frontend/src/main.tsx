@@ -36,7 +36,8 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <BrowserRouter>
+        {/* sans startTransition : la navigation se rend dans flushSync, saisie par les transitions de page (lib/doux.ts) */}
+        <BrowserRouter useTransitions={false}>
           <App />
         </BrowserRouter>
       </AuthProvider>

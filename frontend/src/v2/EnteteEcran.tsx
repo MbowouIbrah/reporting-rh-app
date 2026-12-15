@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import LienDoux from './LienDoux'
 
 /** Écran parent d'une sous-page : puce de retour « ‹ Parent ». */
 export interface Parent {
@@ -33,12 +33,12 @@ export default function EnteteEcran({ titre, parent, transition, sousTitre, acti
           {parent ? (
             <div className="titre-fil">
               <nav aria-label="Fil d’Ariane">
-                <Link to={parent.vers} className="tf-parent" style={vt(parent.transition)}>
+                <LienDoux sens="vt-retour" to={parent.vers} className="tf-parent" style={vt(parent.transition)}>
                   <svg viewBox="0 0 16 16" aria-hidden="true">
                     <path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                   {parent.libelle}
-                </Link>
+                </LienDoux>
               </nav>
               {h1}
             </div>

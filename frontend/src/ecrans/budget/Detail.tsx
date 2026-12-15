@@ -2,7 +2,8 @@
 // contexteLecture() l.1829 ; étude docs/etude-detail-kpi-identique.md) : bande des indicateurs, résumé à côté du graphe mensuel,
 // répartitions. Chiffres et cartes : ceux de Budget réalisé (useBudget), contenu du résumé : fiche().
 import { type CSSProperties, type ReactNode, useRef, useState } from 'react'
-import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useParams } from 'react-router-dom'
+import LienDoux from '../../v2/LienDoux'
 import type { Annuel, Val as Valeur } from '../../api/types'
 import { celluleCsv } from '../../lib/csv'
 import { dec, vide } from '../../lib/annuel'
@@ -236,7 +237,8 @@ export default function Detail() {
           <ZoneDefilante nom="Indicateurs">
             <nav className="bande" aria-label="Indicateurs" style={{ '--nb': cartes.length } as CSSProperties}>
               {cartes.map((x, i) => (
-                <Link
+                <LienDoux
+                  sens="vt-meme"
                   key={x.id}
                   to={{ pathname: `${parent}/${x.id}`, search }}
                   aria-current={x.id === c.id ? 'page' : undefined}
@@ -247,7 +249,7 @@ export default function Detail() {
                     <Val ms={i * 30}>{x.val === null ? <Manque /> : x.val}</Val>
                     {x.val !== null && x.unite && <small>{x.unite}</small>}
                   </span>
-                </Link>
+                </LienDoux>
               ))}
             </nav>
           </ZoneDefilante>
