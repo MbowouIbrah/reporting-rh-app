@@ -221,7 +221,8 @@ export function GuideProvider({ children }: { children: ReactNode }) {
     const e = g.liste[i]!
     const ecran = ECRANS[e.ecran]
     g.passe = jeton
-    if (!ecran.actif.test(chemin.current)) {
+    const autreEcran = !ecran.actif.test(chemin.current)
+    if (autreEcran) {
       await naviguerDoux('vt-meme', () => {
         nav.current(ecran.chemin)
         const app = appli()
@@ -237,7 +238,8 @@ export function GuideProvider({ children }: { children: ReactNode }) {
     let calmes = 0
     while (g.actif && jeton === g.seq && !(mobile && e.bureau)) {
       el = mobile ? trouver(e.mobile) || trouver(e.cible) : trouver(e.cible) || trouver(e.mobile)
-      if (el && calmes >= IMAGES_CALMES && !appli()?.querySelector(PAGE_OCCUPEE)) break
+      // Écran déjà ouvert, chargé et calme : une cible absente ne viendra pas, l'étape est sautée sans attendre.
+      if ((el || !autreEcran) && calmes >= IMAGES_CALMES && !appli()?.querySelector(PAGE_OCCUPEE)) break
       if (performance.now() - debut > ATTENTE_CIBLE) break
       await new Promise((r) => requestAnimationFrame(r))
       const t = performance.now()

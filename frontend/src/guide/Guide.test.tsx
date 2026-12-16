@@ -140,16 +140,14 @@ test('visite complète : passe sur Graphes, saute une cible absente, enregistre 
   expect(document.querySelector('.gb-lib')?.textContent).toBe('Graphes · page 2 sur 2')
   expect(document.querySelector('.bande')).not.toBeNull() // écran Graphes ouvert par la visite
 
-  // panneau des graphes retiré : l'étape « Lisez l'année » est sautée (attente de la cible écoulée)
+  // panneau des graphes retiré sur l'écran déjà ouvert et calme : l'étape « Lisez l'année » est sautée sans attendre 4 s
   document.querySelector('.gm.panneau')!.remove()
-  const maintenant = performance.now()
-  const horloge = vi.spyOn(performance, 'now')
   fireEvent.click(screen.getByRole('button', { name: 'Suivant' }))
   await waitFor(() => expect(titre()).toContain('Choisissez un thème'))
+  const debut = performance.now()
   fireEvent.click(screen.getByRole('button', { name: 'Suivant' }))
-  horloge.mockReturnValue(maintenant + 60_000)
   await waitFor(() => expect(titre()).toContain('Exportez vos graphes'))
-  horloge.mockRestore()
+  expect(performance.now() - debut).toBeLessThan(1000)
   expect(document.querySelectorAll('.gb-points i')).toHaveLength(3)
 
   fireEvent.click(screen.getByRole('button', { name: 'Terminer' }))
