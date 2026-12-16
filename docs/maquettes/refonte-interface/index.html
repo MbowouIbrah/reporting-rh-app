@@ -71,6 +71,13 @@
   .nav a { position: relative; display: inline-flex; align-items: center; padding: 0 12px; color: var(--navy-2); font-weight: 500; text-decoration: none; white-space: nowrap; transition: color .15s; }
   .nav a::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; background: transparent; transition: background-color .15s; }
   .nav a:hover { color: var(--navy); }
+  /* Barre proposée : nom de l'appli séparé du logo par un filet, plus d'air avant les onglets, ombre légère dès que la page défile */
+  .app:not(.barre-v1) .barre-in { gap: 40px; }
+  .app:not(.barre-v1) .marque { gap: 14px; }
+  .app:not(.barre-v1) .marque img { height: 28px; }
+  .app:not(.barre-v1) .marque-nom { padding-left: 14px; border-left: 1px solid var(--rule-strong); line-height: 24px; }
+  .app:not(.barre-v1) .barre { transition: box-shadow var(--dur, 200ms); }
+  .app.defile:not(.barre-v1) .barre { box-shadow: 0 2px 10px rgba(14, 17, 38, .08); }
   .nav a:hover::after { background: var(--rule-strong); }
   .nav a[aria-current="page"] { color: var(--navy); font-weight: 600; }
   .nav a[aria-current="page"]::after { background: var(--red); }
@@ -1109,10 +1116,11 @@
   .pastille.point { top: 8px; right: 8px; min-width: 8px; width: 8px; height: 8px; padding: 0; }
   .deroulant.ga { max-height: min(620px, calc(var(--app-h) - var(--barre-h) - 24px), calc(100vh - var(--barre-h) - 32px)); overflow: auto; overscroll-behavior: contain; }
   .ga-sec { margin: 0; padding: 12px 16px 4px; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
-  .ga-phrase { margin: 0; padding: 0 16px 10px; border-bottom: 1px solid var(--rule); font-size: var(--fs-sm); }
-  .ga ul { border-top: 1px solid var(--rule); }
-  .ga-phrase + ul { border-top: 0; }
-  .ga .pied { border-top: 1px solid var(--rule); }
+  .ga-phrase { margin: 0; padding: 0 16px 12px; font-size: var(--fs-sm); }
+  .ga .ga-sec { border-top: 1px solid var(--rule); } /* un filet entre les sections, jamais entre un titre et son contenu */
+  .ga .dt + .ga-sec { border-top: 0; }
+  .ga ul li:last-child a { border-bottom: 0; }
+  .ga .pied { border-top: 0; }
   @media (prefers-reduced-motion: reduce) { .guide-voile, .guide-trou, .guide-bulle, .gb-points i { transition: none; } .gb-corps { animation: none; } }
 </style>
 </head>
@@ -1152,6 +1160,10 @@
   <fieldset><legend>Fond</legend>
     <label><input type="radio" name="fond" value="uni" checked>Uni (proposé)</label>
     <label><input type="radio" name="fond" value="photo">Photo (actuel)</label>
+  </fieldset>
+  <fieldset><legend>Barre du haut</legend>
+    <label><input type="radio" name="barre" value="proposee" checked>Proposée</label>
+    <label><input type="radio" name="barre" value="actuelle">Actuelle</label>
   </fieldset>
   </div>
   <div class="banc-ligne"><span class="banc-titre">Données</span>
@@ -1271,7 +1283,7 @@
 
 <script src="rc/graphes.js"></script>
 <script>
-const S = { groupe: 'ensemble', pop: null, ecran: 'budget', largeur: 'bureau', fond: 'uni', etat: 'donnees', menu: false, filtres: false, replie: true, onglet: 'ms', choisi: null, nb: '8', nbF: '9', manque: 'non', periode: 'mois', paie: 'mars', nbRep: '4', lignesRep: 'normal', axe: 'site', ouvert: [], page: 0, parPage: '10', cherche: '', nominatif: 'oui', employe: 'tous', mode: 'montants', brut: false, hors: true, droitOrdre: 'oui', marge: 'oui', ordreRub: null, horsRub: null, exporte: false, choix: [], donneesG: [], comparer: 'non', lecture: 'non', mois: 2, songlet: 'resultats', niveau: 'site', verif: false, fermes: [], dossier: 'oui', pre: null, profil: 'admin' }
+const S = { groupe: 'ensemble', pop: null, ecran: 'budget', largeur: 'bureau', fond: 'uni', barre: 'proposee', etat: 'donnees', menu: false, filtres: false, replie: true, onglet: 'ms', choisi: null, nb: '8', nbF: '9', manque: 'non', periode: 'mois', paie: 'mars', nbRep: '4', lignesRep: 'normal', axe: 'site', ouvert: [], page: 0, parPage: '10', cherche: '', nominatif: 'oui', employe: 'tous', mode: 'montants', brut: false, hors: true, droitOrdre: 'oui', marge: 'oui', ordreRub: null, horsRub: null, exporte: false, choix: [], donneesG: [], comparer: 'non', lecture: 'non', mois: 2, songlet: 'resultats', niveau: 'site', verif: false, fermes: [], dossier: 'oui', pre: null, profil: 'admin' }
 const $ = (s, r = document) => r.querySelector(s)
 
 const NAV = [
@@ -3006,10 +3018,11 @@ function figerFeuille() { // feuille Données : chaque colonne figée se cale su
   const th = [...t.querySelectorAll('thead th.fg')]; let g = 0
   th.forEach((c, i) => { const fixe = getComputedStyle(c).position === 'sticky' && !(document.querySelector('#ecran.mobile') && i < 3); t.style.setProperty(`--g${i + 1}`, (fixe ? g : 0) + 'px'); if (fixe) g += c.getBoundingClientRect().width })
 }
+$('#app').addEventListener('scroll', (e) => e.currentTarget.classList.toggle('defile', e.currentTarget.scrollTop > 0), { passive: true }) // barre proposée : ombre au défilement
 function rendre() {
   const app = $('#app')
   $('#ecran').className = 'ecran' + (S.largeur === 'mobile' || innerWidth <= 720 ? ' mobile' : '')
-  app.className = 'app' + (S.fond === 'photo' ? ' photo' : '')
+  app.className = 'app' + (S.fond === 'photo' ? ' photo' : '') + (S.barre === 'actuelle' ? ' barre-v1' : '') + (app.scrollTop > 0 ? ' defile' : '')
   app.innerHTML = barre() + E[S.ecran]()
   if (rendre.calme) app.querySelectorAll('.page-ecran').forEach((p) => p.classList.add('calme'))
   equiperDefilement()
@@ -3283,14 +3296,16 @@ const cocherBanc = (cles) => { for (const k of cles) { const r = document.queryS
 const mouvementReduit = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 function menuAide() {
-  const m = memGuide(), fait = visiteFaite(), n = etapesVisite().length
+  const m = memGuide(), fait = visiteFaite(), toutes = etapesVisite(), n = toutes.length
+  const chap = toutes.find((e) => e.ecran === S.ecran)?.chap, page = chap ? toutes.filter((e) => e.chap === chap) : []
   const ici = tutosProfil().filter((t) => t.ecran === S.ecran), autres = tutosProfil().filter((t) => t.ecran !== S.ecran)
   const li = (t) => `<li><a href="#" data-guide-tuto="${t.id}"><b>${t.titre}</b><small>${t.etapes.length} étapes · ${NOM_ECRAN[t.ecran]}</small></a></li>`
   return `<div class="deroulant notifs ga" id="pop-aide" role="region" aria-label="Aide">
     <div class="dt"><b>Aide</b><small>${PROFILS[S.profil].nom}</small></div>
-    ${ECRAN_AIDE[S.ecran] || ici.length ? `<h3 class="ga-sec">Sur cet écran</h3>${ECRAN_AIDE[S.ecran] ? `<p class="ga-phrase">${ECRAN_AIDE[S.ecran]}</p>` : ''}${REPERES[S.ecran] || ici.length ? `<ul>${REPERES[S.ecran] ? `<li><a href="#" data-guide-reperes><b>Revoir les repères</b><small>${REPERES[S.ecran].length > 1 ? `${REPERES[S.ecran].length} bulles` : '1 bulle'}</small></a></li>` : ''}${ici.map(li).join('')}</ul>` : ''}` : ''}
+    ${ECRAN_AIDE[S.ecran] || ici.length ? `<h3 class="ga-sec">Sur cet écran</h3>${ECRAN_AIDE[S.ecran] ? `<p class="ga-phrase">${ECRAN_AIDE[S.ecran]}</p>` : ''}${ici.length ? `<ul>${ici.map(li).join('')}</ul>` : ''}` : ''}
     <h3 class="ga-sec">Visite guidée</h3>
-    <ul><li><a href="#" data-guide-visite><b>Refaire la visite</b><small>${n} étapes · ${fait ? `faite le ${m.date}` : 'à faire'}</small></a></li></ul>
+    <ul>${page.length ? `<li><a href="#" data-guide-page><b>Guide de cette page</b><small>${chap} · ${page.length} étapes · ${dureeVisite(page.length)}</small></a></li>` : ''}
+      <li><a href="#" data-guide-visite><b>Guide complet</b><small>${chapitres(toutes).length} pages · ${n} étapes · ${fait ? `fait le ${m.date}` : 'à faire'}</small></a></li></ul>
     ${autres.length ? `<h3 class="ga-sec">Apprendre à faire</h3><ul>${autres.map(li).join('')}</ul>` : ''}
     <h3 class="ga-sec">Besoin d’aide</h3>
     <div class="pied"><a href="#" data-maquette="Dans l’appli : ouvre un e-mail ${S.profil === 'admin' ? 'au support applicatif' : 'aux administrateurs RH'}, avec l’écran en cours dans l’objet.">${S.profil === 'admin' ? 'Écrire au support' : 'Écrire à un administrateur RH'}</a></div>
@@ -3450,13 +3465,14 @@ document.addEventListener('keydown', (e) => { // clavier pendant le guide : Éch
   }
 }, true)
 document.addEventListener('click', (e) => { // menu Aide : visite et tutoriels
-  const v = e.target.closest('[data-guide-visite]'), t = e.target.closest('[data-guide-tuto]'), sim = e.target.closest('[data-guide-simuler]'), rp = e.target.closest('[data-guide-reperes]')
+  const v = e.target.closest('[data-guide-visite]'), pg = e.target.closest('[data-guide-page]'), t = e.target.closest('[data-guide-tuto]'), sim = e.target.closest('[data-guide-simuler]'), rp = e.target.closest('[data-guide-reperes]')
   if (GD.actif && e.target.closest('.banc [data-simuler]')) { GD.type = ''; fermerCouche(); return } // simulation de chargement : le guide se referme
   if (sim) { if (GD.actif) { GD.type = ''; fermerCouche() } try { localStorage.removeItem(cleGuide()) } catch { /* rien */ } S.pop = null; rendre(); accueilGuide(); return }
-  if (!v && !t && !rp) return
+  if (!v && !pg && !t && !rp) return
   e.preventDefault(); S.pop = null; rendre()
   if (rp) reperesPage(true)
   else if (v) lancerGuide(etapesVisite(), 'visite', 'Visite guidée')
+  else if (pg) { const chap = etapesVisite().find((x) => x.ecran === S.ecran)?.chap; lancerGuide(etapesVisite().filter((x) => x.chap === chap), 'chapitre', chap) }
   else { const tu = TUTOS.find((x) => x.id === t.dataset.guideTuto); lancerGuide(tu.etapes, 'tuto', tu.titre, tu.ecran) }
 })
 document.addEventListener('change', (e) => { // commandes de la maquette pendant le guide : on le referme ; changement de profil
