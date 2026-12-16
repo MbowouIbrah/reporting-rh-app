@@ -50,7 +50,7 @@ const LIGNES_ATTENTE = 6
 
 /** Liste de paramétrage (maquette listeAdmin()). Pendant le chargement : cadre et en-têtes, lignes en pavés gris. */
 export function ListeAdmin<L>({
-  colonnes, groupes, cle, nom, lecture, choisie, nouvelle, onOuvrir, recherche, onRecherche, aideRecherche, compte, replies, onReplier,
+  colonnes, groupes, cle, nom, lecture, choisie, nouvelle, onOuvrir, recherche, onRecherche, aideRecherche, compte, replies, onReplier, plat,
 }: {
   colonnes: Colonne<L>[]
   groupes: Groupe<L>[]
@@ -68,6 +68,8 @@ export function ListeAdmin<L>({
   compte: ReactNode
   replies: Set<string>
   onReplier: (g: string) => void
+  /** Lignes sans ligne de groupe (maquette listeAdmin() sans c.groupes, page Utilisateurs). */
+  plat?: boolean
 }) {
   const { attente } = useContext(ChargementCtx)
   const action = lecture ? 'Voir' : 'Modifier'
@@ -90,7 +92,7 @@ export function ListeAdmin<L>({
     ? Array.from({ length: LIGNES_ATTENTE }, (_, i) => (
         <tr key={i}>{colonnes.map((c, j) => <td key={j} className={c.num ? 'n' : undefined}><Val>{null}</Val></td>)}<td className="act" /></tr>
       ))
-    : groupes.flatMap((g) => {
+    : plat ? groupes.flatMap((g) => g.lignes.map(ligne)) : groupes.flatMap((g) => {
         const ouvert = !replies.has(g.nom)
         return [
           <tr key={`g-${g.nom}`} className="groupe">
@@ -167,7 +169,7 @@ export function Champ({ id, lib, req, aide, erreur, lecture, info, valeur, child
 
 /** Cases à cocher ou boutons radio d'une fiche (maquette champ() types « cases » / « radios ») : groupe nommé par sa
  *  légende ; en consultation, libellés cochés en texte. */
-export function Cases({ id, lib, type, options, choisis, onChange, req, aide, erreur, lecture }: {
+export function Cases({ id, lib, type, options, choisis, onChange, req, aide, erreur, lecture, grises }: {
   id: string
   lib: string
   type: 'radio' | 'checkbox'
@@ -179,6 +181,8 @@ export function Cases({ id, lib, type, options, choisis, onChange, req, aide, er
   aide?: ReactNode
   erreur?: string
   lecture?: boolean
+  /** Valeurs grisées (maquette : case « gris » désactivée). */
+  grises?: string[]
 }) {
   if (lecture) {
     const vu = options.filter(([v]) => choisis.includes(v)).map(([, l]) => l).join(', ')
@@ -194,8 +198,9 @@ export function Cases({ id, lib, type, options, choisis, onChange, req, aide, er
     <fieldset className="champ-f" aria-describedby={dec}>
       <legend>{lib}{req && <> <span className="req" aria-hidden="true">*</span></>}</legend>
       {options.map(([v, l]) => (
-        <label key={v} className="case">
+        <label key={v} className={grises?.includes(v) ? 'case gris' : 'case'}>
           <input type={type} name={id} value={v} checked={choisis.includes(v)} aria-invalid={erreur ? true : undefined}
+            disabled={grises?.includes(v) || undefined}
             onChange={(e) => onChange(v, e.target.checked)} /> {l}
         </label>
       ))}

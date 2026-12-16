@@ -1,0 +1,361 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  useComptes, useCreerCompte, useModifierCompte, usePerimetres, type Compte, type ComptePatch, type Perimetre, type Portee,
+} from '../../api/admin'
+import { ApiError } from '../../api/client'
+import { normNom } from '../../api/referentiels'
+import { useAuth, usePeut } from '../../auth/AuthContext'
+import { doux } from '../../lib/doux'
+import { MDP_MIN } from '../../lib/connexion'
+import { CATALOGUE, LECTURE, MODELES, exigeTout, peutAccorder } from '../../lib/droits'
+import Progressif from '../../v2/Progressif'
+import { useChargement } from '../../v2/useChargement'
+import {
+  Cases, CellStatut, Champ, CorpsListe, EnteteAdmin, FicheAdmin, focusLigne, ListeAdmin, useGarde, useMessage, useSurligne,
+  type Colonne,
+} from './liste'
+import './admin.css'
+
+/* Utilisateurs (maquette E.utilisateurs l.2583) : comptes de connexion, modèle, données visibles, permissions.
+   Le serveur reste l'autorité (admin.py) : on n'accorde que les droits qu'on a ; un compte aux droits supérieurs
+   se consulte seulement ; ses propres droits se modifient depuis un autre compte. Logique reprise de l'archive
+   (Utilisateurs.tsx). */
+
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+const AIDE_MDP = 'Provisoire : la personne le change à sa prochaine connexion.'
+const SEULE = 'Ce compte a des droits que vous n’avez pas : consultation seule.'
+const SOI = 'Vos propres données visibles se modifient depuis un autre compte qui gère les comptes.'
+/** Modèles proposés dans la fiche (maquette : trois boutons radio). */
+const MODELES_FICHE = ['global', 'perimetre', 'admin'].map((c) => MODELES.find((m) => m.code === c)!)
+const VIDE_PORTEE: Portee = { tout: false, perimetres: [], services: [], sites: [], departements: [] }
+
+interface Saisie extends Portee {
+  nom: string
+  email: string
+  fonction: string
+  password: string
+  /** Champ « Nouveau mot de passe provisoire » ouvert. */
+  reinit: boolean
+  actif: boolean
+  permissions: string[]
+}
+type Erreurs = Partial<Record<'nom' | 'email' | 'password' | 'serveur', string>>
+
+const message = (e: unknown) => (e instanceof Error ? e.message : 'Enregistrement impossible.')
+const memeEnsemble = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x))
+const sansLecture = (p: string[]) => p.filter((c) => c !== LECTURE)
+
+function saisieDe(c?: Compte): Saisie {
+  const modele = MODELES.find((m) => m.code === 'perimetre')!
+  return {
+    nom: c?.nom ?? '',
+    email: c?.email ?? '',
+    fonction: c?.fonction ?? '',
+    password: '',
+    reinit: false,
+    actif: c?.actif ?? true,
+    permissions: c ? c.permissions : modele.permissions,
+    ...(c?.portee ?? { ...VIDE_PORTEE, tout: modele.tout }),
+  }
+}
+
+/** Ce qui part au serveur : sans listes avec « toutes les données », sans permissions qui les exigent sinon. */
+function droitsDe(s: Saisie): Pick<Compte, 'permissions' | 'portee'> {
+  return {
+    permissions: s.tout ? s.permissions : s.permissions.filter((c) => !exigeTout(c)),
+    portee: s.tout
+      ? { ...VIDE_PORTEE, tout: true }
+      : { tout: false, perimetres: s.perimetres, services: s.services, sites: s.sites, departements: s.departements },
+  }
+}
+
+/** Seuls les champs modifiés partent : un nom corrigé ne touche ni aux droits ni à l'adresse. */
+function patchDe(s: Saisie, ini: Saisie): Omit<ComptePatch, 'id'> {
+  const p: Omit<ComptePatch, 'id'> = {}
+  if (s.nom.trim() !== ini.nom) p.nom = s.nom.trim()
+  if (s.email.trim().toLowerCase() !== ini.email) p.email = s.email.trim()
+  if (s.fonction.trim() !== ini.fonction) p.fonction = s.fonction.trim()
+  if (s.actif !== ini.actif) p.actif = s.actif
+  if (s.reinit && s.password) p.password = s.password
+  if (JSON.stringify(droitsDe(s)) !== JSON.stringify(droitsDe(ini))) Object.assign(p, droitsDe(s))
+  return p
+}
+
+/** Modèle dont le compte a exactement les droits, sinon null (« Personnalisé »). */
+const modeleDe = (tout: boolean, permissions: string[]) =>
+  MODELES.find((m) => m.tout === tout && memeEnsemble(sansLecture(m.permissions), sansLecture(permissions))) ?? null
+
+/** « Toutes les données », « Equipment, Winpart », « Equipment, Douala +2 ». */
+export function resumePortee(p: Portee, perimetres?: Perimetre[]) {
+  if (p.tout) return 'Toutes les données'
+  const noms = [...p.perimetres.map((id) => perimetres?.find((x) => x.id === id)?.libelle ?? `n° ${id}`), ...p.services, ...p.sites, ...p.departements]
+  if (!noms.length) return 'Aucune donnée'
+  return noms.length <= 2 ? noms.join(', ') : `${noms.slice(0, 2).join(', ')} +${noms.length - 2}`
+}
+
+/** Valeurs des données visibles : « tout », « p:id » (périmètre), « s: », « t: », « d: » (service, site, département). */
+const DIMS = [['s', 'services', 'Service'], ['t', 'sites', 'Site'], ['d', 'departements', 'Département']] as const
+
+/** Page Utilisateurs (maquette E.utilisateurs l.2583). */
+export default function Utilisateurs() {
+  const { me } = useAuth()
+  const mesDroits = me?.permissions ?? []
+  const q = useComptes()
+  const perimetres = usePerimetres()
+  const ecriture = usePeut('users:write')
+  const lecture = !ecriture
+  const creer = useCreerCompte()
+  const modifier = useModifierCompte()
+  const qc = useQueryClient()
+  const chargement = useChargement(q.isLoading, !!q.data)
+  const [recherche, setRecherche] = useState('')
+  const [choix, setChoix] = useState<number | 'nouveau' | null>(null)
+  const [saisie, setSaisie] = useState<Saisie>(saisieDe())
+  const [erreurs, setErreurs] = useState<Erreurs>({})
+  const [nouvelle, setNouvelle] = useSurligne()
+  const garde = useGarde()
+  const msg = useMessage()
+  const boutonNouveau = useRef<HTMLButtonElement>(null)
+  const champMdp = useRef<HTMLDivElement>(null)
+
+  const comptes = q.data ?? []
+  const choisie = typeof choix === 'number' ? comptes.find((c) => c.id === choix) ?? null : null
+  const ouverte = choix === 'nouveau' || !!choisie
+  const envoi = creer.isPending || modifier.isPending
+  const soi = !!choisie && choisie.id === me?.id
+  // Le serveur refuse de modifier un compte qui a des droits qu'on n'a pas (403) : consultation seule.
+  const protege = !!choisie && !soi && choisie.permissions.some((c) => !peutAccorder(mesDroits, c))
+  const ficheLecture = lecture || protege
+
+  // ---- liste : recherche sur le nom, l'adresse ou la fonction ; comptes par nom, sans groupes (maquette) ----
+  const cherche = normNom(recherche)
+  const vues = (cherche ? comptes.filter((c) => normNom(`${c.nom} ${c.email} ${c.fonction}`).includes(cherche)) : comptes)
+    .slice().sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
+  const total = `${comptes.length} compte${comptes.length > 1 ? 's' : ''}`
+  const colonnes: Colonne<Compte>[] = [
+    {
+      lib: 'Nom',
+      cellule: (c) => <><b>{c.nom}{c.id === me?.id && ' (vous)'}</b>{c.fonction && <><br /><span className="t-neutre">{c.fonction}</span></>}</>,
+    },
+    { lib: 'Modèle', cellule: (c) => modeleDe(c.portee.tout, c.permissions)?.fonction ?? <span className="t-neutre">Personnalisé</span> },
+    { lib: 'Données visibles', cellule: (c) => resumePortee(c.portee, perimetres.data) },
+    { lib: 'Statut', cellule: (c) => <CellStatut actif={c.actif} /> },
+  ]
+
+  // ---- ouverture / fermeture de la fiche (garde si modifiée), en douceur ----
+  const ouvrir = (c: Compte | 'nouveau') =>
+    garde.garder(() => doux(() => {
+      const el = c === 'nouveau' ? undefined : c
+      setChoix(el ? el.id : 'nouveau')
+      setSaisie(saisieDe(el))
+      setErreurs({})
+      setNouvelle(null)
+      garde.setModifie(false)
+    }))
+  const fermer = (id = choisie?.id) => {
+    doux(() => {
+      setChoix(null)
+      garde.setModifie(false)
+    })
+    requestAnimationFrame(() => focusLigne(id ? String(id) : null, boutonNouveau.current))
+  }
+  const maj = (p: Partial<Saisie>) => {
+    setSaisie((s) => ({ ...s, ...p }))
+    garde.setModifie(true)
+    setErreurs((e) => {
+      const n = { ...e, serveur: undefined }
+      if ('nom' in p) delete n.nom
+      if ('email' in p) delete n.email
+      if ('password' in p) delete n.password
+      return n
+    })
+  }
+
+  // ---- modèle, données visibles, permissions ----
+  const modeleActuel = modeleDe(saisie.tout, saisie.permissions)
+  const appliquerModele = (code: string) => {
+    const m = MODELES.find((x) => x.code === code)!
+    maj({ ...VIDE_PORTEE, tout: m.tout, permissions: m.permissions })
+  }
+  const modelesGrises = MODELES_FICHE.filter((m) => !m.permissions.every((c) => peutAccorder(mesDroits, c))).map((m) => m.code)
+
+  // Restrictions directes déjà posées (services, sites, départements) : affichées, décochables, pas ajoutables ici.
+  const initiale = choisie?.portee
+  const optionsVisibles: [string, string][] = [
+    ['tout', 'Tout'],
+    ...(perimetres.data ?? []).map((p): [string, string] => [`p:${p.id}`, p.libelle]),
+    ...DIMS.flatMap(([k, champ, lib]) => (initiale?.[champ] ?? []).map((v): [string, string] => [`${k}:${v}`, `${lib} ${v}`])),
+  ]
+  const visiblesChoisies = saisie.tout
+    ? ['tout']
+    : [...saisie.perimetres.map((id) => `p:${id}`), ...DIMS.flatMap(([k, champ]) => saisie[champ].map((v) => `${k}:${v}`))]
+  const changerVisible = (v: string, coche: boolean) => {
+    if (v === 'tout') return maj(coche ? { ...VIDE_PORTEE, tout: true } : { tout: false })
+    const [k, valeur] = [v.slice(0, 1), v.slice(2)]
+    const base = saisie.tout ? { ...VIDE_PORTEE } : { perimetres: saisie.perimetres, services: saisie.services, sites: saisie.sites, departements: saisie.departements }
+    if (k === 'p') {
+      const id = Number(valeur)
+      return maj({ ...base, tout: false, perimetres: coche ? [...base.perimetres, id] : base.perimetres.filter((x) => x !== id) })
+    }
+    const champ = DIMS.find((d) => d[0] === k)![1]
+    maj({ ...base, tout: false, [champ]: coche ? [...base[champ], valeur] : base[champ].filter((x) => x !== valeur) })
+  }
+  const rienVisible = !saisie.tout && !visiblesChoisies.length
+  const permChoisies = [LECTURE, ...saisie.permissions.filter((c) => c !== LECTURE && (saisie.tout || !exigeTout(c)))]
+  const permGrises = CATALOGUE.map((p) => p.code)
+    .filter((c) => c === LECTURE || !peutAccorder(mesDroits, c) || (exigeTout(c) && !saisie.tout))
+
+  // ---- enregistrement : création complète, ou seuls les champs modifiés ----
+  const valider = async () => {
+    const ini = saisieDe(choisie ?? undefined)
+    const patch = choisie ? patchDe(saisie, ini) : null
+    if (patch && !Object.keys(patch).length && !saisie.reinit) {
+      fermer()
+      return true
+    }
+    const e: Erreurs = {}
+    if (!saisie.nom.trim()) e.nom = 'Indiquez le nom.'
+    if (!EMAIL_RE.test(saisie.email.trim())) e.email = 'Adresse e-mail invalide.'
+    else if (comptes.some((c) => c.id !== choisie?.id && c.email === saisie.email.trim().toLowerCase())) e.email = 'Un compte utilise déjà cette adresse.'
+    if ((!choisie || saisie.reinit) && saisie.password.length < MDP_MIN) e.password = `${MDP_MIN} caractères minimum.`
+    if (Object.keys(e).length) {
+      setErreurs(e)
+      return false
+    }
+    let id = choisie?.id
+    try {
+      if (!choisie) {
+        const c = await creer.mutateAsync({
+          email: saisie.email.trim(), nom: saisie.nom.trim(), fonction: saisie.fonction.trim(), password: saisie.password, ...droitsDe(saisie),
+        })
+        id = c.id
+      } else {
+        await modifier.mutateAsync({ id: choisie.id, ...patch })
+        // Nom et fonction du menu profil.
+        if (soi) void qc.invalidateQueries({ queryKey: ['me'] })
+      }
+    } catch (err) {
+      const doublon = err instanceof ApiError && err.status === 409 && /doublon/i.test(err.message)
+      setErreurs(doublon ? { email: 'Un compte utilise déjà cette adresse.' } : { serveur: message(err) })
+      return false
+    }
+    if (!choisie) setNouvelle(String(id))
+    fermer(id)
+    msg.afficher(choisie ? `${saisie.nom.trim()} : modifications enregistrées.` : `Compte de ${saisie.nom.trim()} créé.`)
+    return true
+  }
+
+  // ---- désactivation : sans confirmation, « Annuler » dans le message (8 s) ----
+  const basculer = async (c: Compte) => {
+    const actif = !c.actif
+    try {
+      await modifier.mutateAsync({ id: c.id, actif })
+    } catch (err) {
+      setErreurs({ serveur: message(err) })
+      return
+    }
+    fermer(c.id)
+    msg.afficher(`Compte de ${c.nom} ${actif ? 'réactivé' : 'désactivé'}.`, () => {
+      modifier.mutate({ id: c.id, actif: !actif })
+      requestAnimationFrame(() => focusLigne(String(c.id)))
+    })
+  }
+
+  const ouvrirMdp = () => {
+    maj({ reinit: true })
+    requestAnimationFrame(() => champMdp.current?.querySelector('input')?.focus())
+  }
+  const champMotDePasse = (lib: string) => (
+    <div ref={champMdp}>
+      <Champ id="f-mdp" lib={lib} req aide={AIDE_MDP} erreur={erreurs.password}>
+        {(p) => <input {...p} type="password" autoComplete="new-password" value={saisie.password} onChange={(e) => maj({ password: e.target.value })} />}
+      </Champ>
+    </div>
+  )
+
+  const fiche = ouverte && (
+    <FicheAdmin
+      key={String(choix)}
+      titre={choisie ? choisie.nom : 'Nouveau compte'}
+      info={protege ? SEULE : soi ? SOI : undefined}
+      nouveau={!choisie} lecture={ficheLecture} envoi={envoi} garde={garde}
+      bascule={choisie && !soi ? { actif: choisie.actif, onClick: () => void basculer(choisie) } : undefined}
+      onFermer={() => fermer()} onEnregistrer={valider}
+    >
+      <Cases
+        id="f-modele" lib="Partir d’un modèle" type="radio" lecture={ficheLecture}
+        options={MODELES_FICHE.map((m) => [m.code, m.fonction])} choisis={modeleActuel ? [modeleActuel.code] : []}
+        grises={soi ? MODELES_FICHE.map((m) => m.code) : modelesGrises} onChange={(v) => appliquerModele(v)}
+      />
+      <Champ id="f-nom" lib="Nom" req erreur={erreurs.nom} lecture={ficheLecture} valeur={saisie.nom}>
+        {(p) => <input {...p} value={saisie.nom} autoComplete="off" onChange={(e) => maj({ nom: e.target.value })} />}
+      </Champ>
+      <Champ id="f-email" lib="Adresse e-mail" req erreur={erreurs.email} lecture={ficheLecture} valeur={saisie.email}>
+        {(p) => <input {...p} type="email" value={saisie.email} autoComplete="off" onChange={(e) => maj({ email: e.target.value })} />}
+      </Champ>
+      <Champ id="f-fonction" lib="Fonction" aide="La fonction est un libellé affiché ; elle ne donne aucun droit." lecture={ficheLecture} valeur={saisie.fonction}>
+        {(p) => <input {...p} value={saisie.fonction} autoComplete="off" onChange={(e) => maj({ fonction: e.target.value })} />}
+      </Champ>
+      {!choisie && champMotDePasse('Mot de passe provisoire')}
+      <Cases
+        id="f-visibles" lib="Données visibles" type="checkbox" lecture={ficheLecture}
+        options={optionsVisibles} choisis={visiblesChoisies} onChange={changerVisible} grises={soi ? optionsVisibles.map(([v]) => v) : undefined}
+        aide={rienVisible ? 'Aucune donnée cochée : ce compte ne verra aucun rapport.' : undefined}
+      />
+      <Cases
+        id="f-permissions" lib="Permissions" type="checkbox" lecture={ficheLecture}
+        options={CATALOGUE.map((p) => [p.code, p.libelle])} choisis={permChoisies} grises={soi ? CATALOGUE.map((p) => p.code) : permGrises}
+        aide={saisie.tout || soi ? undefined : 'Cases grisées : cochez « Tout » dans les données visibles pour les accorder.'}
+        onChange={(v, coche) => maj({ permissions: coche ? [...saisie.permissions, v] : saisie.permissions.filter((x) => x !== v) })}
+      />
+      {choisie && (
+        <Cases
+          id="f-actif" lib="Compte" type="checkbox" lecture={ficheLecture} grises={soi ? ['actif'] : undefined}
+          options={[['actif', 'Compte actif']]} choisis={saisie.actif ? ['actif'] : []} onChange={(_, coche) => maj({ actif: coche })}
+        />
+      )}
+      {choisie && !ficheLecture && (soi ? (
+        <p className="ligne-mdp"><Link className="btn lien compact" to="/changer-mot-de-passe?next=/admin/utilisateurs">Changer mon mot de passe</Link></p>
+      ) : saisie.reinit ? champMotDePasse('Nouveau mot de passe provisoire') : (
+        <p className="ligne-mdp"><button type="button" className="btn lien compact" onClick={ouvrirMdp}>Réinitialiser le mot de passe</button></p>
+      ))}
+      {erreurs.serveur && <span className="err-champ" role="alert">{erreurs.serveur}</span>}
+    </FicheAdmin>
+  )
+
+  return (
+    <>
+      <EnteteAdmin
+        titre="Utilisateurs" lecture={lecture}
+        sous="Comptes de connexion : qui accède à l’application et ce que chacun voit."
+        action={<button ref={boutonNouveau} type="button" className="btn principal compact" onClick={() => ouvrir('nouveau')}>Nouveau compte</button>}
+      />
+      <main className="page">
+        <Progressif
+          chargement={chargement} erreur={q.isError} onReessayer={() => void q.refetch()}
+          vide={!!q.data && !comptes.length && {
+            titre: 'Aucun compte pour l’instant.',
+            texte: 'Créez un compte pour donner accès à l’application.',
+            actions: ecriture && <button type="button" className="btn principal compact" onClick={() => ouvrir('nouveau')}>Nouveau compte</button>,
+          }}
+        >
+          <CorpsListe
+            lecture={lecture}
+            fiche={fiche || undefined}
+            liste={
+              <ListeAdmin
+                plat colonnes={colonnes} groupes={[{ nom: 'Comptes', lignes: vues }]} cle={(c) => String(c.id)} nom={(c) => c.nom}
+                lecture={lecture} choisie={choisie ? String(choisie.id) : null} nouvelle={nouvelle} onOuvrir={(c) => ouvrir(c)}
+                recherche={recherche} onRecherche={setRecherche} aideRecherche="Nom, adresse ou fonction"
+                compte={cherche ? `${vues.length} sur ${total}` : total} replies={new Set()} onReplier={() => {}}
+              />
+            }
+          />
+        </Progressif>
+      </main>
+      {msg.element}
+    </>
+  )
+}
