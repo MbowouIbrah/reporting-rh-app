@@ -17,7 +17,7 @@ export interface Kpi {
   g: string
   d: ReactNode
   /** Ligne 3 (pied) : libellé et valeur. */
-  pied: [string, ReactNode]
+  pied: [ReactNode, ReactNode]
   /** Palmarès (maquette palmaresHtml() l.1920) : lignes « #rang nom montant évolution », puis la plus forte variation. */
   liste?: { lignes: LignePalm[]; v?: LignePalm & { hausse: boolean } }
   /** Élément sans données : carte non cliquable, « — », raison en infobulle (maquette c.vide). */
@@ -90,8 +90,10 @@ export default function CarteKpi({ c, ms, style, vers, action = 'voir le détail
   )
   if (c.fixe || !vers) return <div className="kpi fixe" style={style}>{corps}</div>
   return (
-    <LienDoux sens="vt-aller" className="kpi" to={vers} style={style} aria-label={`${c.l} : ${action}`}>
+    <LienDoux sens="vt-aller" className="kpi" to={vers} style={style}>
       {corps}
+      {/* Nom accessible = contenu de la carte (valeurs comprises) + action ; un aria-label masquerait les chiffres. */}
+      <span className="sr-only"> : {action}</span>
     </LienDoux>
   )
 }

@@ -6,6 +6,8 @@
 .avis.info { background: var(--paper-3); border-left-color: var(--navy-3); }
 .lecture-seule { margin-left: 4px; align-self: center; }
 .admin-cartes { align-items: stretch; }
+/* Carte étroite (≈ 1024 px) : la valeur passe sous le titre au lieu de déborder de la carte. */
+.admin-cartes .kpi > div:first-child { flex-wrap: wrap; row-gap: 2px; }
 @media (max-width: 879px) { .admin-cartes { grid-template-columns: 1fr; } }
 .bande-structure { display: flex; align-items: stretch; margin-top: 12px; background: var(--paper); border: 1px solid var(--rule); }
 .bande-structure > .lib { display: flex; align-items: center; padding: 0 16px; color: var(--navy-2); font-weight: 600; border-right: 1px solid var(--rule); }
@@ -34,6 +36,14 @@ table.t-admin tr.groupe .chev-g { width: 7px; height: 7px; border-right: 1.5px s
 table.t-admin tr.groupe .grp[aria-expanded="false"] .chev-g { transform: rotate(-45deg); }
 table.t-admin tr.groupe .grp:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 table.t-admin tbody td a { color: var(--navy); }
+/* Ligne de mois cliquable (§18 bis, aucun soulignement) : nom du mois sans soulignement, chevron › en bout de ligne ;
+   survol ou focus clavier : fond, filet marine à gauche, chevron qui avance de 2 px (comme la bande Structure). */
+table.t-mois td:first-child a { font-weight: 500; text-decoration: none; }
+table.t-mois tr.cliquable:has(a:focus-visible) td { background: var(--surface-hover); }
+table.t-mois tr.cliquable:hover td:first-child, table.t-mois tr.cliquable:has(a:focus-visible) td:first-child { box-shadow: inset 3px 0 0 var(--navy); }
+table.t-mois .chev-l { width: 28px; padding-left: 0; text-align: right; }
+table.t-mois td.chev-l span { display: inline-block; font-size: var(--fs-md); color: var(--muted); transition: transform var(--duree-courte) var(--courbe-sortie), color var(--duree-courte) var(--courbe-standard); }
+table.t-mois tr.cliquable:hover td.chev-l span, table.t-mois tr.cliquable:has(a:focus-visible) td.chev-l span { color: var(--navy); transform: translateX(2px); transition: transform var(--duree-moyenne) var(--courbe-ressort); }
 .code-paie { display: inline-block; margin: 1px 4px 1px 0; padding: 1px 6px; border: 1px solid var(--rule); background: var(--paper-3); font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--navy); white-space: nowrap; }
 .fiche-admin { display: flex; flex-direction: column; }
 .fiche-admin .panneau-tete h3:focus { outline: none; }
@@ -138,7 +148,7 @@ details.volet-fichiers::details-content { block-size: 0; overflow: clip; transit
 details.volet-fichiers[open]::details-content { block-size: auto; }
 .btn, .frise button, .onglets [role=tab], .segments button { transition: background-color var(--duree-courte) var(--courbe-standard), border-color var(--duree-courte) var(--courbe-standard), color var(--duree-courte) var(--courbe-standard), box-shadow var(--duree-courte) var(--courbe-standard); }
 table.t-admin tbody td { transition: background-color var(--duree-courte) var(--courbe-standard); }
-@media (prefers-reduced-motion: reduce) { .toast-maquette, .liens-structure a, .liens-structure a .chev, .btn.lien .chev, .fiche-admin .garde, details.volet-fichiers::details-content, .btn, .frise button, .onglets [role=tab], .segments button, table.t-admin tbody td { animation: none; transition: none; } }
+@media (prefers-reduced-motion: reduce) { .toast-maquette, .liens-structure a, .liens-structure a .chev, .btn.lien .chev, .fiche-admin .garde, details.volet-fichiers::details-content, .btn, .frise button, .onglets [role=tab], .segments button, table.t-admin tbody td, table.t-mois td.chev-l span { animation: none; transition: none; } }
 table.dense td.hach { background: repeating-linear-gradient(135deg, var(--paper) 0 6px, var(--paper-3) 6px 8px); color: var(--muted); }
 table.dense thead th.hach { background: repeating-linear-gradient(135deg, var(--navy) 0 6px, var(--navy-2) 6px 8px); }
 .mobile table.t-admin tbody tr:not(.groupe) > :first-child, .mobile table.t-admin thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); box-shadow: inset -1px 0 0 var(--rule); }
@@ -146,7 +156,3 @@ table.dense thead th.hach { background: repeating-linear-gradient(135deg, var(--
 .mobile table.dense tr.groupe > td[colspan] { position: static; } /* ligne de groupe pleine largeur : pas figée (sinon l'ombre de défilement part au bout du tableau) */
 .note-bas { margin-top: 12px; color: var(--muted); font-size: var(--fs-sm); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
-/* Arrivée des données (maquette l.656, l.3081) : cartes 30 ms, cases de la Structure, puis lignes 50 ms ; la carte KPI reçoit la classe par son conteneur. */
-.arrive-bloc, .admin-cartes.arrivee > .kpi { animation: reveler var(--duree-moyenne) var(--courbe-entree) both; animation-delay: var(--d, 0ms); }
-@media (prefers-reduced-motion: reduce) { .arrive-bloc, .admin-cartes.arrivee > .kpi { animation: none; } }
