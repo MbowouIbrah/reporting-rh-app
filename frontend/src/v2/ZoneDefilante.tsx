@@ -33,14 +33,14 @@ export default function ZoneDefilante({ children, y = false, nom = 'Tableau' }: 
     const maj = () => {
       const t = s.querySelector<HTMLElement>('thead')
       const p = s.querySelector<HTMLElement>('tfoot')
-      const c = s.querySelector('tbody td:first-child')
+      const c = s.querySelector('tbody tr > :first-child')
       zone.style.setProperty('--zd-haut', t ? t.offsetHeight + 'px' : '0px')
       zone.style.setProperty('--zd-bas', y && p ? p.offsetHeight + 'px' : '0px')
       // ombre de début : après la dernière colonne figée à gauche (une ou plusieurs)
       const figees = !y && c?.parentElement
         ? [...c.parentElement.children].filter((d) => { const st = getComputedStyle(d); return st.position === 'sticky' && st.left !== 'auto' })
         : []
-      zone.style.setProperty('--zd-gauche', Math.max(0, ...figees.map((d) => parseFloat(getComputedStyle(d).left) + (d as HTMLElement).offsetWidth)) + 'px')
+      zone.style.setProperty('--zd-gauche', Math.max(0, ...figees.map((d) => d.getBoundingClientRect().right - zone.getBoundingClientRect().left)) + 'px')
       const tb = s.querySelector('table')
       const large = !y && (tb ? tb.offsetWidth > zone.clientWidth + 1 : s.scrollWidth > s.clientWidth + 1)
       setPlat(!y && !large && s.matches('.defile') && !s.closest('.mobile'))

@@ -167,6 +167,7 @@ export default function Individuel() {
         <th scope="row" {...colonnes.entete(r)} tabIndex={undefined} onKeyDown={undefined} title={undefined}>
           <span className="nom-l">
             {modifiable && <span className="poignee" aria-hidden="true" title="Glisser pour déplacer">⋮⋮</span>}
+            {!ouvrable && <span className="chev-vide" aria-hidden="true" />}
             {ouvrable ? depli(brutOuvert, () => setBrutOuvert((o) => !o), r) : r}
             {ctl(r, i, liste, hors)}
           </span>
@@ -175,7 +176,7 @@ export default function Individuel() {
       </tr>,
       ...(ouvert ? compo.map((c) => (
         <tr key={c} className="niv1" data-k={c}>
-          <th scope="row">{c}</th>
+          <th scope="row"><span className="nom-l">{modifiable && <span className="poignee-vide" aria-hidden="true" />}<span className="chev-vide" aria-hidden="true" />{c}</span></th>
           {cellules(valRub(c), totRub(c), fmtLigne, { eff })}
         </tr>
       )) : []),
@@ -186,6 +187,8 @@ export default function Individuel() {
     <thead>
       <tr>
         <th scope="col">{t}</th>
+        {/* Avant les données : 12 mois d'attente, le tableau garde sa forme finale. */}
+        {!mois.length && Array.from({ length: 12 }, (_, k) => <th key={k} scope="col" className="num"><span className="attend" aria-hidden="true" /></th>)}
         {mois.map((m, k) => {
           const [mo, an] = moisLib(iMois(m, k)).split(' ')
           return (
@@ -214,14 +217,27 @@ export default function Individuel() {
     'Couleur seulement pour les écarts de 20 % et plus ; le détail du brut réel (▸) n’est pas recompté.',
   ].filter(Boolean)
 
-  // Corps du tableau des charges (avant les données : lignes d'attente).
+  // Période pas encore connue : barre d'attente plutôt qu'un texte vide.
+  const ATT = <span className="attend" aria-hidden="true" />
+  // Lignes d'attente (avant les données), autant de colonnes que l'en-tête : 12 mois + 3.
+  const lignesAttente = (n: number) => (
+    <tbody>
+      {Array.from({ length: n }, (_, r) => (
+        <tr key={r} className="ligne">
+          <th scope="row"><span className="attend" aria-hidden="true" /></th>
+          {Array.from({ length: (mois.length || 12) + 3 }, (_, i) => <td key={i} className="num"><span className="attend" aria-hidden="true" /></td>)}
+        </tr>
+      ))}
+    </tbody>
+  )
+  // Corps du tableau des charges.
   const corps = d ? (
     <>
       <tbody>
         {dansTotal.flatMap((r, i) => ligne(r, i, dansTotal, false))}
         {horsTotal.length > 0 && (
           <tr className={`ligne hors-total${horsOuvert ? ' ouverte' : ''}`} data-k="hors" title="Non compté dans le total">
-            <th scope="row">{depli(horsOuvert, () => setHorsOuvert((o) => !o), `Hors total (${horsTotal.length})`)}</th>
+            <th scope="row"><span className="nom-l">{modifiable && <span className="poignee-vide" aria-hidden="true" />}{depli(horsOuvert, () => setHorsOuvert((o) => !o), `Hors total (${horsTotal.length})`)}</span></th>
             {cellules((m) => (eff ? personnes(m.staff_hors ?? 0) : montant(num(m.hors ?? '0'))), eff ? s?.hors_cell?.personnes : s?.hors_cell?.montant, fmtLigne, { eff })}
           </tr>
         )}
@@ -240,16 +256,7 @@ export default function Individuel() {
         </tr>
       </tbody>
     </>
-  ) : (
-    <tbody>
-      {Array.from({ length: 6 }, (_, r) => (
-        <tr key={r} className="ligne">
-          <th scope="row"><span className="attend" aria-hidden="true" /></th>
-          {Array.from({ length: 15 }, (_, i) => <td key={i} className="num"><span className="attend" aria-hidden="true" /></td>)}
-        </tr>
-      ))}
-    </tbody>
-  )
+  ) : lignesAttente(6)
 
   return (
     <>
@@ -267,7 +274,7 @@ export default function Individuel() {
             : introuvable ? { titre: 'Matricule introuvable', texte: 'Cet employé n’a aucune donnée sur cette période dans votre périmètre.' } : false}
         >
           <p className="contexte" style={CONTEXTE_VT}>
-            Chiffres de <b>{lib}</b>, évolution par rapport à <b>{cmpLib}</b>.
+            Chiffres de <b>{lib || ATT}</b>, évolution par rapport à <b>{cmpLib || ATT}</b>.
             {att && chargement.etat !== 'attente' && <span className={`charge-texte ${chargement.etat}`}>{texteCharge(chargement.etat)}</span>}
           </p>
           {seul && d && (
@@ -299,6 +306,7 @@ export default function Individuel() {
           <h2 className="section">Activité <small>Ventes et clients en nombre{peutMarge ? ', CA et marge en FCFA' : ''}.</small></h2>
           <Cadre nom="Activité">
             {tete('Indicateur', false)}
+            {!d && lignesAttente(activites.length)}
             <tbody>
               {d && activites.map(([cle, l]) => (
                 <tr key={cle}>
