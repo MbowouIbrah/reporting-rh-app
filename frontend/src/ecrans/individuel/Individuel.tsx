@@ -176,7 +176,7 @@ export default function Individuel() {
       </tr>,
       ...(ouvert ? compo.map((c) => (
         <tr key={c} className="niv1" data-k={c}>
-          <th scope="row"><span className="nom-l">{modifiable && <span className="poignee-vide" aria-hidden="true" />}<span className="chev-vide" aria-hidden="true" />{c}</span></th>
+          <th scope="row"><span className="nom-l"><span className="chev-vide" aria-hidden="true" />{c}</span></th>
           {cellules(valRub(c), totRub(c), fmtLigne, { eff })}
         </tr>
       )) : []),
@@ -237,7 +237,7 @@ export default function Individuel() {
         {dansTotal.flatMap((r, i) => ligne(r, i, dansTotal, false))}
         {horsTotal.length > 0 && (
           <tr className={`ligne hors-total${horsOuvert ? ' ouverte' : ''}`} data-k="hors" title="Non compté dans le total">
-            <th scope="row"><span className="nom-l">{modifiable && <span className="poignee-vide" aria-hidden="true" />}{depli(horsOuvert, () => setHorsOuvert((o) => !o), `Hors total (${horsTotal.length})`)}</span></th>
+            <th scope="row"><span className="nom-l">{depli(horsOuvert, () => setHorsOuvert((o) => !o), `Hors total (${horsTotal.length})`)}</span></th>
             {cellules((m) => (eff ? personnes(m.staff_hors ?? 0) : montant(num(m.hors ?? '0'))), eff ? s?.hors_cell?.personnes : s?.hors_cell?.montant, fmtLigne, { eff })}
           </tr>
         )}

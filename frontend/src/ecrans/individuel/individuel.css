@@ -58,7 +58,8 @@
 /* En-tête de la 1re colonne figé au-dessus des autres en-têtes collés (défilement horizontal). */
 .vue-appli.vue-appli.vue-appli.vue-appli .page-ecran .charges-corps .panneau-corps > table.t-indiv > thead th:first-child { z-index: 5; }
 /* Libellés : emplacements fixes poignée (14 px), flèche (14 px), libellé ; flèches alignées entre elles, libellés d'un même niveau alignés. */
-.indiv .nom-l :is(.poignee, .poignee-vide, .chev-vide) { flex: none; width: 14px; }
+.indiv .nom-l .chev-vide { flex: none; width: 14px; }
+.indiv .nom-l .poignee { position: absolute; top: 0; bottom: 0; left: 0; width: 12px; display: flex; align-items: center; justify-content: center; } /* dans la marge intérieure de la cellule (th collée = bloc conteneur) : pas d'espace réservé avant le libellé */
 .indiv .nom-l .depli-ligne { display: inline-flex; align-items: center; gap: 4px; }
 .indiv .nom-l .depli-ligne .chevron { flex: none; width: 14px; text-align: center; }
 .indiv table.dense thead .attend { background: color-mix(in srgb, #fff 22%, transparent); } /* barres d'attente discrètes sur l'en-tête foncé */
