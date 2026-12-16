@@ -381,13 +381,15 @@ export function FicheAdmin({ titre, info, note, nouveau, lecture, envoi, garde, 
 }
 
 /** Page de liste (maquette pageListe()) : avis, liste et fiche côte à côte, note sous la liste quand la fiche est fermée. */
-export function CorpsListe({ avis, liste, fiche, lecture, note }: {
+export function CorpsListe({ avis, liste, fiche, lecture, note, noteSeule }: {
   avis?: ReactNode
   liste: ReactNode
   fiche?: ReactNode
   lecture: boolean
   /** Texte placé avant « « Modifier » ou un clic… » (maquette c.note). */
   note?: ReactNode
+  /** La note remplace la phrase « « Modifier » ou un clic… » (maquette c.note, page Correspondance). */
+  noteSeule?: boolean
 }) {
   return (
     <>
@@ -396,7 +398,7 @@ export function CorpsListe({ avis, liste, fiche, lecture, note }: {
         <div className="liste-admin">{liste}</div>
         {fiche}
       </div>
-      {!fiche && <p className="note-bas">{note && <>{note} </>}{lecture ? '« Voir »' : '« Modifier »'} ou un clic sur la ligne ouvre la fiche à droite.</p>}
+      {!fiche && <p className="note-bas">{note && noteSeule ? note : <>{note && <>{note} </>}{lecture ? '« Voir »' : '« Modifier »'} ou un clic sur la ligne ouvre la fiche à droite.</>}</p>}
     </>
   )
 }

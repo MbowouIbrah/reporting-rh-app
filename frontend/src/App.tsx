@@ -15,6 +15,7 @@ import Charges from './ecrans/charges/Charges'
 import Admin from './ecrans/admin/Admin'
 import Postes from './ecrans/admin/Postes'
 import Rubriques from './ecrans/admin/Rubriques'
+import Correspondance from './ecrans/admin/Correspondance'
 import Services from './ecrans/admin/Services'
 import Sites from './ecrans/admin/Sites'
 import Graphes from './ecrans/graphes/Graphes'
@@ -40,7 +41,7 @@ const ADMIN: [string, string][] = [
   ['utilisateurs', 'users:read'],
 ]
 /** Sous-pages d'Administration déjà refaites (les autres mènent à la page « pas encore faite »). */
-const FAITES = ['sites', 'services', 'postes', 'rubriques']
+const FAITES = ['sites', 'services', 'postes', 'rubriques', 'correspondance']
 
 export default function App() {
   return (
@@ -70,6 +71,7 @@ export default function App() {
         <Route path="/admin/services" element={<Reserve perm="referentiel:read"><Services /></Reserve>} />
         <Route path="/admin/postes" element={<Reserve perm="referentiel:read"><Postes /></Reserve>} />
         <Route path="/admin/rubriques" element={<Reserve perm="referentiel:read"><Rubriques /></Reserve>} />
+        <Route path="/admin/correspondance" element={<Reserve perm="referentiel:read"><Correspondance /></Reserve>} />
         {ADMIN.filter(([page]) => !FAITES.includes(page)).map(([page, perm]) => (
           <Route key={page} path={`/admin/${page}`} element={<Reserve perm={perm}><PagePasFaite /></Reserve>} />
         ))}
