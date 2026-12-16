@@ -17,7 +17,7 @@ type Vue = 'boutons' | 'badges' | 'tableau' | 'etats' | 'filtres' | 'defilement'
 
 /** Filtres réels (période, comparaison, listes de l'API), comme sur Graphes. */
 function DemoFiltres() {
-  const f = useFiltres({ avecMois: false, comparaison: 'annee', selections: true })
+  const f = useFiltres({ avecMois: false, comparaison: 'annee', selections: true, avecEmploye: true })
   const s = useSalaries(f.filtres?.annee, f.calendrier, f.filtres?.du, f.filtres?.au)
   return <FiltresV2 f={f} salaries={f.garderSalaries(s)} avecProfil />
 }

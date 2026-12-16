@@ -4,6 +4,8 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { avecCascade, compatibles, facettes, sansIncompatibles, useFiltres } from './useFiltres'
 
+vi.mock('../auth/AuthContext', () => ({ usePeut: () => true }))
+
 const PERIODES = [{ annee: 2025, mois: 12 }, { annee: 2026, mois: 1 }, { annee: 2026, mois: 2 }]
 
 function enveloppe(chemin = '/') {
@@ -36,6 +38,20 @@ test('un filtre choisi sur une page vaut pour les autres ; une nouvelle année r
   act(() => annuel.result.current.set({ annee: 2025 }))
   expect(mensuel.result.current.filtres).toMatchObject({ annee: 2025, mois: 12, service: 'SAV PL' })
   expect(mensuel.result.current.filtres?.ref_annee).toBeUndefined()
+})
+
+test("un employé choisi ne filtre que les pages qui affichent le filtre Employé, et s'y retrouve au retour", async () => {
+  const individuel = renderHook(() => useFiltres({ avecMois: false, comparaison: 'annee', avecEmploye: true }), { wrapper: enveloppe() })
+  await waitFor(() => expect(individuel.result.current.filtres).not.toBeNull())
+  act(() => individuel.result.current.set({ matricule: 'E1', service: 'SAV PL' }))
+  expect(individuel.result.current.filtres).toMatchObject({ matricule: 'E1', service: 'SAV PL' })
+
+  const budget = renderHook(() => useFiltres({ avecMois: false, comparaison: 'annee' }), { wrapper: enveloppe() })
+  await waitFor(() => expect(budget.result.current.filtres).toMatchObject({ service: 'SAV PL' }))
+  expect(budget.result.current.filtres?.matricule).toBeUndefined()
+
+  const retour = renderHook(() => useFiltres({ avecMois: false, comparaison: 'annee', avecEmploye: true }), { wrapper: enveloppe() })
+  await waitFor(() => expect(retour.result.current.filtres).toMatchObject({ matricule: 'E1' }))
 })
 
 test('pages annuelles : sans choix, le dernier mois comparé au mois d\'avant', async () => {

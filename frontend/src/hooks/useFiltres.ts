@@ -133,11 +133,14 @@ interface Options {
   avecCalendrier?: boolean
   /** R9 : la page sait comparer deux valeurs d'un filtre (mode « Comparer » des listes). */
   selections?: boolean
+  /** La page affiche le filtre « Employé » ; sinon l'employé partagé est ignoré (gardé pour les pages qui l'ont). */
+  avecEmploye?: boolean
 }
 
 /** Filtres des pages de reporting. Défaut : dernière période disponible dans le périmètre de l'utilisateur. */
-export function useFiltres({ avecMois = true, comparaison, avecCalendrier = false, selections = false }: Options = {}) {
-  const { partage: p, set } = usePartage()
+export function useFiltres({ avecMois = true, comparaison, avecCalendrier = false, selections = false, avecEmploye = false }: Options = {}) {
+  const { partage, set } = usePartage()
+  const p: Partage = avecEmploye ? partage : { ...partage, matricule: undefined }
   const nominatif = usePeut('nominatif:read')
   const periodes = useQuery({
     queryKey: ['periodes'],

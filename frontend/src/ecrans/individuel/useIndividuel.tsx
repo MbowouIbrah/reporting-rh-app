@@ -18,7 +18,7 @@ export const BRUT_REEL = 'Brut réel'
 const montantK = (v: Val | undefined) => (num(v) == null ? '—' : compact(v))
 
 export function useIndividuel() {
-  const f = useFiltres({ avecMois: false, comparaison: 'annee', avecCalendrier: true })
+  const f = useFiltres({ avecMois: false, comparaison: 'annee', avecCalendrier: true, avecEmploye: true })
   const ff = f.filtres
   const salaries = useSalaries(ff?.annee, ff?.calendrier, ff?.du, ff?.au)
   const q = useQuery({
