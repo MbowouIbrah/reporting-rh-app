@@ -717,8 +717,11 @@ def test_synthese_individuel_regles():
     assert s["rubriques"]["Bonus"]["personnes"]["m"] == D("0.5")
     assert s["brut_part"] == D(300) / D(400) and s["hors"] == D(50)
     assert s["activite"]["ventes"]["m"] == D(4)
+    assert s["par_personne"] == D(400) / D("1.5") and s["ventes_par_vendeur"] is None
     s2 = synthese_individuel(mois, mois, cols, ["Brut réel"], "Logement", "Brut réel", {}, {})
     assert s2["brut_part"] is None and s2["total"]["var_pct"] == 0
+    s3 = synthese_individuel(mois, None, cols, [], "Logement", "Brut réel", {"ventes": D(9)}, None, 2)
+    assert s3["ventes_par_vendeur"] == D("4.5")
 
 
 def test_salaries_suit_la_periode(charge, make_client):

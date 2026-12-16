@@ -431,6 +431,9 @@ export interface SyntheseIndividuel {
   hors: Val
   /** Groupe « Hors total » : montant et personnes concernées (moyenne mensuelle). */
   hors_cell: { montant: Cell; personnes: Cell }
+  /** Charges par personne payée (total sur effectif payé moyen) ; ventes par vendeur (ventes renseignées). */
+  par_personne: Val
+  ventes_par_vendeur: Val
   activite: Partial<Record<keyof ActiviteIndividuelle, Cell>>
 }
 

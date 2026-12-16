@@ -928,8 +928,9 @@ def individuel_tous(
         return not all(r in pd.exclues for r in COLONNES_INDIVIDUEL[col])
 
     def serie(liste):
-        """Mois servis, identifiants des salariés vus et dernière ligne de l'employé retenu."""
-        mois, vus, derniere = [], set(), None
+        """Mois servis, identifiants des salariés vus, dernière ligne de l'employé retenu et
+        identifiants des salariés dont les ventes sont renseignées."""
+        mois, vus, derniere, vendeurs = [], set(), None, set()
         for a, m in liste:
             pd = ch.filtrer(ch.charger_periode(db, scope, a, m), service, site,
                             **{**crit, "salarie_id": sal.id if sal else None})
@@ -938,6 +939,8 @@ def individuel_tous(
                 mois.append({"annee": a, "mois": m, "present": False})
                 continue
             vus.update(L.salarie_id for L in lignes)
+            vendeurs.update(L.salarie_id for L in lignes
+                            if L.indicateurs.get(moteur.VENTES) is not None)
             derniere = lignes[-1]
             hors = [c for c in rubriques if not comptee(pd, c)]
             mois.append({
@@ -951,9 +954,9 @@ def individuel_tous(
                 "deporte": any(L.type_site == "deporte" for L in lignes),
                 "activite": _activite_tous(lignes),
             })
-        return mois, vus, derniere
+        return mois, vus, derniere, vendeurs
 
-    mois, vus, derniere = serie(reels)
+    mois, vus, derniere, vendeurs = serie(reels)
     cmp = serie(reels_cmp) if reels_cmp is not None else None
     # Cadre du suivi mensuel (même règle que `_plage`) : mois hors période servis à part, sans
     # compter dans `nb_salaries` ni dans la synthèse.
@@ -988,7 +991,8 @@ def individuel_tous(
                         [x.get("activite") for x in cmp[0]])})
     out["synthese"] = moteur.synthese_individuel(
         mois, cmp[0] if cmp is not None else None, rubriques, out["exclues"],
-        LOGEMENT_DEPORTE, "Brut réel", out["activite_total"], out.get("activite_total_cmp"))
+        LOGEMENT_DEPORTE, "Brut réel", out["activite_total"], out.get("activite_total_cmp"),
+        len(vendeurs))
     if sal is not None:
         L = derniere or cmp[2]
         out["identite"] = {"poste": L.poste, "site": L.site, "contrat": L.contrat,

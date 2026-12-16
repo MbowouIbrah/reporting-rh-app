@@ -1328,14 +1328,16 @@ def activite_total(activites: list[dict | None]) -> dict:
 
 def synthese_individuel(mois: list[dict], mois_cmp: list[dict] | None, rubriques: list[str],
                         exclues: list[str], logement: str, brut: str,
-                        activite: dict, activite_cmp: dict | None) -> dict:
+                        activite: dict, activite_cmp: dict | None, vendeurs: int = 0) -> dict:
     """Totaux du reporting individuel, période et période comparée (`m`, `m1`, variation) :
     montant et personnes concernées (moyenne mensuelle) par rubrique, total compté, effectif
     payé moyen, activité ; part du brut réel dans le total (None s'il est hors total) et somme
     des rubriques hors total (`hors`, et `hors_cell` : montant et personnes concernées, période et
     période comparée, d'après les rubriques non comptées de chaque mois). Mois sans données
     ignorés ; logement sans objet (None) si aucun mois n'a de site déporté.
-    Sans période comparée, `m1` est None."""
+    Sans période comparée, `m1` est None. Pieds des cartes : charges par personne payée (total
+    sur effectif payé moyen) et ventes par vendeur (`vendeurs` : salariés aux ventes
+    renseignées)."""
     def presents(liste):
         return [m for m in (liste or []) if m.get("present")]
 
@@ -1361,6 +1363,8 @@ def synthese_individuel(mois: list[dict], mois_cmp: list[dict] | None, rubriques
     b = montant(brut, mois)
     hors = [x for x in (montant(c, mois) for c in exclues) if x is not None]
     cmp = activite_cmp or {}
+    eff = moyenne("effectif", mois)
+    ventes = activite.get("ventes")
     return {
         "rubriques": {c: {"montant": paire(lambda li, c=c: montant(c, li)),
                           "personnes": paire(lambda li, c=c: moyenne("staff", li, c))}
@@ -1374,6 +1378,8 @@ def synthese_individuel(mois: list[dict], mois_cmp: list[dict] | None, rubriques
                                                         for m in presents(li))
                                        if presents(li) else None),
                       "personnes": paire(lambda li: moyenne("staff_hors", li))},
+        "par_personne": tc / eff if tc is not None and eff else None,
+        "ventes_par_vendeur": ventes / vendeurs if ventes is not None and vendeurs else None,
         "activite": {k: cell(activite.get(k), cmp.get(k) if activite_cmp is not None else None)
                      for k in activite},
     }
