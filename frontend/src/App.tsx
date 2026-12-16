@@ -13,6 +13,7 @@ import Detail from './ecrans/budget/Detail'
 import Axe from './ecrans/charges/Axe'
 import Charges from './ecrans/charges/Charges'
 import Graphes from './ecrans/graphes/Graphes'
+import Individuel from './ecrans/individuel/Individuel'
 import Coque from './v2/Coque'
 import PagePasFaite from './v2/PagePasFaite'
 import Vitrine from './v2/Vitrine'
@@ -54,7 +55,7 @@ export default function App() {
         <Route path="/mensuel" element={<VersCharges />} />
         <Route path="/annuel" element={<VersCharges />} />
         <Route path="/graphes" element={<Graphes />} />
-        <Route path="/individuel" element={<Reserve perm="nominatif:read"><PagePasFaite /></Reserve>} />
+        <Route path="/individuel" element={<Reserve perm="nominatif:read"><Individuel /></Reserve>} />
         <Route path="/profil" element={<PagePasFaite />} />
         <Route path="/preferences" element={<PagePasFaite />} />
         <Route path="/admin" element={<Reserve perm={DROITS_ADMIN}><PagePasFaite /></Reserve>} />
