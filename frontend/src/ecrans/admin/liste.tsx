@@ -1,0 +1,404 @@
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import Badge from '../../v2/Badge'
+import EnteteEcran from '../../v2/EnteteEcran'
+import { ChargementCtx, Val } from '../../v2/Progressif'
+
+/* Modèle unique des listes de paramétrage (maquette listeAdmin() l.2318, ficheAdmin() l.2286, champ() l.2268,
+   pageListe() l.2339 ; §18.4 règles 4 et 5) : recherche, table.dense en groupes dépliables, « Modifier » en fin
+   de ligne, fiche à droite avec garde « Quitter sans enregistrer ? ». */
+
+/** En-tête d'une sous-page d'Administration (maquette enteteAdmin() l.2258) : puce « ‹ Administration »,
+ *  badge « Consultation seule » sans droit d'écriture (les actions disparaissent alors). */
+export function EnteteAdmin({ titre, sous, action, lecture }: { titre: string; sous: ReactNode; action?: ReactNode; lecture: boolean }) {
+  return (
+    <EnteteEcran
+      titre={<>{titre}{lecture && <> <Badge texte="Consultation seule" genre="neutre" className="lecture-seule" /></>}</>}
+      parent={{ vers: '/admin', libelle: 'Administration', transition: 'titre-admin' }}
+      sousTitre={sous}
+      actions={lecture ? undefined : action}
+    />
+  )
+}
+
+export interface Colonne<L> {
+  lib: string
+  num?: boolean
+  cellule: (l: L) => ReactNode
+}
+export interface Groupe<L> {
+  nom: string
+  lignes: L[]
+  /** Cellules de la ligne de groupe, colonnes 2 et suivantes (total utile). */
+  totaux?: ReactNode[]
+}
+
+/** Noms du fichier de paie d'une ligne (maquette nomsPaie()) : codes, ou le texte par défaut en gris. */
+export const CellNoms = ({ noms, defaut }: { noms: string[]; defaut: string }) =>
+  noms.length ? <>{noms.map((n) => <code key={n} className="code-paie">{n}</code>)}</> : <span className="t-neutre">{defaut}</span>
+
+/** Statut d'une ligne : badge Actif / Inactif. */
+export const CellStatut = ({ actif }: { actif: boolean }) => <Badge texte={actif ? 'Actif' : 'Inactif'} />
+
+/** Focus rendu au bouton « Modifier » d'une ligne, sinon à l'élément de repli. */
+export function focusLigne(cle: string | null | undefined, repli?: HTMLElement | null) {
+  const b = cle ? document.querySelector<HTMLButtonElement>(`[data-modifier="${CSS.escape(cle)}"]`) : null
+  ;(b ?? repli)?.focus({ preventScroll: !!b })
+  b?.closest('tr')?.scrollIntoView?.({ block: 'nearest' })
+}
+
+const LIGNES_ATTENTE = 6
+
+/** Liste de paramétrage (maquette listeAdmin()). Pendant le chargement : cadre et en-têtes, lignes en pavés gris. */
+export function ListeAdmin<L>({
+  colonnes, groupes, cle, nom, lecture, choisie, nouvelle, onOuvrir, recherche, onRecherche, aideRecherche, compte, replies, onReplier,
+}: {
+  colonnes: Colonne<L>[]
+  groupes: Groupe<L>[]
+  cle: (l: L) => string
+  /** Nom de la ligne pour le bouton (« Modifier Douala »). */
+  nom: (l: L) => string
+  lecture: boolean
+  choisie: string | null
+  nouvelle: string | null
+  onOuvrir: (l: L) => void
+  recherche: string
+  onRecherche: (v: string) => void
+  /** Texte indicatif de la recherche (« Nom du site ou nom dans la paie »). */
+  aideRecherche: string
+  compte: ReactNode
+  replies: Set<string>
+  onReplier: (g: string) => void
+}) {
+  const { attente } = useContext(ChargementCtx)
+  const action = lecture ? 'Voir' : 'Modifier'
+  const ligne = (l: L) => {
+    const id = cle(l)
+    const cls = ['cliquable', choisie === id && 'choisi', nouvelle === id && 'nouvelle'].filter(Boolean).join(' ')
+    return (
+      <tr key={id} className={cls} aria-current={choisie === id ? true : undefined}
+        onClick={(e) => { if (!(e.target as Element).closest('button, a, input')) onOuvrir(l) }}>
+        {colonnes.map((c, j) => <td key={j} className={c.num ? 'n' : undefined}>{c.cellule(l)}</td>)}
+        <td className="act">
+          <button type="button" className="btn compact" data-modifier={id} aria-label={`${action} ${nom(l)}`} onClick={() => onOuvrir(l)}>
+            {action}
+          </button>
+        </td>
+      </tr>
+    )
+  }
+  const corps = attente
+    ? Array.from({ length: LIGNES_ATTENTE }, (_, i) => (
+        <tr key={i}>{colonnes.map((c, j) => <td key={j} className={c.num ? 'n' : undefined}><Val>{null}</Val></td>)}<td className="act" /></tr>
+      ))
+    : groupes.flatMap((g) => {
+        const ouvert = !replies.has(g.nom)
+        return [
+          <tr key={`g-${g.nom}`} className="groupe">
+            <td>
+              <button type="button" className="grp" aria-expanded={ouvert} onClick={() => onReplier(g.nom)}>
+                <span className="chev-g" aria-hidden="true" />{g.nom} ({g.lignes.length})
+              </button>
+            </td>
+            {colonnes.slice(1).map((c, j) => <td key={j} className={c.num ? 'n' : undefined}>{g.totaux?.[j] ?? ''}</td>)}
+            <td />
+          </tr>,
+          ...(ouvert ? g.lignes.map(ligne) : []),
+        ]
+      })
+  return (
+    <>
+      <div className="recherche">
+        <label className="sr-only" htmlFor="rech">Rechercher</label>
+        <input id="rech" type="search" placeholder={aideRecherche} value={recherche} onChange={(e) => onRecherche(e.target.value)} />
+        <span className="compte-lignes" aria-live="polite">{attente ? '' : compte}</span>
+      </div>
+      <div className="defile">
+        <table className="dense t-admin">
+          <thead>
+            <tr>
+              {colonnes.map((c, j) => (
+                <th key={j} className={c.num ? 'n' : undefined} aria-sort={j === 0 ? 'ascending' : undefined}>
+                  {c.lib}{j === 0 && <> <span className="tri" aria-hidden="true">▲</span></>}
+                </th>
+              ))}
+              <th className="act"><span className="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>{corps}</tbody>
+        </table>
+      </div>
+    </>
+  )
+}
+
+/** Champ de fiche (maquette champ()) : libellé au-dessus, contrôle, aide puis erreur dessous ; en consultation, texte seul. */
+export function Champ({ id, lib, req, aide, erreur, lecture, valeur, children }: {
+  id: string
+  lib: string
+  req?: boolean
+  aide?: ReactNode
+  erreur?: string
+  /** Consultation seule : la valeur s'affiche en texte. */
+  lecture?: boolean
+  valeur?: ReactNode
+  children: (p: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string; required?: boolean }) => ReactNode
+}) {
+  if (lecture) {
+    return (
+      <div className="champ-f">
+        <span className="lib-f">{lib}</span>
+        <span className="val-f">{valeur || <span className="t-neutre">Aucun</span>}</span>
+      </div>
+    )
+  }
+  const dec = [aide && `${id}-a`, erreur && `${id}-e`].filter(Boolean).join(' ')
+  return (
+    <div className="champ-f">
+      <label htmlFor={id}>{lib}{req && <> <span className="req" aria-hidden="true">*</span></>}</label>
+      {children({ id, ...(erreur ? { 'aria-invalid': true } : {}), ...(dec ? { 'aria-describedby': dec } : {}), ...(req ? { required: true } : {}) })}
+      {aide && <span className="aide-champ" id={`${id}-a`}>{aide}</span>}
+      {erreur && <span className="err-champ" id={`${id}-e`} role="alert">{erreur}</span>}
+    </div>
+  )
+}
+
+/** Noms du fichier de paie d'une fiche (maquette champ() type « noms ») : étiquettes retirables, ajout par Entrée ou « Ajouter ». */
+export function NomsPaie({ noms, lecture, aide, erreur, onAjouter, onRetirer, vide }: {
+  noms: string[]
+  lecture: boolean
+  aide: string
+  erreur?: string
+  /** Rend un message d'erreur, ou null si le nom est ajouté. */
+  onAjouter: (v: string) => string | null
+  onRetirer: (i: number) => void
+  vide: string
+}) {
+  const [saisie, setSaisie] = useState('')
+  const [err, setErr] = useState<string | null>(null)
+  const entree = useRef<HTMLInputElement>(null)
+  const message = err ?? erreur
+  if (lecture) {
+    return (
+      <div className="champ-f">
+        <span className="lib-f">Noms dans le fichier de paie</span>
+        <span className="val-f">{noms.join(', ') || <span className="t-neutre">Aucun</span>}</span>
+      </div>
+    )
+  }
+  const ajouter = () => {
+    const e = saisie.trim() ? onAjouter(saisie) : null
+    setErr(e)
+    if (!e) setSaisie('')
+    entree.current?.focus()
+  }
+  const retirer = (i: number, cible: HTMLElement) => {
+    const voisins = [...(cible.closest('.noms')?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
+    const suivant = voisins[i + 1] ?? voisins[i - 1]
+    onRetirer(i)
+    requestAnimationFrame(() => (suivant?.isConnected ? suivant : entree.current)?.focus())
+  }
+  return (
+    <div className="champ-f">
+      <span className="lib-f">Noms dans le fichier de paie</span>
+      <div className="noms">
+        {noms.length
+          ? noms.map((n, i) => (
+              <span key={n} className="nom-paie">
+                {n}
+                <button type="button" className="x" aria-label={`Retirer ${n}`} onClick={(e) => retirer(i, e.currentTarget)}>×</button>
+              </span>
+            ))
+          : <span className="t-neutre">{vide}</span>}
+      </div>
+      <div className="ajout">
+        <label className="sr-only" htmlFor="f-nom-paie">Nom à ajouter</label>
+        <input
+          ref={entree} id="f-nom-paie" placeholder="Nom à ajouter" autoComplete="off" value={saisie}
+          aria-invalid={message ? true : undefined} aria-describedby={message ? 'f-noms-a f-noms-e' : 'f-noms-a'}
+          onChange={(e) => { setSaisie(e.target.value); setErr(null) }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); ajouter() } }}
+        />
+        <button type="button" className="btn compact" onClick={ajouter}>Ajouter</button>
+      </div>
+      <span className="aide-champ" id="f-noms-a">{aide}</span>
+      {message && <span className="err-champ" id="f-noms-e" role="alert">{message}</span>}
+    </div>
+  )
+}
+
+/** Garde « Quitter sans enregistrer ? » : `garder(suite)` exécute la suite tout de suite si la fiche n'est pas
+ *  modifiée, sinon montre la question dans la fiche (maquette montrerGarde()). */
+export function useGarde() {
+  const [modifie, setModifie] = useState(false)
+  const [attente, setAttente] = useState<(() => void) | null>(null)
+  const garder = useCallback((suite: () => void) => {
+    if (!modifie) suite()
+    else setAttente(() => suite)
+  }, [modifie])
+  const rester = () => setAttente(null)
+  const quitter = () => {
+    const s = attente
+    setAttente(null)
+    setModifie(false)
+    s?.()
+  }
+  return { modifie, setModifie, garder, question: attente !== null, rester, quitter }
+}
+export type Garde = ReturnType<typeof useGarde>
+
+/** Fiche à droite (maquette ficheAdmin()) : titre (focus à l'ouverture), Fermer ; champs ; garde ; pied
+ *  « Désactiver » à gauche, « Annuler » puis « Enregistrer » / « Créer » à droite (consultation : « Fermer »). */
+export function FicheAdmin({ titre, info, note, nouveau, lecture, envoi, garde, bascule, onFermer, onEnregistrer, children }: {
+  titre: string
+  /** Avis d'information en tête de fiche. */
+  info?: ReactNode
+  /** Note sous les champs (conséquence d'une désactivation). */
+  note?: ReactNode
+  nouveau: boolean
+  lecture: boolean
+  envoi: boolean
+  garde: Garde
+  /** Bouton « Désactiver » / « Réactiver » (absent à la création et en consultation). */
+  bascule?: { actif: boolean; onClick: () => void }
+  onFermer: () => void
+  /** Rend false s'il y a des erreurs : le focus va au premier champ en erreur. */
+  onEnregistrer: () => Promise<boolean>
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLElement>(null)
+  const gardeRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('#fiche-titre')?.focus({ preventScroll: true })
+  }, [])
+  useLayoutEffect(() => {
+    if (garde.question) gardeRef.current?.querySelector('button')?.focus()
+  }, [garde.question])
+  const fermer = () => garde.garder(onFermer)
+  const enregistrer = async () => {
+    if (await onEnregistrer()) return
+    requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+  }
+  const touche = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return
+    e.preventDefault()
+    if (garde.question) garde.rester()
+    else fermer()
+  }
+  return (
+    <aside ref={ref} className="panneau fiche fiche-admin" aria-labelledby="fiche-titre" onKeyDown={touche}
+      onInput={() => !lecture && garde.setModifie(true)} onChange={() => !lecture && garde.setModifie(true)}>
+      <div className="panneau-tete">
+        <h3 id="fiche-titre" tabIndex={-1}>{titre}</h3>
+        <button type="button" className="btn compact" aria-label="Fermer la fiche" onClick={fermer}>Fermer</button>
+      </div>
+      <form className="panneau-corps" noValidate onSubmit={(e) => { e.preventDefault(); if (!lecture) void enregistrer() }}>
+        {info && <p className="avis info"><span>{info}</span></p>}
+        {children}
+        {note && <p className="aide-champ">{note}</p>}
+      </form>
+      <div ref={gardeRef} className="garde" role="alertdialog" aria-labelledby="garde-t" aria-describedby="garde-d" hidden={!garde.question}>
+        <strong id="garde-t">Quitter sans enregistrer ?</strong>
+        <p id="garde-d">Les modifications de cette fiche seront perdues.</p>
+        <div className="actions">
+          <button type="button" className="btn compact" onClick={() => {
+            garde.rester()
+            ref.current?.querySelector<HTMLElement>('.panneau-corps input, .panneau-corps select')?.focus()
+          }}>Continuer la saisie</button>
+          <button type="button" className="btn compact" onClick={garde.quitter}>Quitter sans enregistrer</button>
+        </div>
+      </div>
+      <div className="fiche-pied">
+        {bascule && !lecture && !nouveau && (
+          <button type="button" className="btn compact lien-err" disabled={envoi} onClick={bascule.onClick}>
+            {bascule.actif ? 'Désactiver' : 'Réactiver'}
+          </button>
+        )}
+        <span className="esp" />
+        {lecture ? (
+          <button type="button" className="btn compact" onClick={onFermer}>Fermer</button>
+        ) : (
+          <>
+            <button type="button" className="btn compact" onClick={fermer} disabled={envoi}>Annuler</button>
+            <button type="button" className="btn principal compact" onClick={() => void enregistrer()} disabled={envoi}>
+              {nouveau ? 'Créer' : 'Enregistrer'}
+            </button>
+          </>
+        )}
+      </div>
+    </aside>
+  )
+}
+
+/** Page de liste (maquette pageListe()) : avis, liste et fiche côte à côte, note sous la liste quand la fiche est fermée. */
+export function CorpsListe({ avis, liste, fiche, lecture }: { avis?: ReactNode; liste: ReactNode; fiche?: ReactNode; lecture: boolean }) {
+  return (
+    <>
+      {avis}
+      <div className={fiche ? 'grille-2 avec-fiche' : undefined}>
+        <div className="liste-admin">{liste}</div>
+        {fiche}
+      </div>
+      {!fiche && <p className="note-bas">{lecture ? '« Voir »' : '« Modifier »'} ou un clic sur la ligne ouvre la fiche à droite.</p>}
+    </>
+  )
+}
+
+/** Ligne créée : surlignée une fois (3 s). */
+export function useSurligne() {
+  const [cle, setCle] = useState<string | null>(null)
+  useEffect(() => {
+    if (!cle) return
+    const t = setTimeout(() => setCle(null), 3000)
+    return () => clearTimeout(t)
+  }, [cle])
+  return [cle, setCle] as const
+}
+
+/** Message en bas d'écran (style de la maquette, .toast-maquette). Avec « Annuler » : le focus va dessus ; Échap ou Tab
+ *  le referment et rendent le focus ; il reste tant qu'il a le focus ou le survol (8 s sinon, WCAG 2.2.1). */
+export function useMessage() {
+  const [msg, setMsg] = useState<{ txt: string; annuler?: () => void; n: number } | null>(null)
+  const zone = useRef<HTMLDivElement>(null)
+  const bouton = useRef<HTMLButtonElement>(null)
+  const retour = useRef<Element | null>(null)
+  const afficher = useCallback((txt: string, annuler?: () => void) => {
+    retour.current = document.activeElement
+    setMsg((m) => ({ txt, annuler, n: (m?.n ?? 0) + 1 }))
+  }, [])
+  useLayoutEffect(() => {
+    if (msg?.annuler) bouton.current?.focus()
+  }, [msg])
+  useEffect(() => {
+    if (!msg) return
+    let t: ReturnType<typeof setTimeout>
+    const armer = () => {
+      t = setTimeout(() => (zone.current?.matches(':hover, :focus-within') ? armer() : setMsg(null)), 8000)
+    }
+    armer()
+    return () => clearTimeout(t)
+  }, [msg])
+  const element = (
+    <div role="status" aria-live="polite" className="sr-zone">
+      {msg && (
+        <div ref={zone} key={msg.n} className="toast-maquette toast-admin">
+          <span>{msg.txt}</span>
+          {msg.annuler && (
+            <button
+              ref={bouton} type="button" className="btn compact lien-toast"
+              onClick={() => { const a = msg.annuler; setMsg(null); a?.() }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape' && e.key !== 'Tab') return
+                e.preventDefault()
+                setMsg(null)
+                if (retour.current instanceof HTMLElement && retour.current.isConnected) retour.current.focus()
+              }}
+            >
+              Annuler
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+  return { afficher, element }
+}

@@ -13,6 +13,7 @@ import Detail from './ecrans/budget/Detail'
 import Axe from './ecrans/charges/Axe'
 import Charges from './ecrans/charges/Charges'
 import Admin from './ecrans/admin/Admin'
+import Sites from './ecrans/admin/Sites'
 import Graphes from './ecrans/graphes/Graphes'
 import Individuel from './ecrans/individuel/Individuel'
 import Coque from './v2/Coque'
@@ -60,7 +61,8 @@ export default function App() {
         <Route path="/profil" element={<PagePasFaite />} />
         <Route path="/preferences" element={<PagePasFaite />} />
         <Route path="/admin" element={<Reserve perm={DROITS_ADMIN}><Admin /></Reserve>} />
-        {ADMIN.map(([page, perm]) => (
+        <Route path="/admin/sites" element={<Reserve perm="referentiel:read"><Sites /></Reserve>} />
+        {ADMIN.filter(([page]) => page !== 'sites').map(([page, perm]) => (
           <Route key={page} path={`/admin/${page}`} element={<Reserve perm={perm}><PagePasFaite /></Reserve>} />
         ))}
         <Route path="/admin/referentiels" element={<Navigate to="/admin/sites" replace />} />

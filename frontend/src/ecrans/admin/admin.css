@@ -158,3 +158,14 @@ table.dense thead th.hach { background: repeating-linear-gradient(135deg, var(--
 .mobile table.dense tr.groupe > td[colspan] { position: static; } /* ligne de groupe pleine largeur : pas figée (sinon l'ombre de défilement part au bout du tableau) */
 .note-bas { margin-top: 12px; color: var(--muted); font-size: var(--fs-sm); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Liste de paramétrage et fiche (maquette l.694-698, 7b) */
+.grille-2 { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+.mobile .grille-2 { grid-template-columns: 1fr; }
+.recherche { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.recherche input { min-height: 36px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 8px; width: 280px; max-width: 100%; background: var(--paper); }
+.recherche .compte-lignes { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
+.champ-f [aria-invalid="true"], .ajout [aria-invalid="true"] { border-color: var(--error); }
+.err-champ { font-size: var(--fs-xs); color: var(--error); }
+table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); }
+.toast-admin { display: flex; align-items: center; gap: 12px; }
+.toast-admin .lien-toast { border-color: transparent; background: none; color: #fff; text-decoration: underline; }

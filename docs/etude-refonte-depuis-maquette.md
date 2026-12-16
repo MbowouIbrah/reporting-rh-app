@@ -124,6 +124,30 @@ Décisions prises par défaut (16/12) :
 - Ordre de livraison : moyeu, puis modèle liste + fiche sur Sites, puis les autres listes, Utilisateurs, Employés, Données, Renseigner des données, saisie et budgets, chapitre de visite ; une sous-étape = un commit vérifié (tsc, tests de la page, capture comparée à la maquette).
 - Composants du modèle commun dans `ecrans/admin/` (famille de pages), pas dans `v2/` (décision du 15/12 : pas de composant global).
 
+#### 7b : modèle liste + fiche, appliqué à Sites (16/12)
+
+Besoin : un seul modèle pour les 7 listes de paramétrage (§18.4 règles 4 et 5), posé et vérifié sur Sites avant d'être décliné (7c).
+
+Existant : API `api/referentiels.ts` (liste, `enregistrerFiche` en étapes, `useActiverOrga`) gardée telle quelle ; CSS de la liste et de la fiche déjà copiée dans `admin.css` (`t-admin`, `fiche-admin`, `champ-f`, `nom-paie`, `garde`, `fiche-pied`) ; manquent `.grille-2`, `.recherche` (maquette l.694-698). L'archive `ListeOrga.tsx` porte la logique métier (noms du fichier de paie, contrôles de nom, échec partiel, désactivation avec « Annuler »), l'archive `ListeAdmin.tsx` le rendu de l'ancienne interface (tri cliquable, garde en boîte modale, volet `×`).
+
+| Option | Pour | Contre |
+|---|---|---|
+| A. Reprendre `ListeOrga` + `ListeAdmin` de l'archive et changer les classes | Logique éprouvée | Rendu et comportements de l'ancienne interface (tri cliquable, garde modale) : écarts à la maquette |
+| B. Composants neufs au rendu de la maquette (`listeAdmin`, `ficheAdmin`, `champ`, `pageListe`), logique métier reprise de l'archive | Identique à la maquette ; un modèle déclinable | Réécriture du rendu |
+
+Choix : B. Fichiers : `ecrans/admin/liste.tsx` (`PageListe`, `ListeAdmin`, `FicheAdmin`, `Champ`, `NomsPaie`, `useMessage`), `ecrans/admin/Sites.tsx` (configuration + logique des fiches de l'organisation, reprise pour Services et Postes en 7c).
+
+Comportements (maquette, sinon décidé par défaut) :
+- Liste : recherche (nom ou nom dans la paie) qui filtre les lignes, nombre de lignes « n sites » ; groupes « Nom (n) » dépliables avec total des employés actifs ; tri indiqué sur la 1re colonne seulement (pas de tri cliquable, mémoire « pas de filtre/tri en grille ») ; « Modifier » (ou « Voir » en consultation) en fin de ligne, clic sur la ligne = même chose ; ligne choisie marquée.
+- Fiche à droite (`aside.fiche-admin`), focus sur son titre à l'ouverture, retour au bouton de la ligne à la fermeture ; pied : « Désactiver / Réactiver » (lien rouge) à gauche, « Annuler », « Enregistrer » / « Créer » à droite ; consultation : champs en texte, pied « Fermer ».
+- Garde « Quitter sans enregistrer ? » dans la fiche (pas de boîte modale, comme la maquette) dès qu'un champ a été touché : autre ligne, Annuler, Fermer, Échap.
+- Désactivation sans confirmation : note sous les champs si des employés y sont rattachés, puis message « Site « X » désactivé. » avec « Annuler » (8 s). Création / enregistrement : message en bas d'écran, ligne surlignée.
+- Erreurs sous le champ (`role="alert"`, `aria-invalid`), focus sur le premier champ en erreur.
+- Comptes limités au site : avis info en tête de fiche (« Renommer met à jour leurs droits »).
+- Chargement : cadre (en-tête, recherche, en-têtes de colonnes) tout de suite, lignes en pavés gris ; liste vide : `Etat` « Aucun site » + « Nouveau site ».
+
+Impacts : aucun côté serveur, données ni droits. Risque : modèle trop propre à Sites ; il est paramétré par une configuration (colonnes, champs, groupes, avis) pour 7c.
+
 ## 6. Méthode de mesure
 
 - Script `tools/mesure/comparer.mjs` (Playwright, Edge) : ouvre la maquette en « Aperçu réel » (servie depuis la racine du dépôt, car elle charge `../../../frontend/…`) et l'appli (port 5190, compte DRH), à 1440 × 900, dans le même état (écran, onglet, survol, focus, menu ouvert).
