@@ -11,7 +11,7 @@ from app.core.montants import somme
 from app.db.session import get_db
 from app.exports import graphiques as graphes_xlsx
 from app.exports import xlsx
-from app.imports.regles import norm
+from app.imports.regles import COMPOSANTES_BRUT, norm
 from app.kpi import chargement as ch
 from app.kpi import charges as charges_kpi
 from app.kpi import exercice as ex
@@ -49,6 +49,10 @@ COLONNES_INDIVIDUEL: dict[str, tuple[str, ...]] = {
     "Logement site déporté": ("Logement site déporté",),
     "Carburant véhicule service": ("Carburant véhicule service",),
 }
+# Colonnes qui détaillent le Brut réel : lues en dépliant sa ligne, jamais recomptées (ni dans le
+# total, ni dans le groupe « Hors total »).
+COMPO_INDIVIDUEL = tuple(c for c, src in COLONNES_INDIVIDUEL.items()
+                         if set(src) <= set(COMPOSANTES_BRUT))
 
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -893,8 +897,8 @@ def individuel_tous(
     Avec une période (`du`, `au`, règles de `_plage`) : les mois de la période seulement, et ceux de
     la période comparée (`mois_cmp`, `activite_total_cmp`) ; sinon l'exercice `annee`.
     `cadre` : mois du suivi mensuel (cadre de `_plage`, `dans` vrai pour ceux de la période).
-    Chaque mois porte aussi `hors` (somme des colonnes non comptées) et `staff_hors` (personnes
-    payées sur au moins une d'elles).
+    Chaque mois porte aussi `hors` (somme des colonnes non comptées, hors détail du brut réel
+    `composantes_brut`) et `staff_hors` (personnes payées sur au moins une d'elles).
     Un employé retenu porte son identité (poste, site, contrat, embauche) du dernier mois connu."""
     authorize(p, "nominatif:read")
     if du is not None or au is not None:
@@ -942,7 +946,7 @@ def individuel_tous(
             vendeurs.update(L.salarie_id for L in lignes
                             if L.indicateurs.get(moteur.VENTES) is not None)
             derniere = lignes[-1]
-            hors = [c for c in rubriques if not comptee(pd, c)]
+            hors = [c for c in rubriques if not comptee(pd, c) and c not in COMPO_INDIVIDUEL]
             mois.append({
                 "annee": a, "mois": m, "present": True, "effectif": len(lignes),
                 "montants": {c: somme(montant(L, c) for L in lignes) for c in rubriques},
@@ -981,6 +985,7 @@ def individuel_tous(
            "exclues": [c for c in rubriques
                        if all(r in exclues for r in COLONNES_INDIVIDUEL[c])],
            "sources": {c: list(COLONNES_INDIVIDUEL[c]) for c in rubriques},
+           "composantes_brut": [c for c in rubriques if c in COMPO_INDIVIDUEL],
            "mois": mois, "cadre": cadre, "nb_salaries": len(vus),
            "activite_total": moteur.activite_total([x.get("activite") for x in mois])}
     if cmp is not None:

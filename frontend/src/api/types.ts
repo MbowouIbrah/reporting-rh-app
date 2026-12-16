@@ -456,6 +456,8 @@ export interface IndividuelTous {
   rubriques: string[]
   /** Colonnes exclues du total de ligne (hachurées, hors TOTAL MENSUEL). */
   exclues?: string[]
+  /** Colonnes qui détaillent le brut réel (lues en dépliant sa ligne, jamais recomptées). */
+  composantes_brut?: string[]
   /** Rubriques de DONNEES derrière chaque colonne (ordre et hachuré enregistrés par rubrique). */
   sources?: Record<string, string[]>
   /** Total de l'année des indicateurs d'activité (serveur). */

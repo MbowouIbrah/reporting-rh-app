@@ -1,3 +1,5 @@
+from decimal import Decimal as D
+
 from sqlalchemy import select
 
 from app.models.auth import AuditEvent
@@ -101,6 +103,17 @@ def test_colonnes_ordre_partage_et_audit(charge, db):
     assert ind["rubriques"].index("Commission") < ind["rubriques"].index("Brut réel")
     assert ind["sources"]["Brut réel"] == ["Brut Réel"]
     assert db.scalars(select(AuditEvent).where(AuditEvent.entite == "colonnes")).one()
+
+
+def test_individuel_groupe_hors_total(charge):
+    """Brut réel sorti du total : il passe dans le groupe « Hors total » (montant et personnes)."""
+    assert _colonnes(charge, ("Brut Réel", True)).status_code == 200
+    ind = charge.get(f"{API}/rapports/individuel/tous", params={"annee": 2026}).json()
+    jan = ind["mois"][0]
+    assert "Brut réel" in ind["exclues"] and D(jan["hors"]) == D(jan["montants"]["Brut réel"]) != 0
+    assert jan["staff_hors"] == jan["staff"]["Brut réel"] > 0
+    assert D(ind["synthese"]["hors_cell"]["montant"]["m"]) == sum(
+        (D(m["hors"]) for m in ind["mois"] if m["present"]), D(0))
 
 
 def test_colonne_sortie_de_la_zone_hachuree_recalcule_tout(charge):

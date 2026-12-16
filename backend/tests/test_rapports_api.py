@@ -653,9 +653,10 @@ def test_individuel_tous_hors_total(charge, make_client):
     j = get(make_client(DRH), "individuel/tous", du="2026-01", au="2026-03").json()
     jan = j["mois"][0]
     assert j["exclues"] and jan["staff_hors"] == 0
-    assert D(jan["hors"]) == sum((D(jan["montants"][x]) for x in j["exclues"]), D(0))
-    fev = j["mois"][1]
-    assert D(fev["hors"]) == D("999") and fev["staff_hors"] == 1
+    hors = [x for x in j["exclues"] if x not in j["composantes_brut"]]
+    assert j["composantes_brut"] == [x for x in j["rubriques"] if x in (
+        "Salaire brut garanti", "Commission", "Bonus", "Primes sur ventes")]
+    assert D(jan["hors"]) == sum((D(jan["montants"][x]) for x in hors), D(0))
     presents = [m for m in j["mois"] if m["present"]]
     hc = j["synthese"]["hors_cell"]
     assert D(hc["montant"]["m"]) == sum((D(m["hors"]) for m in presents), D(0))
