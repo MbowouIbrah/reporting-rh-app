@@ -23,12 +23,13 @@ function Fleche({ r, texte, cls }: { r: number; texte: string; cls: string }) {
 
 /**
  * Écart d'une charge en % (déjà en pourcentage, calculé par le serveur) : hausse défavorable (rouge), baisse favorable (vert),
- * couleur à partir de 20 % seulement ; en dessous, ou `neutre` (effectifs, activité), flèche et signe en gris.
+ * couleur à partir de 20 % seulement ; en dessous, ou `neutre` (effectifs), flèche et signe en gris.
+ * `hausseFavorable` (activité, maquette ecartAct) : couleurs inversées.
  */
-export function EcartCharge({ e, neutre = false }: { e: number | null; neutre?: boolean }) {
+export function EcartCharge({ e, neutre = false, hausseFavorable = false }: { e: number | null; neutre?: boolean; hausseFavorable?: boolean }) {
   if (e == null) return <>—</>
   const r = Math.round(e * 10) / 10
-  const cls = neutre || Math.abs(r) < 20 ? 'stable' : r > 0 ? 'defavorable' : 'favorable'
+  const cls = neutre || Math.abs(r) < 20 ? 'stable' : (r > 0) !== hausseFavorable ? 'defavorable' : 'favorable'
   return <Fleche r={r} cls={cls} texte={`${r > 0 ? '+' : r < 0 ? '−' : ''}${espaces(NF1.format(Math.abs(r)))}${SEP}%`} />
 }
 

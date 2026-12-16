@@ -22,6 +22,8 @@ export interface Kpi {
   liste?: { lignes: LignePalm[]; v?: LignePalm & { hausse: boolean } }
   /** Élément sans données : carte non cliquable, « — », raison en infobulle (maquette c.vide). */
   vide?: string
+  /** Carte sans page de détail : non cliquable, sans chevron (maquette c.fixe). */
+  fixe?: boolean
 }
 /** Ligne de palmarès : rang par montant, nom, montant et évolution déjà mis en forme. */
 export interface LignePalm { rang: number; nom: string; nb: ReactNode; ev: ReactNode }
@@ -33,7 +35,8 @@ interface Props {
   /** Délai d'arrivée des valeurs (cascade). */
   ms: number
   style?: CSSProperties
-  vers: To
+  /** Page de détail ; sans objet pour une carte `fixe`. */
+  vers?: To
   action?: string
 }
 
@@ -59,13 +62,13 @@ export default function CarteKpi({ c, ms, style, vers, action = 'voir le détail
     <span key="nb" className="nb"><Val ms={ms}>{p.nb}</Val></span>,
     <span key="ev" className="ev"><Val ms={ms}>{p.ev}</Val></span>,
   ]
-  return (
-    <LienDoux sens="vt-aller" className="kpi" to={vers} style={style} aria-label={`${c.l} : ${action}`}>
+  const corps = (
+    <>
       <div>
         <span className="lib">
           <span className="nom">{c.l}</span>
           {c.partiel && !attente && <Val ms={ms}><em className="partiel">partiel</em></Val>}
-          <span className="chevron" aria-hidden="true">›</span>
+          {!c.fixe && <span className="chevron" aria-hidden="true">›</span>}
         </span>
         <span className="val">
           <Val ms={ms}>{absent ? <Manque /> : c.val}</Val>
@@ -83,6 +86,12 @@ export default function CarteKpi({ c, ms, style, vers, action = 'voir le détail
         </div>
       )}
       <div className="ligne pied"><span>{c.pied[0]}</span><span>{x(c.pied[1])}</span></div>
+    </>
+  )
+  if (c.fixe || !vers) return <div className="kpi fixe" style={style}>{corps}</div>
+  return (
+    <LienDoux sens="vt-aller" className="kpi" to={vers} style={style} aria-label={`${c.l} : ${action}`}>
+      {corps}
     </LienDoux>
   )
 }

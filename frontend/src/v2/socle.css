@@ -242,6 +242,7 @@ h2.section small { font-size: var(--fs-sm); font-weight: 400; color: var(--muted
 .var.baisse { color: var(--error); } .var.hausse { color: var(--success); } .var.stable { color: var(--muted); }
 table.dense :is(tr.ouverte, tr.choisi, tfoot tr, tbody tr:hover) .var.stable { color: var(--navy-3); } /* gris trop pâle sur fond teinté (contraste < 4,5) */
 .var.defavorable, .depasse { color: var(--error); } .var.favorable { color: var(--success); } .depasse { font-weight: 600; }
+.kpi.fixe { cursor: default; } .kpi.fixe:hover { border-color: var(--rule); box-shadow: none; }
 .kpi.inactif { cursor: default; } .kpi.inactif:hover { border-color: var(--rule); box-shadow: none; } .kpi.inactif .val { color: var(--muted); }
 .absent { color: var(--muted); font-weight: 400; }
 
