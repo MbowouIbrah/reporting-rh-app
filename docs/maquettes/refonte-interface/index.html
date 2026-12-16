@@ -81,6 +81,16 @@
   .nav a:hover::after { background: var(--rule-strong); }
   .nav a[aria-current="page"] { color: var(--navy); font-weight: 600; }
   .nav a[aria-current="page"]::after { background: var(--red); }
+  /* Changement d'onglet : le trait rouge glisse de l'ancien onglet au nouveau (même durée et même courbe que le fondu de la page) */
+  .nav a[aria-current="page"]::after { background: transparent; } /* trait de l'onglet actif : élément réel (.nav-trait), qui peut glisser */
+  .nav-trait { position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; background: var(--red); }
+  @media (max-width: 1199px) { .nav-trait { left: 8px; right: 8px; } }
+  .tiroir .nav-trait { display: none; }
+  html.vt-onglet .barre .nav-trait { view-transition-name: nav-trait; }
+  html.vt-onglet::view-transition-group(nav-trait) { z-index: 3; animation-duration: 300ms; animation-timing-function: var(--courbe-standard); }
+  html.vt-onglet::view-transition-old(nav-trait) { display: none; }
+  html.vt-onglet::view-transition-new(nav-trait) { animation: none; width: 100%; height: 100%; }
+  @media (prefers-reduced-motion: reduce) { html.vt-onglet::view-transition-group(nav-trait) { animation: none; } }
   .app .nav a:focus-visible { outline-offset: -4px; }
   .compte { display: flex; align-items: center; gap: 14px; margin-left: auto; white-space: nowrap; }
   .icone { position: relative; display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; background: none; cursor: pointer; border-radius: 8px; color: var(--navy); transition: background-color .15s; }
@@ -1306,7 +1316,7 @@ const NAV = [
 const navActif = () => (ADMIN.includes(S.ecran) ? 'admin' : { detail: 'budget', axe: 'charges' }[S.ecran] || S.ecran)
 
 function barre() {
-  const liens = navProfil().map(([k, l]) => `<a href="#" data-aller="${k}" ${navActif() === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')
+  const liens = navProfil().map(([k, l]) => `<a href="#" data-aller="${k}" ${navActif() === k ? 'aria-current="page"' : ''}>${l}${navActif() === k ? '<span class="nav-trait" aria-hidden="true"></span>' : ''}</a>`).join('')
   return `
   <header class="barre"><div class="barre-in">
     <span class="marque"><img src="../../../frontend/public/images/cfao_logo.png" alt="CFAO Mobility"><span class="marque-nom">Reporting RH</span></span>
