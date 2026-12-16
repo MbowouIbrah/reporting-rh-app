@@ -56,7 +56,7 @@ export function doux(maj: () => void) {
 }
 
 /** Sens du changement d'écran (maquette naviguer() l.2822) : page → sous-page, retour, ou dans la bande. */
-export type SensEcran = 'vt-aller' | 'vt-retour' | 'vt-meme'
+export type SensEcran = 'vt-aller' | 'vt-retour' | 'vt-meme' | 'vt-onglet'
 
 /** Changement d'écran animé selon son sens ; sans sens, API absente ou mouvement réduit : changement direct. */
 export function naviguerDoux(sens: SensEcran | '', maj: () => void): Promise<void> {

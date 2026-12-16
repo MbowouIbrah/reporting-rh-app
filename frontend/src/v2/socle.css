@@ -24,7 +24,15 @@ body { margin: 0; font-family: var(--font-body); color: var(--ink); font-size: v
 .nav a:hover { color: var(--navy); }
 .nav a:hover::after { background: var(--rule-strong); }
 .nav a[aria-current="page"] { color: var(--navy); font-weight: 600; }
-.nav a[aria-current="page"]::after { background: var(--red); }
+.nav a[aria-current="page"]::after { background: transparent; } /* trait de l'onglet actif : élément réel (.nav-trait), qui peut glisser */
+.nav-trait { position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; background: var(--red); }
+@media (max-width: 1199px) { .nav-trait { left: 8px; right: 8px; } }
+.tiroir .nav-trait { display: none; }
+html.vt-onglet .barre .nav-trait { view-transition-name: nav-trait; }
+html.vt-onglet::view-transition-group(nav-trait) { z-index: 3; animation-duration: 300ms; animation-timing-function: var(--courbe-standard); }
+html.vt-onglet::view-transition-old(nav-trait) { display: none; }
+html.vt-onglet::view-transition-new(nav-trait) { animation: none; width: 100%; height: 100%; }
+@media (prefers-reduced-motion: reduce) { html.vt-onglet::view-transition-group(nav-trait) { animation: none; } }
 .app .nav a:focus-visible { outline-offset: -4px; }
 .compte { display: flex; align-items: center; gap: 14px; margin-left: auto; white-space: nowrap; }
 .icone { position: relative; display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; background: none; cursor: pointer; border-radius: 8px; color: var(--navy); transition: background-color .15s; }
@@ -487,3 +495,11 @@ html.vt-retour::view-transition-old(*.kpi):only-child { animation: var(--duree-c
 html.vt-retour::view-transition-group(*.kpi), html.vt-retour::view-transition-old(*.kpi), html.vt-retour::view-transition-new(*.kpi) { animation-delay: var(--duree-courte); }
 html.vt-meme::view-transition-old(root) { animation: var(--duree-courte) var(--courbe-standard) both vt-sortie; }
 html.vt-meme::view-transition-new(root) { animation: var(--duree-courte) var(--courbe-standard) both vt-entree; }
+/* Changement d'onglet (pages sœurs) : fondu enchaîné, barre du haut fixe ; l'ancienne page s'efface (90 ms), la nouvelle apparaît (210 ms) */
+html.vt-onglet .barre { view-transition-name: barre; }
+html.vt-onglet::view-transition-group(barre) { z-index: 2; }
+html.vt-onglet::view-transition-old(barre), html.vt-onglet::view-transition-new(barre) { animation-duration: 150ms; }
+html.vt-onglet::view-transition-old(root) { animation: 90ms var(--courbe-sortie) both vt-fondu-sort; }
+html.vt-onglet::view-transition-new(root) { animation: 210ms var(--courbe-entree) 90ms both vt-fondu-entre; }
+@keyframes vt-fondu-sort { to { opacity: 0; } }
+@keyframes vt-fondu-entre { from { opacity: 0; transform: scale(.985); } }

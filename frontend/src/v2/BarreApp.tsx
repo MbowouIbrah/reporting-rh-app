@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useMarquerLue, useNotifications, useToutLu } from '../api/notifications'
 import { useAuth } from '../auth/AuthContext'
-import { doux } from '../lib/doux'
+import { doux, naviguerDoux } from '../lib/doux'
 import { accesAdmin } from '../lib/droits'
 import { ilYa } from '../lib/format'
 import { aideEcran } from '../guide/contenu'
@@ -96,11 +96,30 @@ export default function BarreApp() {
     setMenu(false)
   }, [pathname])
 
-  const liens = onglets.map((o) => (
-    <Link key={o.to} to={o.to} aria-current={o.actif.test(pathname) ? 'page' : undefined}>
-      {o.label}
-    </Link>
-  ))
+  // Changement d'onglet (maquette 40-az, 40-ba) : fondu enchaîné, trait rouge qui glisse, nouvelle page ouverte en haut.
+  const actuel = onglets.find((o) => o.actif.test(pathname))
+  const liens = onglets.map((o) => {
+    const actif = o === actuel
+    return (
+      <Link
+        key={o.to}
+        to={o.to}
+        aria-current={actif ? 'page' : undefined}
+        onClick={(e) => {
+          if (actif || e.button !== 0 || e.metaKey || e.altKey || e.ctrlKey || e.shiftKey) return
+          e.preventDefault()
+          void naviguerDoux('vt-onglet', () => {
+            navigate(o.to)
+            const app = racine.current
+            if (app) app.scrollTop = 0
+          })
+        }}
+      >
+        {o.label}
+        {actif && <span className="nav-trait" aria-hidden="true" />}
+      </Link>
+    )
+  })
   const ici = encodeURIComponent(pathname + search)
   const phrase = aideEcran(pathname)
   const aller = (to: string) => {
