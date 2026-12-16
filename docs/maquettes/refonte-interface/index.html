@@ -166,6 +166,10 @@
   .fz-bas { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; background: var(--surface-hover); }
   .fz-perim { margin: 0; flex: 1; min-width: 0; color: var(--navy-2); }
   .fz-perim b { color: var(--navy); }
+  .fz-perim { padding: 7px 0; line-height: 1.45; } .fz-perim .ph { color: var(--ink); }
+  .fz-perim .ph.change { animation: perim-maj var(--duree-moyenne) var(--courbe-entree); }
+  @keyframes perim-maj { from { background: rgba(13, 42, 107, .10); } to { background: transparent; } }
+  @media (prefers-reduced-motion: reduce) { .fz-perim .ph.change { animation: none; } }
   .fz-bas .btn.lien { min-height: 28px; flex: none; font-size: 13px; }
   .mobile .fz-bas { flex-wrap: wrap; padding: 8px 12px; }
   .fz-replier { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--navy); font: inherit; font-weight: 600; cursor: pointer; }
@@ -173,20 +177,19 @@
   .fz-replier[aria-expanded="false"]::after { transform: translateY(-2px) rotate(45deg); }
   .fz-replier:hover { background: var(--surface-hover); }
   .fz-replier:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
-  .fz-ext { display: grid; gap: 10px; }
-  .fz-ext-survol { display: none; }
-  .fz.replie .fz-ext-survol { display: grid; gap: 10px; position: absolute; z-index: 30; left: -100vmax; right: -100vmax; top: 54px; padding: 0 100vmax 16px; background: var(--paper, #fff); border-bottom: 1px solid var(--rule);
-    visibility: hidden; opacity: 0; transform: translateY(-4px);
-    transition: opacity var(--duree-rapide) var(--courbe-sortie) .3s, transform var(--duree-rapide) var(--courbe-sortie) .3s, visibility 0s linear .41s; }
-  .fz.replie:is(:hover, :focus-within, .apercu):not(.esc) .fz-ext-survol { visibility: visible; opacity: 1; transform: none;
-    transition: opacity var(--duree-courte) var(--courbe-entree) .15s, transform var(--duree-courte) var(--courbe-entree) .15s, visibility 0s linear .15s; }
-  .fz.replie:is(:hover, :focus-within, .apercu):not(.esc) .fz-replier::after { transform: translateY(2px) rotate(-135deg); }
-  .fz.replie:focus-within:not(.esc) .fz-ext-survol { transition-delay: 0s; } /* au clavier : filtres atteignables tout de suite après « Afficher les filtres » */
-  .mobile .fz.replie .fz-ext-survol { position: static; padding: 0; border: 0; visibility: visible; opacity: 1; transform: none; transition: none; }
+  /* Panneau des filtres : se déplie en hauteur dans le flux, au clic seulement (plus d'aperçu au survol par-dessus la page) */
+  .fz-panneau { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--duree-moyenne) var(--courbe-standard); }
+  .fz-panneau > div { min-height: 0; overflow: hidden; }
+  .fz-panneau .fz-grille { padding: 2px 2px 10px; transition: opacity var(--duree-courte) var(--courbe-entree) 60ms, transform var(--duree-courte) var(--courbe-entree) 60ms; }
+  .fz.replie .fz-panneau { grid-template-rows: 0fr; }
+  .fz.replie .fz-panneau .fz-grille { opacity: 0; transform: translateY(-4px); transition: opacity var(--duree-rapide) var(--courbe-sortie), transform var(--duree-rapide) var(--courbe-sortie); }
+  .fz.replie .fz-panneau > div { visibility: hidden; transition: visibility 0s var(--duree-moyenne); }
+  @media (prefers-reduced-motion: reduce) { .fz-panneau, .fz-panneau .fz-grille { transition: none; } }
+  .fz-replier .nb { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--navy); color: #fff; font-size: 11px; font-weight: 700; }
+  .mobile .fz.replie .fz-panneau { grid-template-rows: 1fr; } .mobile .fz.replie .fz-panneau > div { visibility: visible; } .mobile .fz.replie .fz-panneau .fz-grille { opacity: 1; transform: none; }
   .mobile .fz-replier { display: none; }
   .fz-grille { display: grid; grid-template-columns: repeat(var(--pistes, 5), minmax(0, 1fr)); gap: 8px; }
   .fz-tete .ch.donnee { flex: 0 1 220px; min-width: 0; }
-  .fz-reinit { margin-left: auto; min-height: 28px; font-size: 13px; }
   .fz .ch { display: flex; align-items: center; gap: 4px; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid #8b8fa3; border-radius: 8px; background: #fff; color: var(--navy); font: inherit; text-align: left; cursor: pointer; }
   .fz-tete .ch { flex: none; }
   .fz .ch span { flex: none; color: var(--muted); }
@@ -1333,6 +1336,49 @@ function listeFiltres(employe = false) {
     ['Âge', 'Moins de 25 ans, 25 à 34 ans', 1, 1], ['Ancienneté', 'Toutes', 0, 0], ...(employe ? [['Employé', S.employe === 'un' ? 'Mballa Jean (M0142)' : 'Tous', 0, S.employe === 'un' ? 1 : 0]] : []),
     ['Catégorie', 'Toutes', 0, 0], ['Nationalité', 'Toutes', 0, 0], ['Statut', 'Actif', 0, 1]].slice(0, +S.nbF + (employe ? 1 : 0))
 }
+const libReplier = (n) => `${S.replie ? 'Afficher les filtres' : 'Masquer les filtres'}${n ? ` <span class="nb">${n}</span>` : ''}`
+/** « A », « A et B », « A, B et C » ; avec n valeurs en plus : « A, B et n autres ». */
+function listeFr(vs, plus = 0, et = 'et') {
+  if (plus) return `${vs.join(', ')} ${et} ${plus} autre${plus > 1 ? 's' : ''}`
+  return vs.length === 1 ? vs[0] : `${vs.slice(0, -1).join(', ')} ${et} ${vs.at(-1)}`
+}
+/**
+ * Périmètre en une phrase (filtres choisis : [libellé, « val1, val2 », nombre en plus]) : qui (sexe, contrat, âge,
+ * ancienneté, statut, catégorie, nationalité, poste), puis l'organisation (service, sinon département ; activité),
+ * puis le terrain (site, sinon type de site). Un employé choisi remplace tout le reste.
+ */
+function phrasePerimetre(actifs) {
+  const F = Object.fromEntries(actifs.map(([l, v, plus]) => [l, { v: v.split(', '), plus: plus || 0 }]))
+  if (F['Employé']) return `${F['Employé'].v.join(', ')} uniquement`
+  const bas = (x) => x.charAt(0).toLowerCase() + x.slice(1)
+  const nr = (k) => { const e = F[k]; return e ? [e.v.filter((x) => x !== 'Non renseigné'), e.v.includes('Non renseigné'), e.plus] : [[], false, 0] }
+  const [sx, sxNr] = nr('Sexe')
+  const fem = sx.length === 1 && sx[0] === 'Femmes' && !sxNr
+  let qui = sx.length === 1 && !sxNr ? sx[0] : sx.length === 2 && !sxNr ? 'Hommes et femmes' : 'Salariés'
+  const m = []
+  if (sxNr) m.push(sx.length ? `(sexe : ${listeFr([...sx.map(bas), 'non renseigné'], 0, 'ou')})` : 'au sexe non renseigné')
+  if (F['Contrat']) m.push(`en ${listeFr(F['Contrat'].v, F['Contrat'].plus, 'ou en')}`)
+  const [ag, agNr, agP] = nr('Âge')
+  if (ag.length || agNr) m.push([ag.length && `${fem ? 'âgées' : 'âgés'} de ${listeFr(ag.map(bas), agP, agP ? 'et' : 'ou de')}${agP ? ` tranche${agP > 1 ? 's' : ''}` : ''}`, agNr && "d'âge non renseigné"].filter(Boolean).join(' ou '))
+  const [an, anNr, anP] = nr('Ancienneté')
+  if (an.length || anNr) m.push([an.length && `ayant ${listeFr(an.map(bas), anP, 'ou')} d'ancienneté`, anNr && "à l'ancienneté non renseignée"].filter(Boolean).join(' ou '))
+  if (F['Statut']) m.push(`au statut ${listeFr(F['Statut'].v, F['Statut'].plus, 'ou')}`)
+  if (F['Catégorie']) m.push(`de catégorie ${listeFr(F['Catégorie'].v, F['Catégorie'].plus, 'ou')}`)
+  if (F['Nationalité']) m.push(`de nationalité ${listeFr(F['Nationalité'].v, F['Nationalité'].plus, 'ou')}`)
+  const nQui = m.length
+  const un = (k, sing, plur) => { const e = F[k]; if (e) m.push(e.v.length === 1 && !e.plus ? `${sing} ${e.v[0]}` : `${plur} ${listeFr(e.v, e.plus)}`) }
+  un('Poste', 'au poste de', 'aux postes de')
+  if (F['Service']) un('Service', 'du service', 'des services')
+  else un('Département', 'du département', 'des départements')
+  un('Activité', "de l'activité", 'des activités')
+  const TYPES = { Principal: 'des sites principaux', Agence: 'des agences', 'Déporté': 'des sites déportés' }
+  if (F['Site']) un('Site', 'du site de', 'des sites de')
+  else if (F['Type de site']) m.push(listeFr(F['Type de site'].v.map((x) => TYPES[x] ?? x), F['Type de site'].plus))
+  if (!m.length && qui === 'Salariés') qui = 'Tous les salariés de votre périmètre'
+  // Phrase longue : une virgule avant chaque précision qui suit « qui » (poste, organisation, site)
+  const longue = m.length > 2
+  return [qui, ...m].map((x, i) => (i === 0 ? x : (longue && i > nQui ? ', ' : ' ') + x)).join('')
+}
 function filtresHtml(f, txt, pp = { lib: per().lib, cmp: per().cmpLib }) {
   const ch = (x, i) => `<button class="ch ${x[3] ? '' : 'defaut'}"${place[i] ? ` style="grid-column: span ${place[i]}"` : ''} title="${txt(x)}" aria-label="${txt(x)}"><span>${x[0]} :</span><b>${x[1]}</b>${x[2] ? `<i>+${x[2]}</i>` : ''}</button>`
   const actifs = f.filter((x) => x[3])
@@ -1343,7 +1389,7 @@ function filtresHtml(f, txt, pp = { lib: per().lib, cmp: per().cmpLib }) {
   const pistes = rangs.reduce((a, b) => a * b / pgcd(a, b), 1)
   const place = enLigne ? [] : rangs.flatMap((k) => Array(k).fill(pistes / k))
   const grille = (id = '') => `<div class="fz-grille"${id} style="--pistes: ${pistes}">${f.map(ch).join('')}</div>`
-  const perim = `<div class="fz-bas"><p class="fz-perim" aria-live="polite"><b>Périmètre :</b> ${actifs.length} filtres appliqués · ${actifs.map((x) => x[1] + (x[2] ? ' +' + x[2] : '')).join(' · ')}</p><button class="btn lien">Réinitialiser</button></div>`
+  const perim = `<div class="fz-bas"><p class="fz-perim" aria-live="polite"><b>Périmètre :</b> <span class="ph">${phrasePerimetre(actifs)}</span></p><button class="btn lien" ${actifs.length ? '' : 'disabled'}>Réinitialiser</button></div>`
   return `<button class="btn compact btn-filtres" aria-expanded="${S.filtres}" data-filtres>Filtres (${actifs.length})</button>
   <div class="fz entete-bas ${S.filtres ? 'ouvert' : ''} ${S.replie ? 'replie' : ''}" role="group" aria-label="Filtres">
     <div class="fz-tete">
@@ -1353,11 +1399,10 @@ function filtresHtml(f, txt, pp = { lib: per().lib, cmp: per().cmpLib }) {
       <button class="ch" aria-label="Période : ${pp.lib}"><span>Période :</span><b>${pp.lib}</b></button>
       ${pp.cmp === null ? '' : `<span class="fz-fl" aria-hidden="true">↔</span>
       <button class="ch" aria-label="Comparer à : ${pp.cmp}"><span>Comparer à :</span><b>${pp.cmp}</b></button>`}
-      ${enLigne ? `${f.length ? '<span class="fz-sep" aria-hidden="true"></span>' : ''}${f.map((x, i) => ch(x, i).replace('class="ch ', 'class="ch donnee ')).join('')}<button class="btn lien fz-reinit">Réinitialiser</button>` : `<button class="fz-replier" data-replier aria-expanded="${!S.replie}" aria-controls="fz-grille">${S.replie ? `Afficher les filtres (${actifs.length})` : 'Masquer les filtres'}</button>`}
+      ${enLigne ? `${f.length ? '<span class="fz-sep" aria-hidden="true"></span>' : ''}${f.map((x, i) => ch(x, i).replace('class="ch ', 'class="ch donnee ')).join('')}` : `<button class="fz-replier" data-replier aria-expanded="${!S.replie}" aria-controls="fz-grille">${libReplier(actifs.length)}</button>`}
     </div>
-    ${enLigne ? '' : S.replie
-    ? `<div class="fz-ext-survol" id="fz-grille" role="group" aria-label="Filtres de données">${grille()}${perim}</div>`
-    : `<div class="fz-ext" id="fz-grille">${grille()}${perim}</div>`}
+    ${enLigne ? '' : `<div class="fz-panneau" id="fz-grille" role="group" aria-label="Filtres de données"><div>${grille()}</div></div>`}
+    ${perim}
   </div>`
 }
 
@@ -2886,7 +2931,7 @@ const etirerPage = elastique(PAGE(), 'y', () => [...PAGE().children].filter((c) 
 PAGE().addEventListener('wheel', (e) => {
   if (e.ctrlKey || e.zoneTraitee || Math.abs(e.deltaX) > Math.abs(e.deltaY) || !e.deltaY) return
   if (!auBout(PAGE(), 'y', e.deltaY)) return
-  finApercu(); etirerPage(e.deltaY) // écoute passive : le défilement natif n'attend jamais le script (au bout, « contain » suffit)
+  etirerPage(e.deltaY) // écoute passive : le défilement natif n'attend jamais le script (au bout, « contain » suffit)
 }, { passive: true })
 function equiperDefilement() { // zone défilante (§11) : enveloppe, ombres, flèches, focus clavier si le contenu déborde
   document.querySelectorAll('#app .defile, #app .bande, #app .onglets').forEach((s) => {
@@ -2939,18 +2984,6 @@ document.addEventListener('click', (e) => {
   const s = b.closest('.zd').firstElementChild
   s.scrollBy({ left: b.dataset.defiler * s.clientWidth * 0.8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 })
-// Filtres repliés : montrés quelques secondes au chargement de la page seulement (pas à chaque changement d'écran : ne pas gêner), puis repli automatique
-// au bout de 2,5 s ou au premier défilement. Pointeur ou focus dedans : :hover / :focus-within les gardent ouverts.
-let apercuFait = false, apercuDebut = 0, apercuFin = 0, apercuT
-function finApercu() { apercuFin = 0; clearTimeout(apercuT); const z = document.querySelector('.fz.apercu'); if (z) z.classList.remove('apercu'); $('#app').removeEventListener('scroll', surDefil) }
-function surDefil() { if (Date.now() - apercuDebut > 300) finApercu() } // ignore le retour en haut fait par la navigation
-function apercuFiltres() {
-  if (!apercuFait) { apercuFait = true; apercuDebut = Date.now(); apercuFin = apercuDebut + 2500 }
-  const z = document.querySelector('.fz.replie')
-  if (!z || Date.now() >= apercuFin) return
-  z.classList.add('apercu'); clearTimeout(apercuT); apercuT = setTimeout(finApercu, apercuFin - Date.now())
-  $('#app').addEventListener('scroll', surDefil, { passive: true })
-}
 // Bandeau de contexte : visible quand la bande des indicateurs est passée sous la barre ; jamais sur une fenêtre de moins de 500 px de haut (WCAG 1.4.10).
 let obsCtx
 function equiperContexte() {
@@ -2982,7 +3015,6 @@ function rendre() {
   equiperDefilement()
   figerOuvertes()
   equiperContexte()
-  apercuFiltres()
   figerFeuille()
   if (S.arrive && ADMIN.includes(S.ecran)) {
     let t = 0
@@ -3013,8 +3045,6 @@ document.addEventListener('keydown', (e) => { // frise des mois : flèches gauch
   if (!b || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return
   e.preventDefault(); doux(() => { S.mois = (S.mois + (e.key === 'ArrowRight' ? 1 : 11)) % 12; rendre(); $(`.frise [data-mois="${S.mois}"]`).focus() })
 })
-document.addEventListener('pointerover', (e) => { const z = document.querySelector('.fz.esc'); if (z && !z.contains(e.target)) z.classList.remove('esc') })
-document.addEventListener('focusin', (e) => { const z = document.querySelector('.fz.esc'); if (z && !z.contains(e.target)) z.classList.remove('esc') })
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-apercu]')) { document.body.classList.toggle('apercu-reel'); window.scrollTo(0, 0); return }
   const pop = e.target.closest('[data-pop]')
@@ -3060,7 +3090,7 @@ document.addEventListener('click', (e) => {
   if (t.dataset.ouvrir) { const k = t.dataset.ouvrir; doux(() => ouvrir(k)); return }
   if (t.dataset.page) { const p = t.dataset.page; doux(() => { S.page += +p; rendreCalme(); const b = document.querySelector(`#app [data-page="${p}"]`); if (b && !b.disabled) b.focus({ preventScroll: true }) }); return }
   if ('menu' in t.dataset) { doux(() => { S.menu = !S.menu; rendre(); $('[data-menu]').focus() }); return }
-  if ('replier' in t.dataset) { doux(() => { S.replie = !S.replie; rendre(); $('[data-replier]').focus({ preventScroll: true }) }); return }
+  if ('replier' in t.dataset) { S.replie = !S.replie; const z = t.closest('.fz'); z.classList.toggle('replie', S.replie); t.setAttribute('aria-expanded', String(!S.replie)); t.innerHTML = libReplier(z.querySelectorAll('.fz-grille .ch:not(.defaut)').length); return }
   if ('aide' in t.dataset) { doux(() => { S.aide = !S.aide; rendre(); $('[data-aide]').focus({ preventScroll: true }) }); return }
   if ('filtres' in t.dataset) { doux(() => { S.filtres = !S.filtres; rendre(); $('[data-filtres]').focus({ preventScroll: true }) }); return }
   if (t.dataset.onglet) { const o = t.dataset.onglet; doux(() => { S.onglet = o; rendre(); $(`[data-onglet=${S.onglet}]`).focus() }); return }
@@ -3075,7 +3105,6 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && S.menu) { doux(() => { S.menu = false; rendre(); $('[data-menu]').focus() }); return }
   if (e.key === 'Escape' && S.pop) { const k = S.pop; doux(() => { S.pop = null; rendre(); $(`[data-pop=${k}]`).focus() }); return }
-  if (e.key === 'Escape') { const z = document.querySelector('.fz.replie'); if (z) z.classList.add('esc') }
   const tr = e.target.closest && e.target.closest('[data-choisir]')
   if (tr && tr.tagName === 'TR' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choisir(+tr.dataset.choisir) }
   const tab = e.target.closest && e.target.closest('[role=tab]')
