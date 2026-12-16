@@ -5,7 +5,7 @@ import { type CSSProperties, type ReactNode, useRef, useState } from 'react'
 import { Navigate, useLocation, useParams } from 'react-router-dom'
 import LienDoux from '../../v2/LienDoux'
 import type { Annuel, Val as Valeur } from '../../api/types'
-import { celluleCsv } from '../../lib/csv'
+import { telechargerCsv } from '../../lib/csv'
 import { dec, vide } from '../../lib/annuel'
 import { MOIS, MOIS_COURTS, SEP } from '../../lib/format'
 import { libelleExercicePeriode } from '../../lib/periode'
@@ -33,19 +33,6 @@ const esp = (t: string) => t.replace(/ | /g, SEP)
 /** Valeur d'une répartition : millions ou milliers de FCFA à une décimale, ou nombre de salariés. */
 const valRep = (v: Valeur | undefined, u: Fiche['unite']) => (vide(v) ? '—' : u === 'n' ? dec(v) : esp(NF1.format(Number(v) / (u === 'K' ? 1e3 : 1e6))))
 const UNITE_REP: Record<Fiche['unite'], string> = { M: 'millions de FCFA', K: 'milliers de FCFA', n: 'salariés' }
-
-/** Export tableur : CSV séparé par « ; », UTF-8 avec BOM (Excel l'ouvre tel quel), montants exacts à virgule. */
-function telechargerCsv(nom: string, lignes: string[][]) {
-  const csv = '﻿' + lignes.map((l) => l.map((v) => celluleCsv(v.replace(/[  ]/g, ' '))).join(';')).join('\r\n')
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
-  const lien = document.createElement('a')
-  lien.href = url
-  lien.download = nom
-  document.body.appendChild(lien)
-  lien.click()
-  lien.remove()
-  URL.revokeObjectURL(url)
-}
 
 /** Graphe du détail (même composant que la page Graphes) : barres N / N-1 et objectif ; masse salariale en aire ;
  *  effectif empilé par type de contrat ; deux sélections comparées : A et B, sans objectif. */
