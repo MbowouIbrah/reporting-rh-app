@@ -20,6 +20,11 @@ const estMobile = () => window.innerWidth <= 720
 const mouvementReduit = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 /** Écran chargé après coup : la cible est attendue, puis l'étape est retirée si elle ne vient pas. */
 const ATTENTE_CIBLE = 4000
+/** Page au calme : 3 images d'affilée de moins de 34 ms (aucun dessin lourd en cours). */
+const IMAGES_CALMES = 3
+const IMAGE_CALME = 34
+/** Chargement de la page en cours (Progressif, Contenu) ; les panneaux de graphique chargés au défilement ne comptent pas. */
+const PAGE_OCCUPEE = ':is(.progressif, .charge)[aria-busy="true"]'
 const SANS_GUIDE = 'reporting-rh.sansguide'
 
 /** `?sansguide` (recettes automatiques) : pas d'accueil automatique, pour tout l'onglet. */
@@ -223,14 +228,21 @@ export function GuideProvider({ children }: { children: ReactNode }) {
         if (app) app.scrollTop = 0
       })
     }
-    // cible attendue : l'écran charge ses données après coup
+    // Cible attendue, puis page au calme : l'écran charge ses données après coup et dessine ses chiffres d'un bloc ;
+    // le glissement de la bulle lancé pendant ce dessin serait sauté (mesure 6b.3a : 110 à 590 ms de blocage).
     const debut = performance.now()
     const mobile = estMobile()
     let el: HTMLElement | null = null
+    let prec = debut
+    let calmes = 0
     while (g.actif && jeton === g.seq && !(mobile && e.bureau)) {
       el = mobile ? trouver(e.mobile) || trouver(e.cible) : trouver(e.cible) || trouver(e.mobile)
-      if (el || performance.now() - debut > ATTENTE_CIBLE) break
+      if (el && calmes >= IMAGES_CALMES && !appli()?.querySelector(PAGE_OCCUPEE)) break
+      if (performance.now() - debut > ATTENTE_CIBLE) break
       await new Promise((r) => requestAnimationFrame(r))
+      const t = performance.now()
+      calmes = t - prec < IMAGE_CALME ? calmes + 1 : 0
+      prec = t
     }
     if (g.passe === jeton) g.passe = 0
     if (!g.actif || jeton !== g.seq) return
