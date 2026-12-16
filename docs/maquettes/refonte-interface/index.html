@@ -1140,6 +1140,17 @@
   .ga .dt + .ga-sec { border-top: 0; }
   .ga ul li:last-child a { border-bottom: 0; }
   .ga .pied { border-top: 0; }
+  /* Menu Aide équilibré : largeur resserrée, phrase justifiée, lignes cliquables pleine largeur avec chevron à droite. */
+  .deroulant.ga { width: 320px; } /* sans effet en mobile (.mobile .deroulant.notifs, plus précis) */
+  .ga-phrase { text-align: justify; hyphens: auto; }
+  .ga li a { grid-template-columns: 1fr auto; column-gap: 12px; }
+  .ga li a > * { grid-column: 1; }
+  .ga li a::after, .ga .pied a::after { content: '›'; color: var(--muted); font-size: 22px; line-height: 1; transition: transform var(--duree-courte) var(--courbe-sortie); }
+  .ga li a::after { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+  .ga li a:hover::after, .ga .pied a:hover::after { transform: translateX(2px); }
+  .ga .pied { padding: 0; }
+  .ga .pied a { display: flex; flex: 1; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; text-decoration: none; }
+  .ga .pied a:hover { background: var(--surface-hover); }
   @media (prefers-reduced-motion: reduce) { .guide-voile, .guide-trou, .guide-bulle, .gb-points i { transition: none; } .gb-corps { animation: none; } }
 </style>
 </head>
