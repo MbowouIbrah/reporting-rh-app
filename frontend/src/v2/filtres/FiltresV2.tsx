@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useEffect, useState, type CSSProperties } from 'react'
 import type { DimComparee } from '../../api/rapports'
 import { valeurs, type useFiltres } from '../../hooks/useFiltres'
 import { doux } from '../../lib/doux'
@@ -12,6 +12,7 @@ import Puce from './Puce'
 import {
   disposition, FILTRES_PAR_DEFAUT, GROUPE, LIBELLE_DIM, lireAffiches, nomValeur, PROFIL,
 } from './libelles'
+import { phrasePerimetre, type Selection } from './perimetre'
 import './filtres.css'
 
 type Filtres = ReturnType<typeof useFiltres>
@@ -25,7 +26,7 @@ interface Props {
   avecProfil?: boolean
   /** Pas de « Comparer à » (maquette : `pp.cmp === null`). */
   sansComparaison?: boolean
-  /** Chiffres de l'écran affichés (chargement fini) : l'aperçu d'arrivée attend ce moment. */
+  /** Chiffres de l'écran affichés (chargement fini) : le signal sur « Afficher les filtres » attend ce moment. */
   pret?: boolean
 }
 
@@ -58,15 +59,11 @@ const marquerSignal = () => {
 const DELAI_SIGNAL = 600
 const DUREE_SIGNAL = 1200
 
-const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
-
 /** Barre de filtres v2 (maquette, filtresHtml() l.1325, CSS l.161-210) branchée sur `useFiltres`. */
 export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, pret = true }: Props) {
   const { filtres, set: onChange, partage, periode, cmpDim } = f
-  const racine = useRef<HTMLDivElement>(null)
   const [replie, setReplie] = useState(lireRepli)
   const [ouvertMobile, setOuvertMobile] = useState(false)
-  const [esc, setEsc] = useState(false)
   const [signal, setSignal] = useState(false)
   const [affiches, setAffiches] = usePreference('graphes.filtres_affiches', lireAffiches, FILTRES_PAR_DEFAUT)
 
@@ -135,28 +132,12 @@ export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, pr
     return () => { clearTimeout(d); clearTimeout(t); setSignal(false) }
   }, [repliee, pret])
 
-  // Échap replie l'aperçu au survol ; il revient dès que le pointeur ou le focus quitte les filtres (maquette l.3000-3062).
-  useEffect(() => {
-    const touche = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || !repliee) return
-      setEsc(true)
-    }
-    document.addEventListener('keydown', touche)
-    return () => document.removeEventListener('keydown', touche)
-  }, [repliee])
-  useEffect(() => {
-    if (!esc) return
-    const dehors = (e: Event) => { if (!racine.current?.contains(e.target as Node)) setEsc(false) }
-    document.addEventListener('pointerover', dehors)
-    document.addEventListener('focusin', dehors)
-    return () => { document.removeEventListener('pointerover', dehors); document.removeEventListener('focusin', dehors) }
-  }, [esc])
-
-  const basculerRepli = () => doux(() => {
+  // Le panneau se déplie en hauteur dans le flux (transition CSS, maquette 40-av), au clic seulement.
+  const basculerRepli = () => {
     const r = !replie
     setReplie(r)
     try { sessionStorage.setItem(CLE_REPLI, r ? '1' : '0') } catch { /* stockage indisponible */ }
-  })
+  }
 
   const puceDonnee = (x: Donnee, i: number, ligne: boolean) => {
     const commun = { donnee: ligne, place: ligne ? undefined : place[i], aDroite: !ligne && i % 5 >= 3 }
@@ -242,13 +223,27 @@ export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, pr
   }
   const resumeAffiches = montres.length === choixAffiches.length ? 'Tous' : montres.length ? `${montres.length} sur ${choixAffiches.length}` : 'Aucun'
 
+  // Périmètre en phrase (codes des filtres, pas leurs libellés) ; un employé choisi remplace le reste.
+  const selection: Selection = { valeurs: {} }
+  for (const [d] of dispo) {
+    const choisis = valeurs(val(d))
+    if (cmpDim === d) selection.cmp = { dim: d, a: choisis[0], b: choisis[1] }
+    else if (choisis.length) selection.valeurs[d] = choisis
+  }
+  const mat = salaries ? filtres?.matricule : undefined
+  const employe = mat ? (salaries?.find((x) => x.matricule === mat) ?? { matricule: mat, nom: mat }) : undefined
+  const texte = phrasePerimetre(selection, employe)
+  // Surlignage bref de la phrase à chaque changement (pas au premier affichage).
+  const [texteVu, setTexteVu] = useState(texte)
+  const [changements, setChangements] = useState(0)
+  if (texteVu !== texte) {
+    setTexteVu(texte)
+    setChangements(changements + 1)
+  }
   const perimetre = (
     <div className="fz-bas">
       <p className="fz-perim" aria-live="polite">
-        <b>Périmètre :</b>{' '}
-        {actifs.length
-          ? `${pluriel(actifs.length, 'filtre')} appliqué${actifs.length > 1 ? 's' : ''} · ${actifs.map((x) => x.cmp ?? (x.noms.length > 2 ? `${x.noms.slice(0, 2).join(', ')} +${x.noms.length - 2}` : x.noms.join(', '))).join(' · ')}`
-          : 'aucun filtre appliqué · tous les salariés'}
+        <b>Périmètre :</b> <span key={changements} className={changements ? 'ph change' : 'ph'}>{texte}</span>
       </p>
       <button type="button" className="btn lien" disabled={!peutReinit} onClick={reinitialiser}>Réinitialiser</button>
     </div>
@@ -265,8 +260,7 @@ export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, pr
         Filtres ({actifs.length})
       </button>
       <div
-        ref={racine}
-        className={`fz entete-bas${ouvertMobile ? ' ouvert' : ''}${repliee ? ' replie' : ''}${esc ? ' esc' : ''}`}
+        className={`fz entete-bas${ouvertMobile ? ' ouvert' : ''}${repliee ? ' replie' : ''}`}
         role="group" aria-label="Filtres"
       >
         <div className="fz-tete">
@@ -300,20 +294,20 @@ export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, pr
             <>
               {donnees.length > 0 && <span className="fz-sep" aria-hidden="true" />}
               {donnees.map((x, i) => puceDonnee(x, i, true))}
-              <button type="button" className="btn lien fz-reinit" disabled={!peutReinit} onClick={reinitialiser}>Réinitialiser</button>
             </>
           ) : (
             <button type="button" className={signal ? 'fz-replier signal' : 'fz-replier'} aria-expanded={!replie} aria-controls="fz-grille" onClick={basculerRepli}>
-              {replie ? `Afficher les filtres (${actifs.length})` : 'Masquer les filtres'}
+              {replie ? 'Afficher les filtres' : 'Masquer les filtres'}
+              {actifs.length > 0 && <span className="nb">{actifs.length}</span>}
             </button>
           )}
         </div>
         {!enLigne && (
-          <div className={replie ? 'fz-ext-survol' : 'fz-ext'} id="fz-grille" {...(replie && { role: 'group', 'aria-label': 'Filtres de données' })}>
-            {grille}
-            {perimetre}
+          <div className="fz-panneau" id="fz-grille" role="group" aria-label="Filtres de données">
+            <div>{grille}</div>
           </div>
         )}
+        {perimetre}
       </div>
     </>
   )

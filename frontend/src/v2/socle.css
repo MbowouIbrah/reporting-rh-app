@@ -119,6 +119,10 @@ body { margin: 0; font-family: var(--font-body); color: var(--ink); font-size: v
 .fz-bas { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; background: var(--surface-hover); }
 .fz-perim { margin: 0; flex: 1; min-width: 0; color: var(--navy-2); }
 .fz-perim b { color: var(--navy); }
+.fz-perim { padding: 7px 0; line-height: 1.45; } .fz-perim .ph { color: var(--ink); }
+.fz-perim .ph.change { animation: perim-maj var(--duree-moyenne) var(--courbe-entree); }
+@keyframes perim-maj { from { background: rgba(13, 42, 107, .10); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .fz-perim .ph.change { animation: none; } }
 .fz-bas .btn.lien { min-height: 28px; flex: none; font-size: 13px; }
 .mobile .fz-bas { flex-wrap: wrap; padding: 8px 12px; }
 .fz-replier { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--navy); font: inherit; font-weight: 600; cursor: pointer; }
@@ -132,23 +136,19 @@ body { margin: 0; font-family: var(--font-body); color: var(--ink); font-size: v
 @keyframes fz-signal { 50% { background: var(--surface-hover); box-shadow: inset 0 0 0 1px var(--navy); } }
 @keyframes fz-signal-fleche { 50% { transform: translateY(1px) rotate(45deg); } }
 @media (prefers-reduced-motion: reduce) { .fz-replier.signal, .fz-replier.signal::after { animation: none; } }
-.fz-ext { display: grid; gap: 10px; }
-.fz-ext-survol { display: none; }
-.fz.replie .fz-ext-survol { display: grid; gap: 10px; position: absolute; z-index: 30; left: -100vmax; right: -100vmax; top: 54px; padding: 0 100vmax 16px; background: var(--paper, #fff); border-bottom: 1px solid var(--rule);
-  visibility: hidden; opacity: 0; transform: translateY(-4px);
-  transition: opacity var(--duree-rapide) var(--courbe-sortie) .3s, transform var(--duree-rapide) var(--courbe-sortie) .3s, visibility 0s linear .41s; }
-/* survol ou focus dans la barre, ou aperçu d’arrivée (maquette l.181-184) */
-/* focus clavier seulement (:focus-visible) : après un clic souris, le focus resté sur une puce ne retient pas
-   le panneau, qui se replie dès que le pointeur sort ; une liste ouverte le garde (.fz-menu) */
-.fz.replie:is(:hover, .apercu, :has(:focus-visible, .fz-menu)):not(.esc) .fz-ext-survol { visibility: visible; opacity: 1; transform: none;
-  transition: opacity var(--duree-courte) var(--courbe-entree) .15s, transform var(--duree-courte) var(--courbe-entree) .15s, visibility 0s linear .15s; }
-.fz.replie:is(:hover, .apercu, :has(:focus-visible, .fz-menu)):not(.esc) .fz-replier::after { transform: translateY(2px) rotate(-135deg); }
-.fz.replie:has(:focus-visible):not(.esc) .fz-ext-survol { transition-delay: 0s; } /* au clavier : filtres atteignables tout de suite après « Afficher les filtres » */
-.mobile .fz.replie .fz-ext-survol { position: static; padding: 0; border: 0; visibility: visible; opacity: 1; transform: none; transition: none; }
+/* Panneau des filtres : se déplie en hauteur dans le flux, au clic seulement (maquette 40-av, l.180-189) */
+.fz-panneau { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--duree-moyenne) var(--courbe-standard); }
+.fz-panneau > div { min-height: 0; overflow: hidden; }
+.fz-panneau .fz-grille { padding: 2px 2px 10px; transition: opacity var(--duree-courte) var(--courbe-entree) 60ms, transform var(--duree-courte) var(--courbe-entree) 60ms; }
+.fz.replie .fz-panneau { grid-template-rows: 0fr; }
+.fz.replie .fz-panneau .fz-grille { opacity: 0; transform: translateY(-4px); transition: opacity var(--duree-rapide) var(--courbe-sortie), transform var(--duree-rapide) var(--courbe-sortie); }
+.fz.replie .fz-panneau > div { visibility: hidden; transition: visibility 0s var(--duree-moyenne); }
+@media (prefers-reduced-motion: reduce) { .fz-panneau, .fz-panneau .fz-grille { transition: none; } }
+.fz-replier .nb { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--navy); color: #fff; font-size: 11px; font-weight: 700; }
+.mobile .fz.replie .fz-panneau { grid-template-rows: 1fr; } .mobile .fz.replie .fz-panneau > div { visibility: visible; } .mobile .fz.replie .fz-panneau .fz-grille { opacity: 1; transform: none; }
 .mobile .fz-replier { display: none; }
 .fz-grille { display: grid; grid-template-columns: repeat(var(--pistes, 5), minmax(0, 1fr)); gap: 8px; }
 .fz-tete .ch.donnee { flex: 0 1 220px; min-width: 0; }
-.fz-reinit { margin-left: auto; min-height: 28px; font-size: 13px; }
 .fz .ch { display: flex; align-items: center; gap: 4px; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid #8b8fa3; border-radius: 8px; background: #fff; color: var(--navy); font: inherit; text-align: left; cursor: pointer; }
 .fz-tete .ch { flex: none; }
 .fz .ch span { flex: none; color: var(--muted); }

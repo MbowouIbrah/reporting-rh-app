@@ -48,7 +48,7 @@ const CH_BUDGET: Chapitre = {
     },
     {
       bureau: true, ouvrir: true, cible: '#fz-grille', titre: 'Affinez si besoin',
-      texte: 'Survolez la barre ou cliquez sur <b>Afficher les filtres</b> : les autres apparaissent. Ciblez un site, un service ou une catégorie de personnel.',
+      texte: 'Cliquez sur <b>Afficher les filtres</b> : les autres apparaissent sous la barre ; la ligne <b>Périmètre</b> résume toujours ce qui est filtré. Ciblez un site, un service ou une catégorie de personnel.',
       puces: ['Chaque choix s’applique à <b>toute la page</b>.'],
     },
     {
