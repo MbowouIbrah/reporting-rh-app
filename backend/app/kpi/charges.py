@@ -208,6 +208,14 @@ def _budget_total(lignes: list[dict], total: Decimal | None) -> dict | None:
             "realisation": total / budget if budget else None}
 
 
+def _parts_effectif(lignes: list[dict], base: int) -> None:
+    """Part de l'effectif de chaque ligne dans `base` (effectif total, ou celui de la ligne parente
+    pour le détail) ; None si `base` est nul."""
+    for x in lignes:
+        x["part_effectif"] = Decimal(x["effectif"]) / base if base else None
+        _parts_effectif(x.get("enfants", []), x["effectif"])
+
+
 def _tri(lignes: list[dict]) -> list[dict]:
     """Lignes à montant (N ou N-1) non nul, par montant décroissant."""
     return sorted((x for x in lignes if x["m"] != 0 or x["m1"]),
@@ -287,6 +295,7 @@ def rapport(n: Sequence[PeriodeData | None], n1: Sequence[PeriodeData | None],
     axes = {}
     for cle in AXES:
         lignes = _axe(cle, mois_n, mois_n1, rubriques, total["m"], bud, bud_ok, mois_n1_primes)
+        _parts_effectif(lignes, len(payes))
         axes[cle] = {"lignes": lignes, "budget_raison": raison_budget(ctx, cle),
                      "budget_total": _budget_total(lignes, total["m"])}
     return {

@@ -262,6 +262,8 @@ export interface Noeud {
   variation: number | null
   e: number | null
   part: number | null
+  /** Part de l'effectif (axe Effectifs). */
+  partEff: number | null
   eff: number
   eff1: number | null
   /** Écart d'effectif (serveur). */
@@ -286,6 +288,7 @@ export function noeud(l: LigneChargeBase | LigneCharge): Noeud {
     variation: num(l.var),
     e: pcServeur(l.var_pct),
     part: num(l.part),
+    partEff: num(l.part_effectif),
     eff: l.effectif,
     eff1: l.effectif1,
     effVar: l.effectif_var,

@@ -33,7 +33,8 @@ function Ligne({ x, niveau, ouverte, ouvrable, eff, neuve, onBascule }: {
   x: Noeud; niveau: number; ouverte: boolean; ouvrable: boolean; eff: boolean; neuve: boolean; onBascule: () => void
 }) {
   const cls = ['ligne', niveau === 1 ? 'niv1' : niveau >= 2 ? 'niv2' : '', ouverte ? 'ouverte' : '', neuve ? 'neuve' : ''].filter(Boolean).join(' ')
-  const part = <Num>{x.part == null ? '—' : partR(x.part)}</Num>
+  const p = eff ? x.partEff : x.part
+  const part = <Num>{p == null ? '—' : partR(p)}</Num>
   return (
     <tr className={cls} data-d={niveau} data-k={x.nom} onClick={ouvrable ? onBascule : undefined}>
       <th scope="row" title={x.primes ? 'Primes : comparées au même mois un an plus tôt' : undefined}>

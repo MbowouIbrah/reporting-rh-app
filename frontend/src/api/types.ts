@@ -251,6 +251,8 @@ export type AxeCharge = 'type' | 'site' | 'service' | 'activite' | 'contrat'
 export interface LigneChargeBase extends Cell {
   libelle: string
   part: Val
+  /** Part de l'effectif (total, ou de la ligne parente pour le détail), calculée par le serveur. */
+  part_effectif?: Val
   effectif: number
   effectif1: number | null
   /** Écart d'effectif et son pourcentage (ratio), calculés par le serveur. */

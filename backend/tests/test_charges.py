@@ -424,6 +424,9 @@ def test_effectifs_entrees_sorties(charge):
     # variations d'effectif calculées par le serveur (ratio, 1 = +100 %)
     assert (sav["effectif_var"], D(sav["effectif_var_pct"])) == (1, D(1))
     assert (adm["effectif_var"], D(adm["effectif_var_pct"])) == (-1, D(-1))
+    # part de l'effectif (axe Effectifs) : sur l'effectif total, le détail sur sa ligne parente
+    assert (D(sav["part_effectif"]), D(adm["part_effectif"])) == (D(2) / 3, 0)
+    assert sum(D(x["part_effectif"]) for x in sav["enfants"]) == 1
     cdi = next(x for x in r["effectifs_contrat"] if x["libelle"] == "CDI")
     assert (cdi["var"], D(cdi["var_pct"])) == (0, D(0))
     # part de chaque contrat dans l'effectif, calculée par le serveur
