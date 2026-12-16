@@ -444,6 +444,14 @@
   html.vt-retour::view-transition-old(*.kpi):only-child { animation: var(--duree-courte) var(--courbe-sortie) both vt-sortie; }
   html.vt-retour::view-transition-group(*.kpi), html.vt-retour::view-transition-old(*.kpi), html.vt-retour::view-transition-new(*.kpi) { animation-delay: var(--duree-courte); }
   html.vt-meme::view-transition-old(root) { animation: var(--duree-courte) var(--courbe-standard) both vt-sortie; }
+  /* Changement d'onglet (pages sœurs) : fondu enchaîné, barre du haut fixe ; l'ancienne page s'efface (90 ms), la nouvelle apparaît (210 ms) */
+  html.vt-onglet .barre { view-transition-name: barre; }
+  html.vt-onglet::view-transition-group(barre) { z-index: 2; }
+  html.vt-onglet::view-transition-old(barre), html.vt-onglet::view-transition-new(barre) { animation-duration: 150ms; }
+  html.vt-onglet::view-transition-old(root) { animation: 90ms var(--courbe-sortie) both vt-fondu-sort; }
+  html.vt-onglet::view-transition-new(root) { animation: 210ms var(--courbe-entree) 90ms both vt-fondu-entre; }
+  @keyframes vt-fondu-sort { to { opacity: 0; } }
+  @keyframes vt-fondu-entre { from { opacity: 0; transform: scale(.985); } }
   html.vt-meme::view-transition-new(root) { animation: var(--duree-courte) var(--courbe-standard) both vt-entree; }
   .det-rang { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 12px; align-items: stretch; }
   .resume { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; padding: 14px 16px; }
@@ -1165,6 +1173,11 @@
     <label><input type="radio" name="barre" value="proposee" checked>Proposée</label>
     <label><input type="radio" name="barre" value="actuelle">Actuelle</label>
   </fieldset>
+  <fieldset><legend>Changement d'onglet</legend>
+    <label><input type="radio" name="onglets" value="charge" checked>Fondu + chargement (1,5 s)</label>
+    <label><input type="radio" name="onglets" value="fondu">Fondu, chiffres déjà là</label>
+    <label><input type="radio" name="onglets" value="sans">Sans (actuel)</label>
+  </fieldset>
   </div>
   <div class="banc-ligne"><span class="banc-titre">Données</span>
   <fieldset><legend>Période</legend>
@@ -1283,7 +1296,7 @@
 
 <script src="rc/graphes.js"></script>
 <script>
-const S = { groupe: 'ensemble', pop: null, ecran: 'budget', largeur: 'bureau', fond: 'uni', barre: 'proposee', etat: 'donnees', menu: false, filtres: false, replie: true, onglet: 'ms', choisi: null, nb: '8', nbF: '9', manque: 'non', periode: 'mois', paie: 'mars', nbRep: '4', lignesRep: 'normal', axe: 'site', ouvert: [], page: 0, parPage: '10', cherche: '', nominatif: 'oui', employe: 'tous', mode: 'montants', brut: false, hors: true, droitOrdre: 'oui', marge: 'oui', ordreRub: null, horsRub: null, exporte: false, choix: [], donneesG: [], comparer: 'non', lecture: 'non', mois: 2, songlet: 'resultats', niveau: 'site', verif: false, fermes: [], dossier: 'oui', pre: null, profil: 'admin' }
+const S = { groupe: 'ensemble', pop: null, ecran: 'budget', largeur: 'bureau', fond: 'uni', barre: 'proposee', onglets: 'charge', etat: 'donnees', menu: false, filtres: false, replie: true, onglet: 'ms', choisi: null, nb: '8', nbF: '9', manque: 'non', periode: 'mois', paie: 'mars', nbRep: '4', lignesRep: 'normal', axe: 'site', ouvert: [], page: 0, parPage: '10', cherche: '', nominatif: 'oui', employe: 'tous', mode: 'montants', brut: false, hors: true, droitOrdre: 'oui', marge: 'oui', ordreRub: null, horsRub: null, exporte: false, choix: [], donneesG: [], comparer: 'non', lecture: 'non', mois: 2, songlet: 'resultats', niveau: 'site', verif: false, fermes: [], dossier: 'oui', pre: null, profil: 'admin' }
 const $ = (s, r = document) => r.querySelector(s)
 
 const NAV = [
@@ -1479,6 +1492,7 @@ function simuler(type) {
   const etape = (ms, etat, annonce) => minuteurs.push(setTimeout(() => { S.arrive = etat === 'donnees' && S.etat !== 'donnees'; S.etat = etat; const r = document.querySelector(`input[name="etat"][value="${etat}"]`); if (r) r.checked = true; rendre(); S.arrive = false; if (annonce) $('#annonce').textContent = annonce }, ms))
   $('#annonce').textContent = ''
   if (type === 'premier') { etape(0, 'attente'); etape(300, 'chargement', 'Chargement des chiffres…'); etape(10000, 'lent'); etape(12000, 'donnees', 'Chiffres de févr. 2026 à jour.') }
+  else if (type === 'onglet') { etape(300, 'chargement', 'Chargement des chiffres…'); etape(1500, 'donnees', 'Chiffres à jour.') }
   else { etape(0, 'attente'); etape(300, 'recharge', 'Mise à jour des chiffres…'); etape(2500, 'donnees', 'Chiffres de févr. 2026 à jour.') }
 }
 
@@ -2892,8 +2906,10 @@ function doux(maj) {
     document.querySelectorAll('[data-vt]').forEach((el) => { el.style.viewTransitionName = ''; el.style.viewTransitionClass = ''; delete el.dataset.vt })
   })
 }
+const ONGLETS = ['budget', 'graphes', 'charges', 'individuel', 'admin'] // pages du menu principal (sœurs)
 function naviguer(vers, maj, force = '') {
-  const de = S.ecran, sens = force || (PARENT[vers] === de ? 'vt-aller' : PARENT[de] === vers ? 'vt-retour' : de === vers && Object.values(SOUS_PAGE).includes(de) ? 'vt-meme' : ADMIN.includes(de) && ADMIN.includes(vers) && de !== vers ? 'vt-meme' : '')
+  const de = S.ecran, onglet = S.onglets !== 'sans' && de !== vers && ONGLETS.includes(de) && ONGLETS.includes(vers)
+  const sens = force || (onglet ? 'vt-onglet' : '') || (PARENT[vers] === de ? 'vt-aller' : PARENT[de] === vers ? 'vt-retour' : de === vers && Object.values(SOUS_PAGE).includes(de) ? 'vt-meme' : ADMIN.includes(de) && ADMIN.includes(vers) && de !== vers ? 'vt-meme' : '')
   if (!sens || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { maj(); return Promise.resolve() }
   const h = document.documentElement; h.classList.add(sens)
   const vt = document.startViewTransition(maj); vt.ready.catch(() => {})
@@ -2903,9 +2919,14 @@ function naviguer(vers, maj, force = '') {
 function allerEcran(vers, { avant, apres, sens } = {}) { // passage d'un écran à l'autre dans l'appli (liens, guide) ; le banc de la maquette change d'écran directement
   return naviguer(vers, () => {
     if (avant) avant()
+    const onglet = !sens && S.onglets !== 'sans' && S.ecran !== vers && ONGLETS.includes(S.ecran) && ONGLETS.includes(vers)
     S.ecran = vers; S.menu = false; S.pop = null; S.choisi = null; S.verif = false; ficheSale = false
     const r = document.querySelector(`input[name=ecran][value=${vers}]`); if (r) r.checked = true
-    rendre(); if (apres) apres()
+    const charge = onglet && S.onglets === 'charge' && S.etat === 'donnees'
+    if (charge) S.etat = 'attente' // nouvel onglet : rien pendant 300 ms, puis squelette, puis chiffres en fondu
+    rendre(); if (onglet) $('#app').scrollTop = 0 // un onglet s'ouvre toujours en haut
+    if (charge) simuler('onglet')
+    if (apres) apres()
   }, sens)
 }
 
