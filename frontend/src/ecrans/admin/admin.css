@@ -39,6 +39,8 @@ table.t-admin tbody td a { color: var(--navy); }
 /* Ligne de mois cliquable (§18 bis, aucun soulignement) : nom du mois sans soulignement, chevron › en bout de ligne ;
    survol ou focus clavier : fond, filet marine à gauche, chevron qui avance de 2 px (comme la bande Structure). */
 table.t-mois td:first-child a { font-weight: 500; text-decoration: none; }
+/* Hauteur d'une ligne remplie (badge État) dès l'attente : pas de saut du tableau quand les valeurs arrivent. */
+table.t-mois tbody tr { height: 39px; }
 table.t-mois tr.cliquable:has(a:focus-visible) td { background: var(--surface-hover); }
 table.t-mois tr.cliquable:hover td:first-child, table.t-mois tr.cliquable:has(a:focus-visible) td:first-child { box-shadow: inset 3px 0 0 var(--navy); }
 table.t-mois .chev-l { width: 28px; padding-left: 0; text-align: right; }
