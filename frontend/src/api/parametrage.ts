@@ -50,11 +50,12 @@ export interface ATraiter {
 /** Additionner la colonne dans une rubrique, ou l'ignorer. */
 export type ChoixColonne = { colonne: string } & ({ rubrique_id: number } | { ignoree: true })
 
-export const useColonnesPaie = () =>
+export const useColonnesPaie = (actif = true) =>
   useQuery({
     queryKey: ['admin', 'colonnes-paie'],
     queryFn: () => api<ColonnesPaie>('/parametrage/correspondance-paie/colonnes'),
     retry: queryRetry,
+    enabled: actif,
   })
 /** Avis « N colonnes du fichier de paie ne vont dans aucune rubrique » ; `actif` = droit referentiel:write. */
 export const useColonnesATraiter = (actif = true) =>

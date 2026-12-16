@@ -132,7 +132,7 @@ export function ListeAdmin<L>({
 }
 
 /** Champ de fiche (maquette champ()) : libellé au-dessus, contrôle, aide puis erreur dessous ; en consultation, texte seul. */
-export function Champ({ id, lib, req, aide, erreur, lecture, valeur, children }: {
+export function Champ({ id, lib, req, aide, erreur, lecture, info, valeur, children }: {
   id: string
   lib: string
   req?: boolean
@@ -140,14 +140,17 @@ export function Champ({ id, lib, req, aide, erreur, lecture, valeur, children }:
   erreur?: string
   /** Consultation seule : la valeur s'affiche en texte. */
   lecture?: boolean
+  /** Valeur non modifiable (maquette type « info ») : texte, aide gardée dessous. */
+  info?: boolean
   valeur?: ReactNode
-  children: (p: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string; required?: boolean }) => ReactNode
+  children?: (p: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string; required?: boolean }) => ReactNode
 }) {
-  if (lecture) {
+  if (lecture || info || !children) {
     return (
       <div className="champ-f">
         <span className="lib-f">{lib}</span>
         <span className="val-f">{valeur || <span className="t-neutre">Aucun</span>}</span>
+        {info && aide && <span className="aide-champ">{aide}</span>}
       </div>
     )
   }
@@ -203,7 +206,7 @@ export function Cases({ id, lib, type, options, choisis, onChange, req, aide, er
 }
 
 /** Noms du fichier de paie d'une fiche (maquette champ() type « noms ») : étiquettes retirables, ajout par Entrée ou « Ajouter ». */
-export function NomsPaie({ noms, lecture, aide, erreur, onAjouter, onRetirer, vide }: {
+export function NomsPaie({ noms, lecture, aide, erreur, onAjouter, onRetirer, vide, lib = 'Noms dans le fichier de paie', lib2 = 'Nom à ajouter' }: {
   noms: string[]
   lecture: boolean
   aide: string
@@ -212,6 +215,10 @@ export function NomsPaie({ noms, lecture, aide, erreur, onAjouter, onRetirer, vi
   onAjouter: (v: string) => string | null
   onRetirer: (i: number) => void
   vide: string
+  /** Libellé du champ (maquette : « Colonnes du fichier de paie additionnées » pour une rubrique). */
+  lib?: string
+  /** Libellé de la zone d'ajout (maquette lib2). */
+  lib2?: string
 }) {
   const [saisie, setSaisie] = useState('')
   const [err, setErr] = useState<string | null>(null)
@@ -220,7 +227,7 @@ export function NomsPaie({ noms, lecture, aide, erreur, onAjouter, onRetirer, vi
   if (lecture) {
     return (
       <div className="champ-f">
-        <span className="lib-f">Noms dans le fichier de paie</span>
+        <span className="lib-f">{lib}</span>
         <span className="val-f">{noms.join(', ') || <span className="t-neutre">Aucun</span>}</span>
       </div>
     )
@@ -239,7 +246,7 @@ export function NomsPaie({ noms, lecture, aide, erreur, onAjouter, onRetirer, vi
   }
   return (
     <div className="champ-f">
-      <span className="lib-f">Noms dans le fichier de paie</span>
+      <span className="lib-f">{lib}</span>
       <div className="noms">
         {noms.length
           ? noms.map((n, i) => (
@@ -251,9 +258,9 @@ export function NomsPaie({ noms, lecture, aide, erreur, onAjouter, onRetirer, vi
           : <span className="t-neutre">{vide}</span>}
       </div>
       <div className="ajout">
-        <label className="sr-only" htmlFor="f-nom-paie">Nom à ajouter</label>
+        <label className="sr-only" htmlFor="f-nom-paie">{lib2}</label>
         <input
-          ref={entree} id="f-nom-paie" placeholder="Nom à ajouter" autoComplete="off" value={saisie}
+          ref={entree} id="f-nom-paie" placeholder={lib2} autoComplete="off" value={saisie}
           aria-invalid={message ? true : undefined} aria-describedby={message ? 'f-noms-a f-noms-e' : 'f-noms-a'}
           onChange={(e) => { setSaisie(e.target.value); setErr(null) }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); ajouter() } }}
@@ -298,8 +305,9 @@ export function FicheAdmin({ titre, info, note, nouveau, lecture, envoi, garde, 
   lecture: boolean
   envoi: boolean
   garde: Garde
-  /** Bouton « Désactiver » / « Réactiver » (absent à la création et en consultation). */
-  bascule?: { actif: boolean; onClick: () => void }
+  /** Bouton « Désactiver » / « Réactiver » (absent à la création et en consultation) ; `bloque` : raison qui
+   *  l'empêche (bouton grisé, raison en note à la place de `note`, maquette c.bloque). */
+  bascule?: { actif: boolean; onClick: () => void; bloque?: string }
   onFermer: () => void
   /** Rend false s'il y a des erreurs : le focus va au premier champ en erreur. */
   onEnregistrer: () => Promise<boolean>
@@ -334,7 +342,9 @@ export function FicheAdmin({ titre, info, note, nouveau, lecture, envoi, garde, 
       <form className="panneau-corps" noValidate onSubmit={(e) => { e.preventDefault(); if (!lecture) void enregistrer() }}>
         {info && <p className="avis info"><span>{info}</span></p>}
         {children}
-        {note && <p className="aide-champ">{note}</p>}
+        {bascule?.bloque && !nouveau
+          ? <p className="aide-champ" id="f-bloque">{bascule.bloque}</p>
+          : note && <p className="aide-champ">{note}</p>}
       </form>
       <div ref={gardeRef} className="garde" role="alertdialog" aria-labelledby="garde-t" aria-describedby="garde-d" hidden={!garde.question}>
         <strong id="garde-t">Quitter sans enregistrer ?</strong>
@@ -349,7 +359,8 @@ export function FicheAdmin({ titre, info, note, nouveau, lecture, envoi, garde, 
       </div>
       <div className="fiche-pied">
         {bascule && !lecture && !nouveau && (
-          <button type="button" className="btn compact lien-err" disabled={envoi} onClick={bascule.onClick}>
+          <button type="button" className="btn compact lien-err" disabled={envoi || !!bascule.bloque}
+            aria-describedby={bascule.bloque ? 'f-bloque' : undefined} onClick={bascule.onClick}>
             {bascule.actif ? 'Désactiver' : 'Réactiver'}
           </button>
         )}
@@ -370,7 +381,14 @@ export function FicheAdmin({ titre, info, note, nouveau, lecture, envoi, garde, 
 }
 
 /** Page de liste (maquette pageListe()) : avis, liste et fiche côte à côte, note sous la liste quand la fiche est fermée. */
-export function CorpsListe({ avis, liste, fiche, lecture }: { avis?: ReactNode; liste: ReactNode; fiche?: ReactNode; lecture: boolean }) {
+export function CorpsListe({ avis, liste, fiche, lecture, note }: {
+  avis?: ReactNode
+  liste: ReactNode
+  fiche?: ReactNode
+  lecture: boolean
+  /** Texte placé avant « « Modifier » ou un clic… » (maquette c.note). */
+  note?: ReactNode
+}) {
   return (
     <>
       {avis}
@@ -378,7 +396,7 @@ export function CorpsListe({ avis, liste, fiche, lecture }: { avis?: ReactNode; 
         <div className="liste-admin">{liste}</div>
         {fiche}
       </div>
-      {!fiche && <p className="note-bas">{lecture ? '« Voir »' : '« Modifier »'} ou un clic sur la ligne ouvre la fiche à droite.</p>}
+      {!fiche && <p className="note-bas">{note && <>{note} </>}{lecture ? '« Voir »' : '« Modifier »'} ou un clic sur la ligne ouvre la fiche à droite.</p>}
     </>
   )
 }
