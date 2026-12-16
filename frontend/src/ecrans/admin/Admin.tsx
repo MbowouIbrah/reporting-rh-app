@@ -159,7 +159,7 @@ export default function Admin() {
   const carteDonnees = (): Kpi => {
     const m = don ? don.mois.slice(0, don.mois_ecoules) : []
     const valides = m.filter((x) => x.etat === 'valide').length
-    const incomplets = m.filter((x) => x.etat === 'incomplet' || x.etat === 'a_corriger' || x.etat === 'a_confirmer').length
+    const incomplets = m.filter((x) => x.etat !== 'valide' && x.etat !== 'en_cours').length
     const dernier = m[m.length - 1]
     const [tp, gp] = motCase(dernier?.paie, true)
     return {
