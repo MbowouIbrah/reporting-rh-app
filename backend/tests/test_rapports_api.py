@@ -629,6 +629,40 @@ def test_individuel_tous_periode_et_comparaison(charge, make_client):
     assert get(c, "individuel/tous", du="2020-01", au="2026-01").status_code == 422
 
 
+def test_individuel_tous_cadre(charge, make_client):
+    """Cadre de 12 mois du suivi : janvier si la période tient dans l'année, sinon son début ;
+    les mois hors période n'entrent ni dans `nb_salaries` ni dans la synthèse."""
+    c = make_client(DRH)
+    j = get(c, "individuel/tous", du="2026-02", au="2026-03").json()
+    assert [(x["mois"], x["dans"]) for x in j["cadre"]] == [
+        (m, m in (2, 3)) for m in range(1, 13)]
+    assert j["cadre"][1] == {**j["mois"][0], "dans": True}
+    assert j["cadre"][0]["present"]  # janvier servi pour le suivi, hors période
+    ref = get(c, "individuel/tous", du="2026-02", au="2026-03", cmp_du="2026-02",
+              cmp_au="2026-03").json()
+    assert j["synthese"]["total"]["m"] == ref["synthese"]["total"]["m"]
+    a_cheval = get(c, "individuel/tous", du="2025-11", au="2026-02").json()["cadre"]
+    assert [(x["annee"], x["mois"]) for x in a_cheval][:2] == [(2025, 11), (2025, 12)]
+    assert len(a_cheval) == 12 and [x["dans"] for x in a_cheval].count(True) == 4
+    an = get(c, "individuel/tous", annee=2026).json()
+    assert len(an["cadre"]) == 12 and all(x["dans"] for x in an["cadre"])
+
+
+def test_individuel_tous_hors_total(charge, make_client):
+    """Groupe « Hors total » : colonnes non comptées du mois, montant et personnes concernées."""
+    j = get(make_client(DRH), "individuel/tous", du="2026-01", au="2026-03").json()
+    jan = j["mois"][0]
+    assert j["exclues"] and jan["staff_hors"] == 0
+    assert D(jan["hors"]) == sum((D(jan["montants"][x]) for x in j["exclues"]), D(0))
+    fev = j["mois"][1]
+    assert D(fev["hors"]) == D("999") and fev["staff_hors"] == 1
+    presents = [m for m in j["mois"] if m["present"]]
+    hc = j["synthese"]["hors_cell"]
+    assert D(hc["montant"]["m"]) == sum((D(m["hors"]) for m in presents), D(0))
+    assert D(hc["personnes"]["m"]) == D(sum(m["staff_hors"] for m in presents)) / len(presents)
+    assert "m1" in hc["montant"]
+
+
 def test_individuel_tous_synthese_servie(charge, make_client):
     """Totaux, moyennes et variations calculés au serveur, cohérents avec les mois servis."""
     j = get(make_client(DRH), "individuel/tous", du="2026-01", au="2026-03").json()

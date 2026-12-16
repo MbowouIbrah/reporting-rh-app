@@ -892,6 +892,9 @@ def individuel_tous(
     `deporte` indique si un site déporté figure dans le mois (logement sinon sans objet).
     Avec une période (`du`, `au`, règles de `_plage`) : les mois de la période seulement, et ceux de
     la période comparée (`mois_cmp`, `activite_total_cmp`) ; sinon l'exercice `annee`.
+    `cadre` : mois du suivi mensuel (cadre de `_plage`, `dans` vrai pour ceux de la période).
+    Chaque mois porte aussi `hors` (somme des colonnes non comptées) et `staff_hors` (personnes
+    payées sur au moins une d'elles).
     Un employé retenu porte son identité (poste, site, contrat, embauche) du dernier mois connu."""
     authorize(p, "nominatif:read")
     if du is not None or au is not None:
@@ -936,12 +939,15 @@ def individuel_tous(
                 continue
             vus.update(L.salarie_id for L in lignes)
             derniere = lignes[-1]
+            hors = [c for c in rubriques if not comptee(pd, c)]
             mois.append({
                 "annee": a, "mois": m, "present": True, "effectif": len(lignes),
                 "montants": {c: somme(montant(L, c) for L in lignes) for c in rubriques},
                 "staff": {c: sum(1 for L in lignes if montant(L, c) != 0) for c in rubriques},
                 "total": somme(montant(L, c) for L in lignes for c in rubriques
                               if comptee(pd, c)),
+                "hors": somme(montant(L, c) for L in lignes for c in hors),
+                "staff_hors": sum(1 for L in lignes if any(montant(L, c) != 0 for c in hors)),
                 "deporte": any(L.type_site == "deporte" for L in lignes),
                 "activite": _activite_tous(lignes),
             })
@@ -949,6 +955,17 @@ def individuel_tous(
 
     mois, vus, derniere = serie(reels)
     cmp = serie(reels_cmp) if reels_cmp is not None else None
+    # Cadre du suivi mensuel (même règle que `_plage`) : mois hors période servis à part, sans
+    # compter dans `nb_salaries` ni dans la synthèse.
+    if reels_cmp is None:
+        cadre = [{**x, "dans": True} for x in mois]
+    else:
+        debut = a // 12 * 12 if a // 12 == b // 12 else a
+        idx = range(debut, debut + max(12, b - a + 1))
+        autour = iter(serie([(i // 12, i % 12 + 1) for i in idx if not a <= i <= b])[0])
+        dedans = iter(mois)
+        cadre = [{**next(dedans), "dans": True} if a <= i <= b else {**next(autour), "dans": False}
+                 for i in idx]
     if sal is not None and derniere is None and (cmp is None or cmp[2] is None):
         raise HTTPException(404, "Matricule introuvable")  # hors périmètre : rien ne fuit
     audit.record(db, p.user_id, "lecture_fiche", "salarie", sal.id if sal else None, None,
@@ -961,7 +978,7 @@ def individuel_tous(
            "exclues": [c for c in rubriques
                        if all(r in exclues for r in COLONNES_INDIVIDUEL[c])],
            "sources": {c: list(COLONNES_INDIVIDUEL[c]) for c in rubriques},
-           "mois": mois, "nb_salaries": len(vus),
+           "mois": mois, "cadre": cadre, "nb_salaries": len(vus),
            "activite_total": moteur.activite_total([x.get("activite") for x in mois])}
     if cmp is not None:
         out.update({"du": ex.texte(a), "au": ex.texte(b),

@@ -1332,8 +1332,10 @@ def synthese_individuel(mois: list[dict], mois_cmp: list[dict] | None, rubriques
     """Totaux du reporting individuel, période et période comparée (`m`, `m1`, variation) :
     montant et personnes concernées (moyenne mensuelle) par rubrique, total compté, effectif
     payé moyen, activité ; part du brut réel dans le total (None s'il est hors total) et somme
-    des rubriques hors total. Mois sans données ignorés ; logement sans objet (None) si aucun
-    mois n'a de site déporté. Sans période comparée, `m1` est None."""
+    des rubriques hors total (`hors`, et `hors_cell` : montant et personnes concernées, période et
+    période comparée, d'après les rubriques non comptées de chaque mois). Mois sans données
+    ignorés ; logement sans objet (None) si aucun mois n'a de site déporté.
+    Sans période comparée, `m1` est None."""
     def presents(liste):
         return [m for m in (liste or []) if m.get("present")]
 
@@ -1367,6 +1369,11 @@ def synthese_individuel(mois: list[dict], mois_cmp: list[dict] | None, rubriques
         "effectif": paire(lambda li: moyenne("effectif", li)),
         "brut_part": None if brut in exclues or b is None or not tc else b / tc,
         "hors": somme(hors) if hors else None,
+        # Groupe « Hors total » du tableau : rubriques non comptées à la date de chaque mois.
+        "hors_cell": {"montant": paire(lambda li: somme(m.get("hors") or ZERO
+                                                        for m in presents(li))
+                                       if presents(li) else None),
+                      "personnes": paire(lambda li: moyenne("staff_hors", li))},
         "activite": {k: cell(activite.get(k), cmp.get(k) if activite_cmp is not None else None)
                      for k in activite},
     }

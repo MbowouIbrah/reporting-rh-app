@@ -429,6 +429,8 @@ export interface SyntheseIndividuel {
   brut_part: Val
   /** Somme des rubriques hors total ; null s'il n'y en a pas. */
   hors: Val
+  /** Groupe « Hors total » : montant et personnes concernées (moyenne mensuelle). */
+  hors_cell: { montant: Cell; personnes: Cell }
   activite: Partial<Record<keyof ActiviteIndividuelle, Cell>>
 }
 
@@ -457,6 +459,8 @@ export interface IndividuelTous {
   activite_total?: ActiviteIndividuelle
   activite_total_cmp?: ActiviteIndividuelle
   mois: MoisIndividuel[]
+  /** Mois du suivi mensuel (cadre de 12 mois) ; `dans` : mois de la période. */
+  cadre: (MoisIndividuel & { dans: boolean })[]
   /** Mêmes champs, mois de la période comparée. */
   mois_cmp?: MoisIndividuel[]
 }
@@ -469,6 +473,9 @@ export interface MoisIndividuel {
     montants?: Record<string, Val>
     staff?: Record<string, number>
     total?: Dec
+    /** Somme des colonnes non comptées du mois, et personnes payées sur au moins une d'elles. */
+    hors?: Dec
+    staff_hors?: number
     /** Un site déporté figure dans le mois (sinon logement sans objet). */
     deporte?: boolean
     /** Activité du périmètre ; CA et marge individuels absents sans la permission marge:read. */
