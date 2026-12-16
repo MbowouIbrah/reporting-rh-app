@@ -7,6 +7,14 @@ import { equiperPage } from '../lib/elastique'
 export default function Coque() {
   const app = useRef<HTMLDivElement>(null)
   useEffect(() => (app.current ? equiperPage(app.current) : undefined), [])
+  // Ombre de la barre dès que la page défile (maquette 40-ax).
+  useEffect(() => {
+    const a = app.current
+    if (!a) return
+    const maj = () => a.classList.toggle('defile', a.scrollTop > 0)
+    a.addEventListener('scroll', maj, { passive: true })
+    return () => a.removeEventListener('scroll', maj)
+  }, [])
   return (
     <div className="app" ref={app}>
       <BarreApp />

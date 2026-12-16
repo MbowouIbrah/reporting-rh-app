@@ -62,7 +62,7 @@
 
   /* Barre d'application : une ligne, indicateur d'onglet = filet rouge */
   /* Conteneur unique : barre, en-tête et contenu partagent les mêmes bords (max 1440 px, marges 24 px). */
-  .app { --conteneur: 1440px; --gouttiere: 24px; }
+  .app { --conteneur: 1440px; --gouttiere: 24px; scrollbar-gutter: stable; } /* place de la barre de défilement toujours réservée : pas de décalage selon la longueur de la page */
   .barre { position: sticky; top: 0; z-index: 30; height: var(--barre-h); background: var(--paper); border-bottom: 1px solid var(--rule); }
   .barre-in { display: flex; align-items: center; gap: 28px; height: 100%; max-width: var(--conteneur); margin: 0 auto; padding: 0 var(--gouttiere); }
   .marque { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; color: var(--navy); white-space: nowrap; }

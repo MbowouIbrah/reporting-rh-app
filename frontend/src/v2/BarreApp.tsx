@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext'
 import { doux } from '../lib/doux'
 import { accesAdmin } from '../lib/droits'
 import { ilYa } from '../lib/format'
+import { aideEcran } from '../guide/contenu'
 
 /** Onglets de la barre (maquette, NAV) ; « actif » reconnaît aussi les sous-pages et anciens chemins. */
 const ONGLETS: { to: string; label: string; perm?: string; actif: RegExp }[] = [
@@ -101,6 +102,7 @@ export default function BarreApp() {
     </Link>
   ))
   const ici = encodeURIComponent(pathname + search)
+  const phrase = aideEcran(pathname)
   const aller = (to: string) => {
     setPop(null)
     navigate(to)
@@ -123,6 +125,12 @@ export default function BarreApp() {
               {pop === 'aide' && (
                 <div className="deroulant notifs ga" id="pop-aide" role="region" aria-label="Aide">
                   <div className="dt"><b>Aide</b><small>{nom}</small></div>
+                  {phrase && (
+                    <>
+                      <h3 className="ga-sec">Sur cet écran</h3>
+                      <p className="ga-phrase">{phrase}</p>
+                    </>
+                  )}
                   <h3 className="ga-sec">Besoin d’aide</h3>
                   <div className="pied">
                     <a href={`mailto:?subject=${encodeURIComponent(`Reporting RH : ${pathname}`)}`}>Écrire à un administrateur RH</a>

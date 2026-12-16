@@ -11,11 +11,13 @@ body { margin: 0; font-family: var(--font-body); color: var(--ink); font-size: v
 
 /* Barre d'application : une ligne, indicateur d'onglet = filet rouge */
 /* Conteneur unique : barre, en-tête et contenu partagent les mêmes bords (max 1440 px, marges 24 px). */
-.app { --conteneur: 1440px; --gouttiere: 24px; }
-.barre { position: sticky; top: 0; z-index: 30; height: var(--barre-h); background: var(--paper); border-bottom: 1px solid var(--rule); }
-.barre-in { display: flex; align-items: center; gap: 28px; height: 100%; max-width: var(--conteneur); margin: 0 auto; padding: 0 var(--gouttiere); }
-.marque { text-decoration: none; display: inline-flex; align-items: center; gap: 10px; font-weight: 600; color: var(--navy); white-space: nowrap; }
-.marque img { height: 26px; }
+.app { --conteneur: 1440px; --gouttiere: 24px; scrollbar-gutter: stable; } /* place de la barre de défilement toujours réservée : la page ne se décale plus selon sa longueur */
+.barre { position: sticky; top: 0; z-index: 30; height: var(--barre-h); background: var(--paper); border-bottom: 1px solid var(--rule); transition: box-shadow var(--dur, 200ms); }
+.app.defile .barre { box-shadow: 0 2px 10px rgba(14, 17, 38, .08); } /* ombre dès que la page défile (maquette 40-ax) */
+.barre-in { display: flex; align-items: center; gap: 40px; height: 100%; max-width: var(--conteneur); margin: 0 auto; padding: 0 var(--gouttiere); }
+.marque { text-decoration: none; display: inline-flex; align-items: center; gap: 14px; font-weight: 600; color: var(--navy); white-space: nowrap; }
+.marque img { height: 28px; }
+.marque-nom { padding-left: 14px; border-left: 1px solid var(--rule-strong); line-height: 24px; }
 .nav { display: flex; align-self: stretch; gap: 4px; flex: 1; }
 .nav a { position: relative; display: inline-flex; align-items: center; padding: 0 12px; color: var(--navy-2); font-weight: 500; text-decoration: none; white-space: nowrap; transition: color .15s; }
 .nav a::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; background: transparent; transition: background-color .15s; }
@@ -431,10 +433,11 @@ html.vt-doux::view-transition-old(*.pop):only-child, html.vt-doux::view-transiti
 .pastille.point { top: 8px; right: 8px; min-width: 8px; width: 8px; height: 8px; padding: 0; }
 .deroulant.ga { max-height: min(620px, calc(var(--app-h) - var(--barre-h) - 24px), calc(100vh - var(--barre-h) - 32px)); overflow: auto; overscroll-behavior: contain; }
 .ga-sec { margin: 0; padding: 12px 16px 4px; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
-.ga-phrase { margin: 0; padding: 0 16px 10px; border-bottom: 1px solid var(--rule); font-size: var(--fs-sm); }
-.ga ul { border-top: 1px solid var(--rule); }
-.ga-phrase + ul { border-top: 0; }
-.ga .pied { border-top: 1px solid var(--rule); }
+.ga-phrase { margin: 0; padding: 0 16px 12px; font-size: var(--fs-sm); }
+.ga .ga-sec { border-top: 1px solid var(--rule); } /* un filet entre les sections, jamais entre un titre et son contenu */
+.ga .dt + .ga-sec { border-top: 0; }
+.ga ul li:last-child a { border-bottom: 0; }
+.ga .pied { border-top: 0; }
 
 /* Cas non prévu par la maquette (4 notifications) : longue liste bornée, seule la liste défile ; titre et pied restent visibles. */
 #pop-notifs ul { max-height: min(420px, calc(100vh - var(--barre-h) - 160px)); overflow: auto; overscroll-behavior: contain; }
