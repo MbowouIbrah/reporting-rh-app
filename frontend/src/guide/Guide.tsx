@@ -223,7 +223,8 @@ export function GuideProvider({ children }: { children: ReactNode }) {
     g.passe = jeton
     const autreEcran = !ecran.actif.test(chemin.current)
     if (autreEcran) {
-      await naviguerDoux('vt-meme', () => {
+      // Même changement qu'un clic sur l'onglet (fondu enchaîné validé, 40-az/40-ba) ; le calque reste fixe au-dessus (guide.css).
+      await naviguerDoux('vt-onglet', () => {
         nav.current(ecran.chemin)
         const app = appli()
         if (app) app.scrollTop = 0

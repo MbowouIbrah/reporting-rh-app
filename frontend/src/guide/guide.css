@@ -2,6 +2,11 @@
    la maquette le pose dans son cadre d'écran. */
 .guide { position: fixed; inset: 0; z-index: 70; overflow: hidden; }
 .guide[hidden] { display: none; }
+/* Changement de page pendant la visite : voile, trou et bulle restent en place au-dessus du fondu de la page */
+html.vt-onglet .guide:not([hidden]) { view-transition-name: guide; }
+html.vt-onglet::view-transition-group(guide) { z-index: 4; animation: none; }
+html.vt-onglet::view-transition-old(guide) { display: none; }
+html.vt-onglet::view-transition-new(guide) { animation: none; }
 .guide-voile { position: absolute; inset: 0; background: var(--voile); opacity: 0; transition: opacity var(--duree-courte) var(--courbe-entree); }
 .guide.vu .guide-voile { opacity: 1; }
 .guide.vu.cible .guide-voile { opacity: 0; }
