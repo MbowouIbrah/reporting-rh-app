@@ -21,9 +21,15 @@ import './admin.css'
 export interface Saisie {
   libelle: string
   type_site: string
+  /** Service : id du département, « + » pour un nouveau département (nom dans `departementNouveau`). */
+  departement: string
+  departementNouveau: string
+  productif: boolean
+  /** Poste : id de l'activité. */
+  activite: string
   alias: string[]
 }
-export type Erreurs = Partial<Record<'libelle' | 'type_site' | 'alias', string>>
+export type Erreurs = Partial<Record<'libelle' | 'type_site' | 'departement' | 'departementNouveau' | 'activite' | 'alias', string>>
 
 export interface ConfigOrga {
   dim: DimOrga
@@ -44,12 +50,16 @@ export interface ConfigOrga {
   aideNoms: string
   vide: { titre: string; texte: string }
   groupe: (l: ElementOrga) => string
-  ordreGroupes: string[]
+  /** Rang d'un groupe ; à rang égal, ordre alphabétique. */
+  rangGroupe: (g: string) => number
+  /** Statut de la ligne (défaut : Actif / Inactif). */
+  statut?: (l: ElementOrga) => ReactNode
   /** Colonne propre entre « Employés actifs » et « Noms dans le fichier de paie » (aucune pour les sites). */
   libNom: string
   nomVide: string
   nomPris: string
-  avis?: (d: DonneesOrga, ouvrir: (pre: Partial<Saisie>) => void, ecriture: boolean) => ReactNode
+  /** `ouvrir` : fiche d'un élément existant, ou nouvelle fiche pré-remplie. */
+  avis?: (d: DonneesOrga, ouvrir: (l: ElementOrga | 'nouveau', pre?: Partial<Saisie>) => void, ecriture: boolean) => ReactNode
   /** Avis d'information de la fiche (comptes limités). */
   info?: (l: ElementOrga) => ReactNode
   /** Note sous les champs, avant « Désactiver ». */
@@ -61,7 +71,7 @@ export interface ConfigOrga {
   envoi: (s: Saisie) => Partial<FicheOrga>
 }
 
-const VIDE: Saisie = { libelle: '', type_site: '', alias: [] }
+const VIDE: Saisie = { libelle: '', type_site: '', departement: '', departementNouveau: '', productif: false, activite: '', alias: [] }
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Enregistrement impossible.')
 const nomsDe = (l: ElementOrga) => l.alias.map((a) => a.alias.toUpperCase())
 
@@ -90,11 +100,7 @@ export default function ListeOrga({ cfg }: { cfg: ConfigOrga }) {
   // ---- liste : recherche sur le nom ou un nom de la paie, groupes dans l'ordre fixé puis alphabétique ----
   const cherche = normNom(recherche)
   const vues = cherche ? lignes.filter((l) => normNom(l.libelle).includes(cherche) || l.alias.some((a) => a.alias.includes(cherche))) : lignes
-  const rang = (g: string) => {
-    const i = cfg.ordreGroupes.indexOf(g)
-    return i < 0 ? Infinity : i
-  }
-  const noms = [...new Set(vues.map(cfg.groupe))].sort((a, b) => rang(a) - rang(b) || a.localeCompare(b, 'fr'))
+  const noms = [...new Set(vues.map(cfg.groupe))].sort((a, b) => cfg.rangGroupe(a) - cfg.rangGroupe(b) || a.localeCompare(b, 'fr'))
   const groupes: Groupe<ElementOrga>[] = noms.map((nom) => {
     const ls = vues.filter((l) => cfg.groupe(l) === nom).sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr'))
     return { nom, lignes: ls, totaux: [String(ls.reduce((t, l) => t + l.actifs, 0))] }
@@ -106,7 +112,7 @@ export default function ListeOrga({ cfg }: { cfg: ConfigOrga }) {
     { lib: cfg.type, cellule: (l) => <b>{l.libelle}</b> },
     { lib: 'Employés actifs', num: true, cellule: (l) => l.actifs },
     { lib: 'Noms dans le fichier de paie', cellule: (l) => <CellNoms noms={nomsDe(l)} defaut={cfg.nomSeul} /> },
-    { lib: 'Statut', cellule: (l) => <CellStatut actif={l.actif} /> },
+    { lib: 'Statut', cellule: (l) => cfg.statut?.(l) ?? <CellStatut actif={l.actif} /> },
   ]
 
   // ---- ouverture / fermeture de la fiche (garde si modifiée), en douceur ----
@@ -169,20 +175,27 @@ export default function ListeOrga({ cfg }: { cfg: ConfigOrga }) {
     try {
       const id = await enregistrer.mutateAsync(fiche)
       const neuf = !choisie
-      if (neuf) setNouvelle(String(id))
+      if (neuf) {
+        setNouvelle(String(id))
+        setReplies(new Set())
+      }
       fermer(id)
       msg.afficher(neuf ? `${cfg.type} « ${lib} » ${cfg.fem ? 'créée' : 'créé'}.` : `${lib} : modifications enregistrées.`)
       return true
     } catch (err) {
-      if (!(err instanceof EchecFiche)) setErreurs({ libelle: message(err) })
+      if (!(err instanceof EchecFiche)) {
+        setErreurs({ libelle: message(err) })
+        return false
+      }
+      const doublon = err.cause instanceof ApiError && err.cause.status === 409
+      // Nouveau département déjà créé : le nouvel essai le reprend au lieu de le recréer.
+      if (err.departementId !== undefined) maj({ departement: String(err.departementId), departementNouveau: '' })
+      if (err.etape === 'departement') setErreurs({ departementNouveau: doublon ? 'Un département porte déjà ce nom.' : message(err.cause) })
       else if (err.etape === 'alias') {
         // Élément enregistré, noms du fichier de paie en échec : la fiche reste ouverte sur l'élément.
         if (err.id !== undefined && !choisie) setChoix(err.id)
         setErreurs({ alias: `Noms du fichier de paie non enregistrés : ${message(err.cause)}` })
-      } else {
-        const doublon = err.cause instanceof ApiError && err.cause.status === 409
-        setErreurs({ libelle: doublon && /libell/i.test(message(err.cause)) ? cfg.nomPris : message(err.cause) })
-      }
+      } else setErreurs({ libelle: doublon && /libell/i.test(message(err.cause)) ? cfg.nomPris : message(err.cause) })
       return false
     }
   }
@@ -243,7 +256,7 @@ export default function ListeOrga({ cfg }: { cfg: ConfigOrga }) {
         >
           <CorpsListe
             lecture={lecture}
-            avis={d && cfg.avis?.(d, (pre) => ouvrir('nouveau', pre), ecriture)}
+            avis={d && cfg.avis?.(d, ouvrir, ecriture)}
             fiche={fiche || undefined}
             liste={
               <ListeAdmin

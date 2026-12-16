@@ -13,7 +13,11 @@ const CFG: ConfigOrga = {
   aideNoms: 'Valeurs de la colonne « Intitulé établissement » rattachées à ce site, en plus de son nom.',
   vide: { titre: 'Aucun site.', texte: 'Créez le site principal avec « Nouveau site » ; les agences suivent.' },
   groupe: (l) => libType(l.type_site) ?? 'Autres',
-  ordreGroupes: TYPES.map(([, lib]) => lib),
+  // Ordre des types, « Autres » en dernier.
+  rangGroupe: (g) => {
+    const i = TYPES.findIndex(([, lib]) => lib === g)
+    return i < 0 ? TYPES.length : i
+  },
   nomVide: 'Indiquez le nom du site.', nomPris: 'Un site porte déjà ce nom.',
   // Établissement inconnu dans la paie en attente : créer le site pré-rempli, ou ajouter le nom à un site existant.
   avis: (d, ouvrir, ecriture) => (d.avis.etablissements ?? []).map((e) => (
@@ -22,7 +26,7 @@ const CFG: ConfigOrga = {
         Le fichier de paie en attente contient un établissement rattaché à aucun site : <b>{e.valeur}</b> ({pl(e.lignes, 'salarié', 'salariés')}).
         Créez le site, ou ajoutez ce nom à un site existant (bouton « Modifier »).
       </span>
-      {ecriture && <button type="button" className="btn compact" onClick={() => ouvrir({ libelle: e.valeur })}>Créer le site</button>}
+      {ecriture && <button type="button" className="btn compact" onClick={() => ouvrir('nouveau', { libelle: e.valeur })}>Créer le site</button>}
     </p>
   )),
   info: (l) => (l.comptes?.length

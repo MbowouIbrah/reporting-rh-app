@@ -148,6 +148,24 @@ Comportements (maquette, sinon décidé par défaut) :
 
 Impacts : aucun côté serveur, données ni droits. Risque : modèle trop propre à Sites ; il est paramétré par une configuration (colonnes, champs, groupes, avis) pour 7c.
 
+#### 7c : Services, Postes, Rubriques, Correspondance (16/12)
+
+Besoin : décliner le modèle 7b sur les quatre autres listes de paramétrage, au rendu de la maquette (`E.services` / `E.postes` l.2526-2544, `E.rubriques` l.2545, `E.correspondance` l.2566). Serveur, API et droits inchangés.
+
+Existant : `ListeOrga` (7b) couvre déjà la logique commune des sites, services et postes (`api/referentiels` porte `departement`, `productif`, `activite`) ; `api/admin` donne `useReferentiel('departement')` et `useActivites()`. Rubriques et Correspondance ont leur propre API (`api/parametrage`) et leur propre logique (archive `Rubriques.tsx`, `Correspondance.tsx`).
+
+| Option | Pour | Contre |
+|---|---|---|
+| A. Services et Postes par configuration de `ListeOrga` ; Rubriques et Correspondance en pages propres sur `ListeAdmin` / `FicheAdmin` / `Champ` | Un seul modèle de rendu ; logique métier de chaque page à sa place | `ListeOrga` gagne quelques points de configuration (rang des groupes, statut de ligne) |
+| B. Généraliser `ListeOrga` aux 4 pages | Moins de fichiers | Mélange des API et des règles (colonnes de paie, rubriques utilisées par les indicateurs) |
+
+Choix : A. Livraison en trois commits : 7c1 Services + Postes, 7c2 Rubriques, 7c3 Correspondance.
+
+Comportements décidés (maquette, sinon archive) :
+- Services : groupes = départements par ordre alphabétique, « Sans département » en dernier ; fiche : Nom, Département (liste, obligatoire, « + Nouveau département » qui fait paraître un champ de nom), case « Service productif » (« Compte dans les ratios d'activité (ventes par vendeur, productivité) ») ; avis « n employés n'ont pas de service » + « Rattacher » vers Employés (seulement avec le droit `saisie:write`).
+- Postes : pas de création (ils arrivent avec la paie) ; groupes « À classer » puis Front office, Back office ; statut « À classer » pour un poste actif sans activité ; fiche : Intitulé, Activité (boutons radio, obligatoire) ; avis « n postes arrivés avec la paie n'ont pas d'activité » + « Classer » qui ouvre le premier poste à classer.
+- Colonnes identiques à Sites (pas de colonne « Productif » : la maquette ne l'a pas).
+
 ## 6. Méthode de mesure
 
 - Script `tools/mesure/comparer.mjs` (Playwright, Edge) : ouvre la maquette en « Aperçu réel » (servie depuis la racine du dépôt, car elle charge `../../../frontend/…`) et l'appli (port 5190, compte DRH), à 1440 × 900, dans le même état (écran, onglet, survol, focus, menu ouvert).

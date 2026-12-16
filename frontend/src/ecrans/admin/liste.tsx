@@ -162,6 +162,46 @@ export function Champ({ id, lib, req, aide, erreur, lecture, valeur, children }:
   )
 }
 
+/** Cases à cocher ou boutons radio d'une fiche (maquette champ() types « cases » / « radios ») : groupe nommé par sa
+ *  légende ; en consultation, libellés cochés en texte. */
+export function Cases({ id, lib, type, options, choisis, onChange, req, aide, erreur, lecture }: {
+  id: string
+  lib: string
+  type: 'radio' | 'checkbox'
+  /** [valeur, libellé] */
+  options: [string, string][]
+  choisis: string[]
+  onChange: (valeur: string, coche: boolean) => void
+  req?: boolean
+  aide?: ReactNode
+  erreur?: string
+  lecture?: boolean
+}) {
+  if (lecture) {
+    const vu = options.filter(([v]) => choisis.includes(v)).map(([, l]) => l).join(', ')
+    return (
+      <div className="champ-f">
+        <span className="lib-f">{lib}</span>
+        <span className="val-f">{vu || <span className="t-neutre">Aucun</span>}</span>
+      </div>
+    )
+  }
+  const dec = [aide && `${id}-a`, erreur && `${id}-e`].filter(Boolean).join(' ') || undefined
+  return (
+    <fieldset className="champ-f" aria-describedby={dec}>
+      <legend>{lib}{req && <> <span className="req" aria-hidden="true">*</span></>}</legend>
+      {options.map(([v, l]) => (
+        <label key={v} className="case">
+          <input type={type} name={id} value={v} checked={choisis.includes(v)} aria-invalid={erreur ? true : undefined}
+            onChange={(e) => onChange(v, e.target.checked)} /> {l}
+        </label>
+      ))}
+      {aide && <span className="aide-champ" id={`${id}-a`}>{aide}</span>}
+      {erreur && <span className="err-champ" id={`${id}-e`} role="alert">{erreur}</span>}
+    </fieldset>
+  )
+}
+
 /** Noms du fichier de paie d'une fiche (maquette champ() type « noms ») : étiquettes retirables, ajout par Entrée ou « Ajouter ». */
 export function NomsPaie({ noms, lecture, aide, erreur, onAjouter, onRetirer, vide }: {
   noms: string[]
