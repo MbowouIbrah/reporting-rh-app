@@ -468,6 +468,7 @@ html.vt-doux::view-transition-old(*.pop):only-child, html.vt-doux::view-transiti
 .bande a { view-transition-class: kpi; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px 9px; background: var(--paper); color: inherit; text-decoration: none; }
 .bande .b-nom { overflow: hidden; color: var(--navy-2); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
 .bande .b-val { color: var(--navy); font-size: var(--fs-base); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bande .b-val .attend { width: 2ch; } /* pavé à la largeur d'un nombre de la bande : l'unité ne saute pas à l'arrivée */
 .bande .b-val small { margin-left: 3px; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
 .bande .b-off { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px 9px; background: var(--paper); cursor: not-allowed; }
 .bande .b-off :is(.b-nom, .b-val) { color: var(--muted); }
