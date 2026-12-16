@@ -126,6 +126,12 @@ body { margin: 0; font-family: var(--font-body); color: var(--ink); font-size: v
 .fz-replier[aria-expanded="false"]::after { transform: translateY(-2px) rotate(45deg); }
 .fz-replier:hover { background: var(--surface-hover); }
 .fz-replier:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+/* signal d'arrivée (filtres repliés, une fois par session) : le bouton s'éclaire deux fois, la flèche descend un peu */
+.fz-replier.signal { animation: fz-signal 600ms var(--courbe-standard) 2; }
+.fz-replier.signal::after { animation: fz-signal-fleche 600ms var(--courbe-standard) 2; }
+@keyframes fz-signal { 50% { background: var(--surface-hover); box-shadow: inset 0 0 0 1px var(--navy); } }
+@keyframes fz-signal-fleche { 50% { transform: translateY(1px) rotate(45deg); } }
+@media (prefers-reduced-motion: reduce) { .fz-replier.signal, .fz-replier.signal::after { animation: none; } }
 .fz-ext { display: grid; gap: 10px; }
 .fz-ext-survol { display: none; }
 .fz.replie .fz-ext-survol { display: grid; gap: 10px; position: absolute; z-index: 30; left: -100vmax; right: -100vmax; top: 54px; padding: 0 100vmax 16px; background: var(--paper, #fff); border-bottom: 1px solid var(--rule);

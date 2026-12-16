@@ -25,6 +25,8 @@ interface Props {
   avecProfil?: boolean
   /** Pas de « Comparer à » (maquette : `pp.cmp === null`). */
   sansComparaison?: boolean
+  /** Chiffres de l'écran affichés (chargement fini) : l'aperçu d'arrivée attend ce moment. */
+  pret?: boolean
 }
 
 /** Une puce de données : un filtre de la grille (ou de la ligne d'en-tête quand il y en a 3 ou moins). */
@@ -43,19 +45,29 @@ const CLE_REPLI = 'fz.replie'
 const lireRepli = () => {
   try { return sessionStorage.getItem(CLE_REPLI) !== '0' } catch { return true }
 }
-// Aperçu de 2,5 s des filtres repliés : une fois par session (maquette, apercuFiltres() l.2931).
-let apercuFait = false
+// Signal d'arrivée sur « Afficher les filtres » (le bouton s'éclaire, le panneau reste fermé) : une fois par session,
+// rechargement compris. Remplace l'aperçu de 2,5 s de la maquette (apercuFiltres() l.2931), qui recouvrait les chiffres.
+const CLE_SIGNAL = 'fz.signal'
+const signalFait = () => {
+  try { return sessionStorage.getItem(CLE_SIGNAL) === '1' } catch { return false }
+}
+const marquerSignal = () => {
+  try { sessionStorage.setItem(CLE_SIGNAL, '1') } catch { /* stockage indisponible */ }
+}
+// Délai entre la fin du chargement et le signal : laisse les chiffres arriver (cascade .arrive) ; durée = 2 battements CSS.
+const DELAI_SIGNAL = 600
+const DUREE_SIGNAL = 1200
 
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
 
 /** Barre de filtres v2 (maquette, filtresHtml() l.1325, CSS l.161-210) branchée sur `useFiltres`. */
-export default function FiltresV2({ f, salaries, avecProfil, sansComparaison }: Props) {
+export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, pret = true }: Props) {
   const { filtres, set: onChange, partage, periode, cmpDim } = f
   const racine = useRef<HTMLDivElement>(null)
   const [replie, setReplie] = useState(lireRepli)
   const [ouvertMobile, setOuvertMobile] = useState(false)
   const [esc, setEsc] = useState(false)
-  const [apercu, setApercu] = useState(false)
+  const [signal, setSignal] = useState(false)
   const [affiches, setAffiches] = usePreference('graphes.filtres_affiches', lireAffiches, FILTRES_PAR_DEFAUT)
 
   // R9 : la liste comparée montre A et B ; les filtres envoyés au serveur n'ont que A dans la dimension.
@@ -109,30 +121,25 @@ export default function FiltresV2({ f, salaries, avecProfil, sansComparaison }: 
   const peutReinit = cles.some((k) => partage[k])
   const reinitialiser = () => onChange(Object.fromEntries(cles.map((k) => [k, undefined])))
 
-  // Aperçu des filtres repliés à la première arrivée (2,5 s), interrompu par un défilement.
+  // Signal sur le bouton des filtres repliés à la première arrivée, une fois l'écran chargé.
   const repliee = replie && !enLigne
   useEffect(() => {
-    if (!repliee || apercuFait) return
-    const debut = Date.now()
-    setApercu(true)
-    // l'aperçu ne compte comme fait qu'une fois mené à son terme : une interruption (double montage
-    // en développement, changement de disposition) le referme sans le marquer, il repart au montage suivant
-    const fin = () => { apercuFait = true; setApercu(false) }
-    const t = setTimeout(fin, 2500)
-    const defil = () => { if (Date.now() - debut > 300) fin() } // ignore le retour en haut fait par la navigation
-    // la page défile dans .app ; un cran de molette au bout (butée) compte aussi (maquette l.2882)
-    const app = document.querySelector('.app') ?? window
-    app.addEventListener('scroll', defil, { passive: true })
-    app.addEventListener('wheel', defil, { passive: true })
-    return () => { clearTimeout(t); app.removeEventListener('scroll', defil); app.removeEventListener('wheel', defil); setApercu(false) }
-  }, [repliee])
+    if (!repliee || !pret || signalFait()) return
+    let t = 0
+    // compté comme fait une fois mené à son terme : une interruption (double montage en développement,
+    // nouveau chargement, changement de disposition) l'arrête sans le marquer
+    const d = setTimeout(() => {
+      setSignal(true)
+      t = setTimeout(() => { marquerSignal(); setSignal(false) }, DUREE_SIGNAL)
+    }, DELAI_SIGNAL)
+    return () => { clearTimeout(d); clearTimeout(t); setSignal(false) }
+  }, [repliee, pret])
 
   // Échap replie l'aperçu au survol ; il revient dès que le pointeur ou le focus quitte les filtres (maquette l.3000-3062).
   useEffect(() => {
     const touche = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || !repliee) return
       setEsc(true)
-      setApercu(false)
     }
     document.addEventListener('keydown', touche)
     return () => document.removeEventListener('keydown', touche)
@@ -259,7 +266,7 @@ export default function FiltresV2({ f, salaries, avecProfil, sansComparaison }: 
       </button>
       <div
         ref={racine}
-        className={`fz entete-bas${ouvertMobile ? ' ouvert' : ''}${repliee ? ' replie' : ''}${apercu ? ' apercu' : ''}${esc ? ' esc' : ''}`}
+        className={`fz entete-bas${ouvertMobile ? ' ouvert' : ''}${repliee ? ' replie' : ''}${esc ? ' esc' : ''}`}
         role="group" aria-label="Filtres"
       >
         <div className="fz-tete">
@@ -296,7 +303,7 @@ export default function FiltresV2({ f, salaries, avecProfil, sansComparaison }: 
               <button type="button" className="btn lien fz-reinit" disabled={!peutReinit} onClick={reinitialiser}>Réinitialiser</button>
             </>
           ) : (
-            <button type="button" className="fz-replier" aria-expanded={!replie} aria-controls="fz-grille" onClick={basculerRepli}>
+            <button type="button" className={signal ? 'fz-replier signal' : 'fz-replier'} aria-expanded={!replie} aria-controls="fz-grille" onClick={basculerRepli}>
               {replie ? `Afficher les filtres (${actifs.length})` : 'Masquer les filtres'}
             </button>
           )}

@@ -68,7 +68,7 @@ export default function Budget() {
 
   return (
     <>
-      <EnteteEcran titre="Budget réalisé" transition="titre-budget" bas={f.filtres ? <FiltresV2 f={f} avecProfil /> : undefined} />
+      <EnteteEcran titre="Budget réalisé" transition="titre-budget" bas={f.filtres ? <FiltresV2 f={f} avecProfil pret={!att} /> : undefined} />
       <main className="page">
         <Progressif
           chargement={chargement}

@@ -225,7 +225,7 @@ export default function Detail() {
             <button type="button" className="btn compact" onClick={exporter} disabled={!fi || att}>Exporter (Excel)</button>
           </>
         )}
-        bas={f.filtres ? <FiltresV2 f={f} avecProfil /> : undefined}
+        bas={f.filtres ? <FiltresV2 f={f} avecProfil pret={!att} /> : undefined}
       />
       <main className="page detail-kpi">
         <Progressif
