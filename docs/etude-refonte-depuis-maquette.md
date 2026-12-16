@@ -83,6 +83,25 @@ Règles : un composant React neuf par bloc de la maquette, dans `frontend/src/v2
 
 Avant chaque écran, la table ci-dessus est détaillée règle par règle (sélecteur maquette → sélecteur appli) dans une annexe de cette étude ; c'est la liste des paires que mesure le script.
 
+### 5.4 Répartition des charges (`ecrans/charges/charges.css`, racine `.vue-appli` pour le tableau d'axe)
+
+| Maquette | Composant | Repris |
+|---|---|---|
+| `E.charges` l.1949, `cartesCharges()` l.1929, `carteKpi()` l.1504 (`c.liste`, `c.vide`) | `Charges`, `useCharges`, `CarteKpi` (`liste`, `vide`) | `getCharges`, règles de `Cartes.tsx` 39-k (pied budget, types de site) |
+| `palmares()` / `palmaresHtml()` l.1914-1927 | `palmares()` (`lib/charges.ts`), rendu `.palm` de `CarteKpi` | — |
+| `E.axe` l.2113, `bande()` l.1839, `contexteLecture()` l.1829 | `Axe`, bande de `Detail.tsx`, `BandeauContexte` | — |
+| `tableauAxe()` l.2053, `personnes()` l.2022, `tableauActivite()` l.2099 | `VueAxe`, `ListePersonnes`, `Cellules`, `TableauActivite` | composants 39-k (`bd7c54a`) |
+
+Règles retenues (16/12) :
+- Pied « Budget réalisé » : taux de réalisation du serveur seulement (`axes[x].budget_total.realisation`). La maquette montre aussi le taux de la période comparée, que le serveur ne fournit pas (aucun calcul de KPI côté front) ; budget incomplet : « — », raison du serveur (`budget_raison`) en infobulle.
+- Carte Effectifs : palmarès des services par effectif (maquette `arbreAxe('eff')`), pas des contrats.
+- Palmarès : règle de la maquette (plus forte variation en montant d'abord, libellée « Plus forte hausse / baisse », puis les 2 plus gros parmi les autres ; moins de 4 éléments : tous, sans ligne de variation) ; rang `#n` = rang par montant ; pourcentages du serveur (`var_pct`).
+- Coût par vente : palmarès des indicateurs d'activité (variation en % absolu, comme la maquette `o.pct`) ; « Charges ÷ CA » masqué (DECISIONS 14/12).
+- Marques : carte inactive (aucune donnée serveur, question QR.2), grisée dans la bande.
+- Indicateurs d'activité (ventes, clients) : évolution en gris (neutre), comme dans le tableau Activité de la maquette ; la règle rouge / vert ne vaut que pour les charges.
+- Aucune variation non nulle : pas de ligne « Plus forte hausse / baisse », les 3 plus gros.
+- « Exporter en PDF » : impression du navigateur (enregistrer en PDF).
+
 ## 6. Méthode de mesure
 
 - Script `tools/mesure/comparer.mjs` (Playwright, Edge) : ouvre la maquette en « Aperçu réel » (servie depuis la racine du dépôt, car elle charge `../../../frontend/…`) et l'appli (port 5190, compte DRH), à 1440 × 900, dans le même état (écran, onglet, survol, focus, menu ouvert).

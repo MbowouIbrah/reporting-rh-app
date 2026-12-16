@@ -10,6 +10,7 @@ import Login from './pages/Login'
 import Reinitialiser from './pages/Reinitialiser'
 import Budget from './ecrans/budget/Budget'
 import Detail from './ecrans/budget/Detail'
+import Charges from './ecrans/charges/Charges'
 import Graphes from './ecrans/graphes/Graphes'
 import Coque from './v2/Coque'
 import PagePasFaite from './v2/PagePasFaite'
@@ -47,7 +48,7 @@ export default function App() {
         <Route path="/resume/:kpi" element={<Detail />} />
         <Route path="/budget-realise/:kpi" element={<Detail />} />
         {import.meta.env.DEV && <Route path="/composants" element={<Vitrine />} />}
-        <Route path="/charges" element={<PagePasFaite />} />
+        <Route path="/charges" element={<Charges />} />
         <Route path="/mensuel" element={<VersCharges />} />
         <Route path="/annuel" element={<VersCharges />} />
         <Route path="/graphes" element={<Graphes />} />

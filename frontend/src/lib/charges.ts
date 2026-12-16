@@ -59,6 +59,24 @@ export const sensPc = (v: number | null): Sens => (v == null || Math.abs(v) < 0.
 export const sensVar = (variation: number | null, e: number | null): Sens =>
   variation == null ? '' : e == null ? sens(variation) : sensPc(e)
 export const fleche = (s: Sens) => (!s ? '▬' : s === 'hausse' ? '▲' : '▼')
+/** Une évolution porte une couleur seulement à partir de 20 % (règle de la page). */
+export const fort = (v: number | null) => v != null && Math.abs(v) >= SEUIL_VAR
+export const couleurPc = (v: number | null): Sens => (fort(v) ? sensPc(v) : '')
+
+/** Palmarès d'une carte (maquette palmares() l.1914). */
+export interface Palmares<T> { gros: T[]; v: T | null; rang: (x: T) => number }
+/**
+ * Trois éléments, jamais deux fois le même : d'abord la plus forte variation `d` (en valeur absolue),
+ * puis les 2 plus gros `n` parmi les autres ; moins de 4 éléments (ou aucune variation non nulle) : les plus gros, sans variation.
+ * Rang = rang par `n` décroissant.
+ */
+export function palmares<T extends { n: number; d: number | null }>(el: T[]): Palmares<T> {
+  const tri = [...el].sort((a, b) => b.n - a.n)
+  const rang = (x: T) => tri.indexOf(x) + 1
+  const v = el.length < 4 ? null
+    : el.filter((x) => x.d != null && x.d !== 0).sort((a, b) => Math.abs(b.d as number) - Math.abs(a.d as number))[0] ?? null
+  return { gros: tri.filter((x) => x !== v).slice(0, el.length < 4 ? el.length : v ? 2 : 3), v, rang }
+}
 
 export const bas = (s: string) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s)
 export const sansAccent = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')

@@ -1,4 +1,4 @@
-import { useContext, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useContext, type CSSProperties, type ReactNode } from 'react'
 import { type To } from 'react-router-dom'
 import LienDoux from './LienDoux'
 import { ChargementCtx, Val } from './Progressif'
@@ -18,7 +18,13 @@ export interface Kpi {
   d: ReactNode
   /** Ligne 3 (pied) : libellé et valeur. */
   pied: [string, ReactNode]
+  /** Palmarès (maquette palmaresHtml() l.1920) : lignes « #rang nom montant évolution », puis la plus forte variation. */
+  liste?: { lignes: LignePalm[]; v?: LignePalm & { hausse: boolean } }
+  /** Élément sans données : carte non cliquable, « — », raison en infobulle (maquette c.vide). */
+  vide?: string
 }
+/** Ligne de palmarès : rang par montant, nom, montant et évolution déjà mis en forme. */
+export interface LignePalm { rang: number; nom: string; nb: ReactNode; ev: ReactNode }
 
 export const Manque = () => <span className="manque" title="Non disponible pour ces filtres">—</span>
 
@@ -35,6 +41,24 @@ export default function CarteKpi({ c, ms, style, vers, action = 'voir le détail
   const { attente } = useContext(ChargementCtx)
   const absent = c.val === null
   const x = (v: ReactNode) => <Val ms={ms}>{absent ? <Manque /> : v}</Val>
+  if (c.vide) {
+    return (
+      <div className="kpi inactif" style={style} title={c.vide}>
+        <div>
+          <span className="lib"><span className="nom">{c.l}</span></span>
+          <span className="val"><span className="manque">—</span></span>
+        </div>
+        <div className="ligne"><span>{c.g}</span><span>{c.d}</span></div>
+        <div className="ligne pied"><span>{c.pied[0]}</span><span>{c.pied[1]}</span></div>
+      </div>
+    )
+  }
+  const ligne = (p: LignePalm) => [
+    <span key="rg" className="rg">#{p.rang}</span>,
+    <span key="nm" className="nm" title={p.nom}>{p.nom}</span>,
+    <span key="nb" className="nb"><Val ms={ms}>{p.nb}</Val></span>,
+    <span key="ev" className="ev"><Val ms={ms}>{p.ev}</Val></span>,
+  ]
   return (
     <LienDoux sens="vt-aller" className="kpi" to={vers} style={style} aria-label={`${c.l} : ${action}`}>
       <div>
@@ -49,6 +73,15 @@ export default function CarteKpi({ c, ms, style, vers, action = 'voir le détail
         </span>
       </div>
       <div className="ligne"><span>{c.g}</span><span>{x(c.d)}</span></div>
+      {c.liste && (
+        <div className="palm">
+          {c.liste.lignes.map((p) => <Fragment key={p.nom}>{ligne(p)}</Fragment>)}
+          {c.liste.v && <>
+            <span className="tt">{c.liste.v.hausse ? 'Plus forte hausse' : 'Plus forte baisse'}</span>
+            {ligne(c.liste.v)}
+          </>}
+        </div>
+      )}
       <div className="ligne pied"><span>{c.pied[0]}</span><span>{x(c.pied[1])}</span></div>
     </LienDoux>
   )
