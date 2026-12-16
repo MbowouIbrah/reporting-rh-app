@@ -102,6 +102,28 @@ Règles retenues (16/12) :
 - Aucune variation non nulle : pas de ligne « Plus forte hausse / baisse », les 3 plus gros.
 - « Exporter en PDF » : impression du navigateur (enregistrer en PDF).
 
+### 5.5 Administration (`ecrans/admin/`, feuille `admin.css`, étape 7, 16/12)
+
+Règles d'écran : étude de refonte §18 à §18 ter (décidées, non rouvertes). Serveur, API et droits inchangés.
+
+| Maquette | Composant | Repris (archive `archive-39-k`, `C:/tmp/rh-indicateurs/frontend/src/pages/admin/`) |
+|---|---|---|
+| `E.admin` l.2356, `carteAdmin()` l.2353 | `Admin` (moyeu : 3 cartes `CarteKpi`, bande Structure, tableau « Données de {an} ») | `Accueil.tsx` (requêtes `api/admin`, `api/saisie`) |
+| `enteteAdmin()` l.2258, `titreSousPage` | `EnteteAdmin` (puce « ‹ Administration », badge « Consultation seule ») sur `EnteteEcran` | — |
+| `listeAdmin()` l.2318, `ficheAdmin()` l.2286, `champ()` l.2268, `pageListe()` l.2339 | `ListeAdmin`, `FicheAdmin`, `Champ`, `PageListe` (un seul modèle pour les 7 listes) | `ListeOrga.tsx` (groupes, avis), `Volet.tsx` (garde) |
+| `E.sites` / `services` / `postes` l.2506-2544 | `Sites`, `Services`, `Postes` | `ListeOrga.tsx`, `api/referentiels` |
+| `E.rubriques` l.2545, `E.correspondance` l.2566 | `Rubriques`, `Correspondance` | `Rubriques.tsx`, `Correspondance.tsx`, `api/parametrage` |
+| `E.utilisateurs` l.2583 | `Utilisateurs` | `Utilisateurs.tsx` (modèles de droits, données visibles) |
+| `E.employes` l.2482 | `Employes` (filtres `FiltresV2` sans « Comparer à ») | `Employes.tsx` |
+| `E.donnees` l.2460 | `Donnees` (feuille, colonnes figées §18 bis) | `Donnees.tsx` |
+| `E.saisie` l.2384 | `Saisie` (frise, Paie / Pilotage / Budgets, fichiers reçus) | `Saisie.tsx`, `saisie/DonneesDuMois.tsx`, `FichiersDossier.tsx` |
+| `E.saisieDonnees` l.2414, `E.budgets` l.2434 | `SaisieDonnees`, `SaisieBudgets` (+ vérification) | `saisie/SaisieDonnees.tsx`, `SaisieBudgets.tsx`, `VerifBudgets.tsx`, `ConflitsSaisie.tsx` |
+
+Décisions prises par défaut (16/12) :
+- Contrôle de la paie, aperçu avant intégration et envoi manuel d'un fichier : hors étape 7 (refaits à part, `etude-controle-paie-v2.md`) ; seul leur point d'entrée « Contrôler la paie » est posé, il mène à la page « pas encore faite » jusqu'à l'étape 7 bis.
+- Ordre de livraison : moyeu, puis modèle liste + fiche sur Sites, puis les autres listes, Utilisateurs, Employés, Données, Renseigner des données, saisie et budgets, chapitre de visite ; une sous-étape = un commit vérifié (tsc, tests de la page, capture comparée à la maquette).
+- Composants du modèle commun dans `ecrans/admin/` (famille de pages), pas dans `v2/` (décision du 15/12 : pas de composant global).
+
 ## 6. Méthode de mesure
 
 - Script `tools/mesure/comparer.mjs` (Playwright, Edge) : ouvre la maquette en « Aperçu réel » (servie depuis la racine du dépôt, car elle charge `../../../frontend/…`) et l'appli (port 5190, compte DRH), à 1440 × 900, dans le même état (écran, onglet, survol, focus, menu ouvert).

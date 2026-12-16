@@ -103,11 +103,13 @@ export interface RubriqueIn {
   nature: LigneRubrique['nature']
 }
 
-export const useRubriques = () =>
+/** `actif` = droit referentiel:read (moyeu de l'Administration). */
+export const useRubriques = (actif = true) =>
   useQuery({
     queryKey: ['admin', 'rubriques'],
     queryFn: () => api<Rubriques>('/parametrage/rubriques/liste'),
     retry: queryRetry,
+    enabled: actif,
   })
 export const useCreerRubrique = () =>
   useEcriture((b: RubriqueIn) => api<LigneRubrique>('/parametrage/rubriques', json('POST', b)))

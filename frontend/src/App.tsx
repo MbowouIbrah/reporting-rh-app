@@ -12,6 +12,7 @@ import Budget from './ecrans/budget/Budget'
 import Detail from './ecrans/budget/Detail'
 import Axe from './ecrans/charges/Axe'
 import Charges from './ecrans/charges/Charges'
+import Admin from './ecrans/admin/Admin'
 import Graphes from './ecrans/graphes/Graphes'
 import Individuel from './ecrans/individuel/Individuel'
 import Coque from './v2/Coque'
@@ -58,7 +59,7 @@ export default function App() {
         <Route path="/individuel" element={<Reserve perm="nominatif:read"><Individuel /></Reserve>} />
         <Route path="/profil" element={<PagePasFaite />} />
         <Route path="/preferences" element={<PagePasFaite />} />
-        <Route path="/admin" element={<Reserve perm={DROITS_ADMIN}><PagePasFaite /></Reserve>} />
+        <Route path="/admin" element={<Reserve perm={DROITS_ADMIN}><Admin /></Reserve>} />
         {ADMIN.map(([page, perm]) => (
           <Route key={page} path={`/admin/${page}`} element={<Reserve perm={perm}><PagePasFaite /></Reserve>} />
         ))}
