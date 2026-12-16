@@ -49,3 +49,6 @@
 .ordre-ctl button:disabled { opacity: .35; cursor: default; }
 .indiv tr:is(:hover, :focus-within) :is(.poignee, .ordre-ctl), .mobile .indiv :is(.poignee, .ordre-ctl) { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .indiv .chev { transition: none; } }
+/* 15 colonnes : si le tableau ne tient pas en largeur, il défile dans sa zone défilante (DECISIONS 11/12) au lieu de déborder de la carte ; tenant en largeur (zd-plat), l'en-tête reste collé sous la barre. */
+.vue-appli.vue-appli.vue-appli .page-ecran .charges-corps .zd:not(.zd-plat) > .panneau-corps { overflow-x: auto; }
+.vue-appli.vue-appli.vue-appli.vue-appli .page-ecran .charges-corps .zd:not(.zd-plat) > .panneau-corps > table.t-indiv > thead th { top: 0; }

@@ -53,6 +53,8 @@ export default function ZoneDefilante({ children, y = false, nom = 'Tableau' }: 
     }
     const obs = new ResizeObserver(maj)
     obs.observe(s)
+    const tbl = s.querySelector('table')
+    if (tbl) obs.observe(tbl) // le tableau s'élargit au chargement des données sans que la zone change de taille
     maj()
 
     // Butée : un geste commencé dans la zone s'arrête au bout et l'étire (§13) ;

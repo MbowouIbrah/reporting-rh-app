@@ -16,6 +16,7 @@ import FiltresV2 from '../../v2/filtres/FiltresV2'
 import { grilleKpi } from '../../v2/grilleKpi'
 import Progressif, { CONTEXTE_VT, Val } from '../../v2/Progressif'
 import { texteCharge } from '../../v2/useChargement'
+import ZoneDefilante from '../../v2/ZoneDefilante'
 import { moisLib, plageMois } from '../budget/format'
 import { fm } from '../charges/format'
 import '../charges/charges.css'
@@ -60,9 +61,11 @@ function Cadre({ nom, children }: { nom: string; children: ReactNode }) {
       <section className="page-ecran rapport-excel charges-excel">
         <div className="charges-corps">
           <section className="panneau">
-            <div className="panneau-corps" tabIndex={0} role="region" aria-label={nom}>
-              <table className="dense aligne large arbre t-indiv">{children}</table>
-            </div>
+            <ZoneDefilante nom={nom}>
+              <div className="panneau-corps defile">
+                <table className="dense aligne large arbre t-indiv">{children}</table>
+              </div>
+            </ZoneDefilante>
           </section>
         </div>
       </section>
