@@ -138,7 +138,10 @@ body { margin: 0; font-family: var(--font-body); color: var(--ink); font-size: v
 @media (prefers-reduced-motion: reduce) { .fz-replier.signal, .fz-replier.signal::after { animation: none; } }
 /* Panneau des filtres : se déplie en hauteur dans le flux, au clic seulement (maquette 40-av, l.180-189) */
 .fz-panneau { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--duree-moyenne) var(--courbe-standard); }
-.fz-panneau > div { min-height: 0; overflow: hidden; }
+.fz-panneau > div { min-height: 0; overflow: clip; }
+/* ouvert : plus rien n'est coupé une fois le dépliage fini, sinon les listes des filtres seraient rognées */
+.fz:not(.replie) .fz-panneau > div { animation: fz-deborde 0s var(--duree-moyenne) forwards; }
+@keyframes fz-deborde { to { overflow: visible; } }
 .fz-panneau .fz-grille { padding: 2px 2px 10px; transition: opacity var(--duree-courte) var(--courbe-entree) 60ms, transform var(--duree-courte) var(--courbe-entree) 60ms; }
 .fz.replie .fz-panneau { grid-template-rows: 0fr; }
 .fz.replie .fz-panneau .fz-grille { opacity: 0; transform: translateY(-4px); transition: opacity var(--duree-rapide) var(--courbe-sortie), transform var(--duree-rapide) var(--courbe-sortie); }
