@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { chapitres, etapesVisite } from './contenu'
 import { GuideProvider, useGuide } from './Guide'
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ can: () => false }), useMonId: () => 7 }))
@@ -50,6 +51,11 @@ const Graphes = () => (
     <button type="button" data-exporter>Exporter</button>
   </main>
 )
+const Charges = () => (
+  <main>
+    <div className="tuiles kpis"><div className="kpi" /><div className="kpi" /></div>
+  </main>
+)
 
 function monter(chemin = '/resume') {
   return render(
@@ -60,6 +66,7 @@ function monter(chemin = '/resume') {
           <Routes>
             <Route path="/resume" element={<Budget />} />
             <Route path="/graphes" element={<Graphes />} />
+            <Route path="/charges" element={<Charges />} />
           </Routes>
         </div>
       </GuideProvider>
@@ -74,17 +81,17 @@ test('1re connexion : accueil ; « Plus tard » le reporte sur le serveur et ref
   monter()
   await waitFor(() => expect(titre()).toBe('Bienvenue dans Reporting RH'))
   expect(screen.getByText('Vous lisez les rapports de votre périmètre.')).toBeInTheDocument()
-  expect(screen.getByText(/Visite : Budget réalisé, Graphes · 8 étapes · environ 2 minutes/)).toBeInTheDocument()
+  expect(screen.getByText(/Visite : Budget réalisé, Graphes, Répartition des charges · 11 étapes · environ 2 minutes/)).toBeInTheDocument()
   expect(document.querySelector('.app')).toHaveProperty('inert', true)
   fireEvent.click(screen.getByRole('button', { name: 'Plus tard' }))
-  await waitFor(() => expect(envois).toContainEqual({ etat: 'reporte', v: 1 }))
+  await waitFor(() => expect(envois).toContainEqual({ etat: 'reporte', v: 2 }))
   expect(couche().classList.contains('vu')).toBe(false)
   expect(document.querySelector('.app')).toHaveProperty('inert', false)
   await waitFor(() => expect(couche().hidden).toBe(true))
 })
 
 test("visite déjà faite, ou ?sansguide : pas d'accueil", async () => {
-  serveur = { etat: 'fait', date: '15 déc. 2026', v: 1 }
+  serveur = { etat: 'fait', date: '15 déc. 2026', v: 2 }
   const { unmount } = monter()
   await waitFor(() => expect(screen.getByTestId('etat')).toHaveTextContent('fait 15 déc. 2026'))
   expect(couche().hidden).toBe(true)
@@ -99,7 +106,7 @@ test("visite déjà faite, ou ?sansguide : pas d'accueil", async () => {
 })
 
 test('guide de la page : étapes du chapitre, filtres repliés montrés, flèches, Échap rend le focus à Aide', async () => {
-  serveur = { etat: 'reporte', v: 1 }
+  serveur = { etat: 'reporte', v: 2 }
   monter()
   await waitFor(() => expect(screen.getByTestId('etat')).toHaveTextContent('à faire'))
   fireEvent.click(screen.getByText('Guide de cette page'))
@@ -131,18 +138,18 @@ test('guide de la page : étapes du chapitre, filtres repliés montrés, flèche
   expect(envois).toEqual([]) // guide d'une page : rien d'enregistré
 })
 
-test('visite complète : passe sur Graphes, saute une cible absente, enregistre la visite faite', async () => {
-  serveur = { etat: 'reporte', v: 1 }
+test('visite complète : passe sur Graphes puis Répartition, saute une cible absente, enregistre la visite faite', async () => {
+  serveur = { etat: 'reporte', v: 2 }
   monter()
   await waitFor(() => expect(screen.getByTestId('etat')).toHaveTextContent('à faire'))
   fireEvent.click(screen.getByText('Guide complet'))
   await waitFor(() => expect(titre()).toContain('Choisissez la période'))
-  expect(document.querySelector('.gb-lib')?.textContent).toBe('Budget réalisé · page 1 sur 2')
+  expect(document.querySelector('.gb-lib')?.textContent).toBe('Budget réalisé · page 1 sur 3')
   for (const t of ['Affinez si besoin', 'Repérez ce qui bouge', 'Vérifiez mois par mois', 'Vérifiez la période']) {
     fireEvent.click(screen.getByRole('button', { name: 'Suivant' }))
     await waitFor(() => expect(titre()).toContain(t))
   }
-  expect(document.querySelector('.gb-lib')?.textContent).toBe('Graphes · page 2 sur 2')
+  expect(document.querySelector('.gb-lib')?.textContent).toBe('Graphes · page 2 sur 3')
   expect(document.querySelector('.bande')).not.toBeNull() // écran Graphes ouvert par la visite
 
   // panneau des graphes retiré sur l'écran déjà ouvert et calme : l'étape « Lisez l'année » est sautée sans attendre 4 s
@@ -155,11 +162,22 @@ test('visite complète : passe sur Graphes, saute une cible absente, enregistre 
   expect(performance.now() - debut).toBeLessThan(1000)
   expect(document.querySelectorAll('.gb-points i')).toHaveLength(3)
 
+  for (const t of ['Choisissez un angle', 'Trouvez ce qui bouge', 'Voyez par site']) {
+    fireEvent.click(screen.getByRole('button', { name: 'Suivant' }))
+    await waitFor(() => expect(titre()).toContain(t))
+  }
+  expect(document.querySelector('.gb-lib')?.textContent).toBe('Répartition des charges · page 3 sur 3')
   fireEvent.click(screen.getByRole('button', { name: 'Terminer' }))
   await waitFor(() => expect(titre()).toBe('Visite terminée'))
-  expect(screen.getByText('Budget réalisé et Graphes')).toBeInTheDocument()
-  await waitFor(() => expect(envois.at(-1)).toMatchObject({ etat: 'fait', v: 1 }))
+  expect(screen.getByText('Budget réalisé, Graphes et Répartition des charges')).toBeInTheDocument()
+  await waitFor(() => expect(envois.at(-1)).toMatchObject({ etat: 'fait', v: 2 }))
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'C’est parti' })))
   expect(couche().classList.contains('vu')).toBe(false)
   expect(screen.getByTestId('etat').textContent).toMatch(/^fait /)
+})
+
+test('chapitre Individuel seulement avec le droit nominatif, comme son onglet', () => {
+  expect(chapitres(etapesVisite(false, false))).toEqual(['Budget réalisé', 'Graphes', 'Répartition des charges'])
+  expect(chapitres(etapesVisite(false, true))).toEqual(['Budget réalisé', 'Graphes', 'Répartition des charges', 'Individuel'])
+  expect(etapesVisite(true, true).some((e) => e.bureau)).toBe(false)
 })

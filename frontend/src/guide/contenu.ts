@@ -1,5 +1,5 @@
 /* Contenu du guide (docs/etude-guide-utilisateur.md §10 ; maquette refonte-interface, CH_BUDGET, CH_GRAPHES l.3149-3169).
-   Une page = un chapitre ; seules les pages déjà refondues ont le leur (les autres l'auront avec leur écran).
+   Une page = un chapitre ; seules les pages déjà refondues ont le leur (Administration l'aura avec son écran).
    Les exemples de la maquette citaient ses chiffres fictifs : ici, ils restent vrais quelles que soient les données. */
 
 export type Profil = 'admin' | 'lecteur'
@@ -25,12 +25,14 @@ export interface Etape {
   ouvrir?: boolean
 }
 
-export type CleEcran = 'budget' | 'graphes'
+export type CleEcran = 'budget' | 'graphes' | 'charges' | 'individuel'
 
 /** Écrans de la visite : chemin d'arrivée et chemins reconnus (mêmes motifs que les onglets de la barre). */
 export const ECRANS: Record<CleEcran, { chemin: string; actif: RegExp }> = {
   budget: { chemin: '/resume', actif: /^\/(resume|budget-realise)\/?$/ },
   graphes: { chemin: '/graphes', actif: /^\/graphes\/?$/ },
+  charges: { chemin: '/charges', actif: /^\/(charges|mensuel|annuel)\/?$/ },
+  individuel: { chemin: '/individuel', actif: /^\/individuel\/?$/ },
 }
 
 type Chapitre = { chap: string; ecran: CleEcran; scenario: string; etapes: Omit<Etape, 'ecran' | 'chap' | 'scenario'>[] }
@@ -87,15 +89,63 @@ const CH_GRAPHES: Chapitre = {
   ],
 }
 
+const CH_CHARGES: Chapitre = {
+  chap: 'Répartition des charges',
+  ecran: 'charges',
+  scenario: 'les charges de personnel ont baissé ce mois-ci ; vous cherchez d’où vient la baisse.',
+  etapes: [
+    {
+      cible: '.tuiles.kpis', titre: 'Choisissez un angle',
+      texte: 'Chaque carte répartit les charges de la période d’une façon : par type de charge, par site, par service… avec le total et son <b>évolution</b> depuis la période comparée.',
+    },
+    {
+      cible: '.tuiles.kpis .kpi', titre: 'Trouvez ce qui bouge', exemple: 'si une prime recule plus que les autres, elle apparaît comme la plus forte baisse.',
+      texte: 'Sous le total, les plus gros montants, puis la <b>plus forte variation</b> depuis la période comparée.',
+    },
+    {
+      cible: '.tuiles.kpis .kpi:nth-child(2)', titre: 'Voyez par site', exemple: 'le site qui recule le plus est celui d’où vient l’essentiel de la baisse.',
+      texte: 'Même lecture, site par site. Pour la liste complète, <b>cliquez sur la carte</b>.',
+    },
+  ],
+}
+
+/* Individuel : aucun salarié n'est choisi à la place de l'utilisateur (chaque consultation est enregistrée) ;
+   sans salarié choisi, l'étape « Vérifiez la fiche » est sautée par le moteur (cible absente). */
+const CH_INDIVIDUEL: Chapitre = {
+  chap: 'Individuel',
+  ecran: 'individuel',
+  scenario: 'les charges d’un salarié ont baissé ce mois-ci ; vous voulez savoir pourquoi.',
+  etapes: [
+    {
+      ouvrir: true, cible: '.fz .ch[title^="Employé"]', mobile: '[data-filtres]', titre: 'Choisissez un salarié',
+      texte: 'Mêmes filtres que sur les autres pages, avec un de plus : <b>Employé</b>. Sans nom, vous voyez le groupe filtré ; avec un nom, ce salarié seul.',
+    },
+    {
+      cible: '.indiv-ident', titre: 'Vérifiez la fiche',
+      texte: 'Matricule, poste, site, contrat et ancienneté : assurez-vous que c’est la bonne personne.',
+      puces: ['Chaque consultation d’un salarié est <b>enregistrée</b>.'],
+    },
+    {
+      cible: '.tuiles.kpis', titre: 'Repérez ce qui bouge',
+      texte: 'Les mêmes cartes que pour un groupe : charges, brut réel, hors total, ventes. Le détail est dans le tableau, juste en dessous.',
+    },
+    {
+      cible: '.page.indiv .vue-appli', titre: 'Trouvez la rubrique', exemple: 'si le brut réel et les charges patronales baissent, ce sont eux qui expliquent la baisse.',
+      texte: 'Une ligne par rubrique, mois par mois. <b>Brut réel</b> s’ouvre sur ses composantes ; le groupe hachuré, <b>hors total</b>, ne compte pas.',
+    },
+  ],
+}
+
 const chapitre = (c: Chapitre): Etape[] => c.etapes.map((e) => ({ ecran: c.ecran, chap: c.chap, scenario: c.scenario, ...e }))
-const VISITE: Etape[] = [CH_BUDGET, CH_GRAPHES].flatMap(chapitre)
+const VISITE: Etape[] = [CH_BUDGET, CH_GRAPHES, CH_CHARGES, CH_INDIVIDUEL].flatMap(chapitre)
 
 /** Version du contenu : la changer repropose la visite (point rouge sur Aide). */
-export const GUIDE_V = 1
+export const GUIDE_V = 2
 
-/** Étapes de la visite ; l'étape propre au bureau est retirée d'avance en mobile. Les pages refondues
- *  sont ouvertes à tous les profils : le profil ne change que l'accueil et l'aide. */
-export const etapesVisite = (mobile: boolean): Etape[] => VISITE.filter((e) => !(mobile && e.bureau))
+/** Étapes de la visite ; l'étape propre au bureau est retirée d'avance en mobile, le chapitre Individuel
+ *  sans le droit nominatif (comme son onglet). */
+export const etapesVisite = (mobile: boolean, nominatif: boolean): Etape[] =>
+  VISITE.filter((e) => !(mobile && e.bureau) && (nominatif || e.ecran !== 'individuel'))
 
 export const ACCUEIL: Record<Profil, string> = {
   admin: 'Vous préparez les données de chaque mois et lisez les rapports.',
@@ -107,6 +157,9 @@ export const ECRAN_AIDE: { actif: RegExp; texte: string }[] = [
   { actif: /^\/(resume|budget-realise)\/?$/, texte: 'Les indicateurs de la période choisie et leur évolution, puis le suivi mois par mois.' },
   { actif: /^\/(resume|budget-realise)\/[^/]+\/?$/, texte: 'Un indicateur en détail : résumé, graphe mensuel et répartitions.' },
   { actif: /^\/graphes\/?$/, texte: 'Les graphes mensuels de l’année, par groupe ; plusieurs peuvent s’exporter ensemble.' },
+  { actif: /^\/(charges|mensuel|annuel)\/?$/, texte: 'Les charges de personnel ; chaque carte ouvre sa répartition par site, service ou poste.' },
+  { actif: /^\/charges\/[^/]+\/?$/, texte: 'Une charge répartie ligne par ligne ; une ligne s’ouvre sur la suivante.' },
+  { actif: /^\/individuel\/?$/, texte: 'Les charges rubrique par rubrique, pour un groupe ou un salarié.' },
 ]
 export const aideEcran = (chemin: string) => ECRAN_AIDE.find((x) => x.actif.test(chemin))?.texte
 

@@ -93,6 +93,7 @@ export function chapitreEcran(chemin: string, toutes: Etape[]) {
 
 export function GuideProvider({ children }: { children: ReactNode }) {
   const { can } = useAuth()
+  const nominatif = can('nominatif:read')
   const navigate = useNavigate()
   const [mem, setMem, lue] = usePreference<EtatGuide | null>('guide.visite', lireEtatGuide, null)
   const memRef = useRef(mem)
@@ -287,12 +288,12 @@ export function GuideProvider({ children }: { children: ReactNode }) {
 
   const lancerVisite = useCallback(() => {
     setVue((v) => (v?.type === 'accueil' ? v : null))
-    lancer(etapesVisite(estMobile()), 'visite')
-  }, [lancer])
+    lancer(etapesVisite(estMobile(), nominatif), 'visite')
+  }, [lancer, nominatif])
   const lancerPage = useCallback((chap: string) => {
     setVue(null)
-    lancer(etapesVisite(estMobile()).filter((e) => e.chap === chap), 'chapitre')
-  }, [lancer])
+    lancer(etapesVisite(estMobile(), nominatif).filter((e) => e.chap === chap), 'chapitre')
+  }, [lancer, nominatif])
 
   // 1re connexion (rien d'enregistré pour ce compte) : accueil, une fois la mémoire lue.
   const accueilFait = useRef(false)
@@ -368,7 +369,7 @@ export function GuideProvider({ children }: { children: ReactNode }) {
         <div className="guide-voile" />
         <div className="guide-trou" ref={trou} />
         <div className="guide-bulle" role="dialog" aria-modal="true" aria-labelledby="gb-titre" ref={bulle} style={vue ? undefined : { visibility: 'hidden' }}>
-          {vue?.type === 'accueil' && <Accueil profil={profil} mobile={mobile} plusTard={() => { ecrire({ etat: 'reporte' }); g.type = ''; fermer() }} commencer={lancerVisite} />}
+          {vue?.type === 'accueil' && <Accueil profil={profil} mobile={mobile} nominatif={nominatif} plusTard={() => { ecrire({ etat: 'reporte' }); g.type = ''; fermer() }} commencer={lancerVisite} />}
           {vue?.type === 'etape' && (
             <EtapeBulle
               key={`${vue.i}-${vue.liste.length}`}
@@ -390,8 +391,8 @@ export function GuideProvider({ children }: { children: ReactNode }) {
 
 const html = (h: string) => ({ __html: h }) // textes fixes du contenu du guide (gras), jamais de donnée saisie
 
-function Accueil({ profil, mobile, plusTard, commencer }: { profil: 'admin' | 'lecteur'; mobile: boolean; plusTard: () => void; commencer: () => void }) {
-  const l = etapesVisite(mobile)
+function Accueil({ profil, mobile, nominatif, plusTard, commencer }: { profil: 'admin' | 'lecteur'; mobile: boolean; nominatif: boolean; plusTard: () => void; commencer: () => void }) {
+  const l = etapesVisite(mobile, nominatif)
   return (
     <div className="gb-corps">
       <h2 id="gb-titre" tabIndex={-1} aria-describedby="gb-texte">Bienvenue dans Reporting RH</h2>
