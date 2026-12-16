@@ -1143,13 +1143,17 @@
   /* Menu Aide équilibré : largeur resserrée, phrase justifiée, lignes cliquables pleine largeur avec chevron à droite. */
   .deroulant.ga { width: 320px; } /* sans effet en mobile (.mobile .deroulant.notifs, plus précis) */
   .ga-phrase { text-align: justify; hyphens: auto; }
-  .ga li a { grid-template-columns: 1fr auto; column-gap: 12px; }
-  .ga li a > * { grid-column: 1; }
+  .ga li a { grid-template-columns: auto 1fr auto; column-gap: 12px; }
+  .ga li a > :not(.ga-ico) { grid-column: 2; }
+  .ga-ico { display: grid; place-items: center; flex: none; width: 32px; height: 32px; background: var(--surface-sunken); color: var(--navy-2); }
+  .ga li a .ga-ico { grid-row: 1 / span 2; align-self: center; }
+  .ga a:hover .ga-ico { background: var(--paper); color: var(--navy); }
+  .ga .pied a span:not(.ga-ico) { flex: 1; }
   .ga li a::after, .ga .pied a::after { content: '›'; color: var(--muted); font-size: 22px; line-height: 1; transition: transform var(--duree-courte) var(--courbe-sortie); }
-  .ga li a::after { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+  .ga li a::after { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
   .ga li a:hover::after, .ga .pied a:hover::after { transform: translateX(2px); }
   .ga .pied { padding: 0; }
-  .ga .pied a { display: flex; flex: 1; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; text-decoration: none; }
+  .ga .pied a { display: flex; flex: 1; align-items: center; gap: 12px; padding: 10px 16px; text-decoration: none; }
   .ga .pied a:hover { background: var(--surface-hover); }
   @media (prefers-reduced-motion: reduce) { .guide-voile, .guide-trou, .guide-bulle, .gb-points i { transition: none; } .gb-corps { animation: none; } }
 </style>
@@ -3347,11 +3351,11 @@ function menuAide() {
     <div class="dt"><b>Aide</b><small>${PROFILS[S.profil].nom}</small></div>
     ${ECRAN_AIDE[S.ecran] || ici.length ? `<h3 class="ga-sec">Sur cet écran</h3>${ECRAN_AIDE[S.ecran] ? `<p class="ga-phrase">${ECRAN_AIDE[S.ecran]}</p>` : ''}${ici.length ? `<ul>${ici.map(li).join('')}</ul>` : ''}` : ''}
     <h3 class="ga-sec">Visite guidée</h3>
-    <ul>${page.length ? `<li><a href="#" data-guide-page><b>Guide de cette page</b><small>${chap} · ${page.length} étapes · ${dureeVisite(page.length)}</small></a></li>` : ''}
-      <li><a href="#" data-guide-visite><b>Guide complet</b><small>${chapitres(toutes).length} pages · ${n} étapes · ${fait ? `fait le ${m.date}` : 'à faire'}</small></a></li></ul>
+    <ul>${page.length ? `<li><a href="#" data-guide-page><span class="ga-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></span><b>Guide de cette page</b><small>${chap} · ${page.length} étapes · ${dureeVisite(page.length)}</small></a></li>` : ''}
+      <li><a href="#" data-guide-visite><span class="ga-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><b>Guide complet</b><small>${chapitres(toutes).length} pages · ${n} étapes · ${fait ? `fait le ${m.date}` : 'à faire'}</small></a></li></ul>
     ${autres.length ? `<h3 class="ga-sec">Apprendre à faire</h3><ul>${autres.map(li).join('')}</ul>` : ''}
     <h3 class="ga-sec">Besoin d’aide</h3>
-    <div class="pied"><a href="#" data-maquette="Dans l’appli : ouvre un e-mail ${S.profil === 'admin' ? 'au support applicatif' : 'aux administrateurs RH'}, avec l’écran en cours dans l’objet.">${S.profil === 'admin' ? 'Écrire au support' : 'Écrire à un administrateur RH'}</a></div>
+    <div class="pied"><a href="#" data-maquette="Dans l’appli : ouvre un e-mail ${S.profil === 'admin' ? 'au support applicatif' : 'aux administrateurs RH'}, avec l’écran en cours dans l’objet."><span class="ga-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14"/><path d="m3 7 9 6 9-6"/></svg></span><span>${S.profil === 'admin' ? 'Écrire au support' : 'Écrire à un administrateur RH'}</span></a></div>
   </div>`
 }
 

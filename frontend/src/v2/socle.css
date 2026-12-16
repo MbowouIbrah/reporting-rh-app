@@ -449,13 +449,17 @@ html.vt-doux::view-transition-old(*.pop):only-child, html.vt-doux::view-transiti
 /* Menu Aide équilibré : largeur resserrée, phrase justifiée, lignes cliquables pleine largeur avec chevron à droite. */
 .deroulant.ga { width: 320px; } /* sans effet en mobile (.mobile .deroulant.notifs, plus précis) */
 .ga-phrase { text-align: justify; hyphens: auto; }
-.ga li a { grid-template-columns: 1fr auto; column-gap: 12px; }
-.ga li a > * { grid-column: 1; }
+.ga li a { grid-template-columns: auto 1fr auto; column-gap: 12px; }
+.ga li a > :not(.ga-ico) { grid-column: 2; }
+.ga-ico { display: grid; place-items: center; flex: none; width: 32px; height: 32px; background: var(--surface-sunken); color: var(--navy-2); }
+.ga li a .ga-ico { grid-row: 1 / span 2; align-self: center; }
+.ga a:hover .ga-ico { background: var(--paper); color: var(--navy); }
+.ga .pied a span:not(.ga-ico) { flex: 1; }
 .ga li a::after, .ga .pied a::after { content: '›'; color: var(--muted); font-size: 22px; line-height: 1; transition: transform var(--duree-courte) var(--courbe-sortie); }
-.ga li a::after { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.ga li a::after { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
 .ga li a:hover::after, .ga .pied a:hover::after { transform: translateX(2px); }
 .ga .pied { padding: 0; }
-.ga .pied a { display: flex; flex: 1; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; text-decoration: none; }
+.ga .pied a { display: flex; flex: 1; align-items: center; gap: 12px; padding: 10px 16px; text-decoration: none; }
 .ga .pied a:hover { background: var(--surface-hover); }
 
 /* Cas non prévu par la maquette (4 notifications) : longue liste bornée, seule la liste défile ; titre et pied restent visibles. */
