@@ -150,3 +150,12 @@ Retour de l'utilisateur : une bulle par page ne montre pas comment lire la page 
 7. **Repères à la 1re ouverture des pages et tutoriels** : retirés ; à rediscuter une fois les chapitres validés (le moteur et le menu Aide les gèrent encore, listes vides).
 
 
+
+## 11. Portage dans l'appli (étape 6b, 16/12)
+
+- **Existant réutilisé** : contenu et chapitres (`frontend/src/guide/contenu.ts`), placement pur (`placement.ts`), mémoire serveur `guide.visite` (`/auth/preferences/guide.visite`, `EtatGuide`, déjà testée) lue par `usePreference`, navigation douce `naviguerDoux` (`lib/doux.ts`), pastille `.pastille.point` (socle.css).
+- **Ajouté** : `guide/Guide.tsx` (contexte + moteur + calque), `guide/guide.css` (CSS de la maquette l.1108-1143), menu Aide « Visite guidée » (« Guide de cette page », « Guide complet ») et point rouge dans `BarreApp`, montage dans `Coque`.
+- **Options** : (a) moteur en React pur (état → rendu, position par état) : un rendu par image pendant le suivi de la cible ; (b) contenu de bulle en React, position du trou et de la bulle écrite directement dans le style à chaque image (comme la maquette). **Retenu : (b)**, même comportement que la maquette, aucun rendu React par image.
+- **Écarts imposés par l'appli** : calque en `position: fixed` sur la fenêtre (la maquette le pose dans son cadre) ; écran chargé de façon asynchrone : la cible est attendue jusqu'à 4 s, bulle et trou restent en place pendant l'attente, puis l'étape est retirée si la cible n'est pas venue (comme un élément absent dans la maquette) ; étape « Affinez si besoin » sur une barre de filtres repliée : le panneau est déplié le temps de l'étape (classe `apercu`) ; mobile = fenêtre ≤ 720 px (seuil de la maquette).
+- **Hors portage** (retirés au §10) : repères par page, tutoriels.
+- **Recettes automatiques** : `?sansguide` (gardé pour l'onglet, `sessionStorage`) coupe l'accueil automatique.

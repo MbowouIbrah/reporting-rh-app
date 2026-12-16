@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent as ClicReact } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useMarquerLue, useNotifications, useToutLu } from '../api/notifications'
 import { useAuth } from '../auth/AuthContext'
 import { doux, naviguerDoux } from '../lib/doux'
 import { accesAdmin } from '../lib/droits'
 import { ilYa } from '../lib/format'
-import { aideEcran } from '../guide/contenu'
+import { aideEcran, chapitres, dureeVisite, etapesVisite } from '../guide/contenu'
+import { chapitreEcran, useGuide } from '../guide/Guide'
 
 /** Onglets de la barre (maquette, NAV) ; « actif » reconnaît aussi les sous-pages et anciens chemins. */
 const ONGLETS: { to: string; label: string; perm?: string; actif: RegExp }[] = [
@@ -36,6 +37,7 @@ export default function BarreApp() {
   const { data } = useNotifications()
   const marquer = useMarquerLue()
   const toutLu = useToutLu()
+  const guide = useGuide()
   const racine = { get current() { return document.querySelector<HTMLElement>('.app') } }
 
   const admin = accesAdmin(can)
@@ -122,6 +124,14 @@ export default function BarreApp() {
   })
   const ici = encodeURIComponent(pathname + search)
   const phrase = aideEcran(pathname)
+  const toutes = etapesVisite(window.innerWidth <= 720)
+  const page = chapitreEcran(pathname, toutes)
+  const aPointer = guide.lue && !guide.faite
+  const lancer = (e: ClicReact, f: () => void) => {
+    e.preventDefault()
+    setPop(null)
+    f()
+  }
   const aller = (to: string) => {
     setPop(null)
     navigate(to)
@@ -138,8 +148,9 @@ export default function BarreApp() {
           <nav className="nav" aria-label="Rapports">{liens}</nav>
           <div className="compte">
             <div className="ancre">
-              <button type="button" className="icone ga-bouton" aria-label="Aide" title="Aide" aria-expanded={pop === 'aide'} aria-controls="pop-aide" data-pop="aide" onClick={() => basculer('aide')}>
+              <button type="button" className="icone ga-bouton" aria-label={aPointer ? 'Aide : visite guidée à faire' : 'Aide'} title="Aide" aria-expanded={pop === 'aide'} aria-controls="pop-aide" data-pop="aide" onClick={() => basculer('aide')}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.4v.6" /><path d="M12 16.8h.01" /></svg>
+                {aPointer && <span className="pastille point" aria-hidden="true" />}
               </button>
               {pop === 'aide' && (
                 <div className="deroulant notifs ga" id="pop-aide" role="region" aria-label="Aide">
@@ -150,6 +161,23 @@ export default function BarreApp() {
                       <p className="ga-phrase">{phrase}</p>
                     </>
                   )}
+                  <h3 className="ga-sec">Visite guidée</h3>
+                  <ul>
+                    {page && (
+                      <li>
+                        <a href="#" onClick={(e) => lancer(e, () => guide.lancerPage(page.chap))}>
+                          <b>Guide de cette page</b>
+                          <small>{page.chap} · {page.etapes.length} étapes · {dureeVisite(page.etapes.length)}</small>
+                        </a>
+                      </li>
+                    )}
+                    <li>
+                      <a href="#" onClick={(e) => lancer(e, guide.lancerVisite)}>
+                        <b>Guide complet</b>
+                        <small>{chapitres(toutes).length} pages · {toutes.length} étapes · {guide.faite ? `fait le ${guide.date}` : 'à faire'}</small>
+                      </a>
+                    </li>
+                  </ul>
                   <h3 className="ga-sec">Besoin d’aide</h3>
                   <div className="pied">
                     <a href={`mailto:?subject=${encodeURIComponent(`Reporting RH : ${pathname}`)}`}>Écrire à un administrateur RH</a>
