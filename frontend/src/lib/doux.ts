@@ -66,9 +66,13 @@ export function naviguerDoux(sens: SensEcran | '', maj: () => void): Promise<voi
   }
   const h = document.documentElement
   h.classList.add(sens)
-  const vt = document.startViewTransition(() => flushSync(maj))
-  vt.ready.catch(() => {})
   changerNav(navEnCours + 1)
+  // Le nouvel écran finit son travail de montage (effets, mesures) avant la capture : sinon il bloque le début de l'animation.
+  const vt = document.startViewTransition(async () => {
+    flushSync(maj)
+    await new Promise((r) => setTimeout(r, 0))
+  })
+  vt.ready.catch(() => {})
   const fin = () => {
     h.classList.remove(sens)
     changerNav(navEnCours - 1)
@@ -82,6 +86,19 @@ const abonnes = new Set<() => void>()
 function changerNav(n: number) {
   navEnCours = n
   abonnes.forEach((f) => f())
+}
+
+/** Résolue quand aucun changement d'écran animé n'est en cours (tout de suite s'il n'y en a pas). */
+export function apresNavigation(): Promise<void> {
+  if (navEnCours === 0) return Promise.resolve()
+  return new Promise((r) => {
+    const f = () => {
+      if (navEnCours > 0) return
+      abonnes.delete(f)
+      r()
+    }
+    abonnes.add(f)
+  })
 }
 
 /** Vrai pendant un changement d'écran animé. */

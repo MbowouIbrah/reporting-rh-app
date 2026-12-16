@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from '../api/client'
 import { useMonId } from '../auth/AuthContext'
+import { apresNavigation } from './doux'
 
 /** Réglage d'affichage propre à chaque utilisateur (ex. `groupes.evolution`). Le serveur le garde
  *  (`/auth/preferences/<nom>`, suivi sur tous les postes) ; le navigateur en garde une copie
@@ -115,6 +116,11 @@ export function usePreference<T>(nom: string, lire: Lire<T>, defaut: T): [T, (v:
     let fini = false
     modifie.current = false
     api<{ valeur?: unknown }>(`/auth/preferences/${nom}`)
+      // réponse arrivée pendant un changement d'écran animé : traitée à la fin, sans redessin au milieu
+      .then(async (rep) => {
+        await apresNavigation()
+        return rep
+      })
       .then((rep) => {
         if (!fini) setLue(cle)
         if (fini || modifie.current) return // changé entre-temps : le réglage de l'écran prime
@@ -129,7 +135,8 @@ export function usePreference<T>(nom: string, lire: Lire<T>, defaut: T): [T, (v:
           const v = lec(rep.valeur)
           if (v === null) return
           ecrirePref(cle, v, def)
-          setEtat({ cle, valeur: v })
+          // même valeur : pas de redessin
+          setEtat((e) => (e.cle === cle && JSON.stringify(e.valeur) === JSON.stringify(v) ? e : { cle, valeur: v }))
         }
       })
       .catch(() => {
