@@ -9,7 +9,7 @@ import { Manque } from '../../v2/CarteKpi'
 import EnteteEcran from '../../v2/EnteteEcran'
 import FiltresV2 from '../../v2/filtres/FiltresV2'
 import LienDoux from '../../v2/LienDoux'
-import Progressif, { Val } from '../../v2/Progressif'
+import Progressif, { CONTEXTE_VT, Val } from '../../v2/Progressif'
 import { texteCharge } from '../../v2/useChargement'
 import ZoneDefilante from '../../v2/ZoneDefilante'
 import './charges.css'
@@ -104,7 +104,7 @@ export default function Axe() {
             {c.id === 'act'
               ? (
                 <>
-                  <p className="contexte">{phrase}{charge}</p>
+                  <p className="contexte" style={CONTEXTE_VT}>{phrase}{charge}</p>
                   <TableauActivite d={d} a={libA} b={cmpLib} />
                 </>
               )

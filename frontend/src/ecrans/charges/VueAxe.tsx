@@ -7,6 +7,7 @@ import type { Charges } from '../../api/types'
 import { useLignesFigees } from '../../hooks/useLignesFigees'
 import { NB, NOM_AXE, PREMIER_LIBELLE, type Noeud, abr, bas, chemin, ent, mt, noeud, num, partR, pcServeur, signeEnt } from '../../lib/charges'
 import { libelleTexte } from '../../lib/periode'
+import { CONTEXTE_VT } from '../../v2/Progressif'
 import { CBud, CEff, CVar, Num } from './Cellules'
 import ListePersonnes from './ListePersonnes'
 
@@ -98,7 +99,7 @@ export default function VueAxe(p: Props) {
     <div className="vue-appli">
       <section className={`page-ecran rapport-excel charges-excel${calme ? ' calme' : ''}`}>
         <h2 className="sr-only" id="axe-titre" tabIndex={-1}>{nom}</h2>
-        <p className="periode-titre">{titre}</p>
+        <p className="periode-titre" style={CONTEXTE_VT}>{titre}</p>
         {corps}
         {pied}
       </section>
