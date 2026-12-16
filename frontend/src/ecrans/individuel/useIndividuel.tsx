@@ -27,7 +27,7 @@ export function useIndividuel() {
     enabled: !!ff,
     placeholderData: keepPreviousData,
   })
-  const chargement = useChargement(!ff || q.isFetching, !!q.data)
+  const chargement = useChargement((!ff && !f.vide) || q.isFetching, !!q.data)
   const d: IndividuelTous | undefined = q.data
 
   // Période et comparaison : celles servies, sinon celles choisies.

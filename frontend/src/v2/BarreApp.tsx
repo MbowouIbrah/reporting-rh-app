@@ -235,7 +235,7 @@ export default function BarreApp() {
                     >
                       Tout marquer comme lu
                     </a>
-                    <Link to="/preferences" onClick={() => setPop(null)}>Préférences d'envoi</Link>
+                    <Link to="/preferences" onClick={() => setPop(null)}>Préférences d’envoi</Link>
                   </div>
                 </div>
               )}

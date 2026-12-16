@@ -89,7 +89,7 @@ export function useCharges() {
     enabled: !!f.filtres,
     placeholderData: keepPreviousData,
   })
-  const chargement = useChargement(!f.filtres || q.isFetching, !!q.data)
+  const chargement = useChargement((!f.filtres && !f.vide) || q.isFetching, !!q.data)
   const d: Charges | undefined = q.data
 
   // Période et comparaison : celles servies, sinon celles choisies.

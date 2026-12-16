@@ -22,7 +22,7 @@ export function useBudget() {
     enabled: !!base,
     placeholderData: keepPreviousData,
   })
-  const chargement = useChargement(!base || ann.isFetching, !!ann.data)
+  const chargement = useChargement((!base && !f.vide) || ann.isFetching, !!ann.data)
   const a: Annuel | undefined = ann.data
   const peutCa = usePeut('marge:read')
 

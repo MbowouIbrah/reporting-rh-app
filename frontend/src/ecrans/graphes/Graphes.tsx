@@ -139,7 +139,7 @@ export default function Graphes() {
     enabled: !!f.filtres,
     placeholderData: keepPreviousData,
   })
-  const chargement = useChargement(!f.filtres || ann.isFetching, !!ann.data)
+  const chargement = useChargement((!f.filtres && !f.vide) || ann.isFetching, !!ann.data)
   const att = chargement.attente
 
   const contrats = ann.data?.d_contrat.effectifs.map((c) => c.contrat) ?? []

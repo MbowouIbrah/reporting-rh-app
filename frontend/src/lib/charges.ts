@@ -190,7 +190,7 @@ export function rangsContrat(contrats: EffectifContrat[], comparee: boolean): Ra
       val: ent(x.n),
       e: comparee && x.n1 ? pcServeur(x.var_pct) : null,
       motif: 'poids' as Motif,
-      titre: `${x.libelle}${SIGLES[x.libelle] ? ` (${SIGLES[x.libelle]})` : ''} : ${x.n} personnes, ${part(pcServeur(x.part) ?? 0)} de l'effectif${
+      titre: `${x.libelle}${SIGLES[x.libelle] ? ` (${SIGLES[x.libelle]})` : ''} : ${x.n} personnes, ${part(pcServeur(x.part) ?? 0)} de l’effectif${
         comparee && x.entrees != null ? `, ${x.entrees} entrées, ${x.sorties ?? 0} sorties` : ''
       }`,
     }))
@@ -224,7 +224,7 @@ export function rangsActivite(lignes: LigneActivite[]): Rang[] {
       e: val1 == null ? null : pcServeur(l.var_pct),
       evTxt: pr && val1 != null ? pts(pcServeur(l.var)) : undefined,
       motif: 'poids',
-      titre: `${nom} : ${fmt(val)}${o ? `, objectif ${fmt(o)} (${real == null ? '—' : Math.round(real)}${NB}% atteint)` : ", pas d'objectif"}`,
+      titre: `${nom} : ${fmt(val)}${o ? `, objectif ${fmt(o)} (${real == null ? '—' : Math.round(real)}${NB}% atteint)` : ', pas d’objectif'}`,
     })
   }
   return choisir3(tous, (x) => x.e)
