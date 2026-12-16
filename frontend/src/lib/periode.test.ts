@@ -8,10 +8,10 @@ const OCT_26 = indice(2026, 10)
 const JANV_23 = indice(2023, 1)
 
 test('libellés abrégés comme le calendrier', () => {
-  expect(libelle(mois(OCT_26))).toBe('Oct. 2026')
-  expect(libelle(plage(indice(2025, 1), indice(2025, 12)))).toBe('Janv. → déc. 2025')
-  expect(libelle(plage(indice(2026, 1), OCT_26, OCT_26))).toBe('Janv. → oct. 2026')
-  expect(libelle(plage(indice(2025, 4), indice(2026, 3)))).toBe('Avr. 2025 → mars 2026')
+  expect(libelle(mois(OCT_26))).toBe('oct. 2026')
+  expect(libelle(plage(indice(2025, 1), indice(2025, 12)))).toBe('janv. 2025 → déc. 2025')
+  expect(libelle(plage(indice(2026, 1), OCT_26, OCT_26))).toBe('janv. 2026 → oct. 2026')
+  expect(libelle(plage(indice(2025, 4), indice(2026, 3)))).toBe('avr. 2025 → mars 2026')
 })
 
 test('année : janvier à décembre, ou janvier au dernier mois disponible', () => {
@@ -27,10 +27,10 @@ test('année : janvier à décembre, ou janvier au dernier mois disponible', () 
 test('comparaison par défaut : mois d\'avant, ou mêmes mois un an avant', () => {
   expect(defautCmp(mois(OCT_26))).toEqual(mois(indice(2026, 9)))
   expect(defautCmp(mois(indice(2026, 1)))).toEqual(mois(indice(2025, 12)))
-  expect(libelle(defautCmp(plage(indice(2026, 1), OCT_26, OCT_26)))).toBe('Janv. → oct. 2025')
-  expect(libelle(defautCmp(plage(indice(2025, 4), indice(2026, 3))))).toBe('Avr. 2024 → mars 2025')
+  expect(libelle(defautCmp(plage(indice(2026, 1), OCT_26, OCT_26)))).toBe('janv. 2025 → oct. 2025')
+  expect(libelle(defautCmp(plage(indice(2025, 4), indice(2026, 3))))).toBe('avr. 2024 → mars 2025')
   // plus de 12 mois : mêmes mois décalés d'années entières, sans chevauchement
-  expect(libelle(defautCmp(plage(indice(2025, 1), indice(2026, 2))))).toBe('Janv. 2023 → févr. 2024')
+  expect(libelle(defautCmp(plage(indice(2025, 1), indice(2026, 2))))).toBe('janv. 2023 → févr. 2024')
 })
 
 test('clics sur les mois : sélection, plage, désélection', () => {
@@ -120,7 +120,7 @@ test('ancienne clé de comparaison de la page Mensuel : le mois comparé', () =>
 
 test('libellé d’une période écrite AAAA-MM, avec mois abrégés', async () => {
   const { libelleTexte } = await import('./periode')
-  expect(libelleTexte('2026-01', '2026-01')).toBe('Janv. 2026')
-  expect(libelleTexte('2025-01', '2025-03')).toBe('Janv. → mars 2025')
+  expect(libelleTexte('2026-01', '2026-01')).toBe('janv. 2026')
+  expect(libelleTexte('2025-01', '2025-03')).toBe('janv. 2025 → mars 2025')
   expect(libelleTexte(undefined, undefined)).toBe('')
 })

@@ -3,7 +3,7 @@ import type { DimComparee } from '../../api/rapports'
 import { valeurs, type useFiltres } from '../../hooks/useFiltres'
 import { doux } from '../../lib/doux'
 import type { ClePartagee } from '../../lib/filtresPartages'
-import { indice, libelle, longueur, mois as moisSel, texteMois, anneeDe, moisDe, versTexte } from '../../lib/periode'
+import { indice, libelle, libelleExercicePeriode, longueur, mois as moisSel, texteMois, anneeDe, moisDe, versTexte } from '../../lib/periode'
 import { usePreference } from '../../lib/preference'
 import MenuEmploye, { nomSalarie, type Salarie } from './MenuEmploye'
 import MenuMulti, { type Comparer, type ModeListe } from './MenuMulti'
@@ -26,6 +26,9 @@ interface Props {
   avecProfil?: boolean
   /** Pas de « Comparer à » (maquette : `pp.cmp === null`). */
   sansComparaison?: boolean
+  /** Écran annuel (Graphes) : période et comparaison affichées en années, comparaison fixée à l'année d'avant
+   *  (maquette `E.graphes`, audit 13/12 point 10). */
+  parAnnee?: boolean
   /** Chiffres de l'écran affichés (chargement fini) : le signal sur « Afficher les filtres » attend ce moment. */
   pret?: boolean
 }
@@ -60,7 +63,7 @@ const DELAI_SIGNAL = 600
 const DUREE_SIGNAL = 1200
 
 /** Barre de filtres v2 (maquette, filtresHtml() l.1325, CSS l.161-210) branchée sur `useFiltres`. */
-export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, pret = true }: Props) {
+export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, parAnnee, pret = true }: Props) {
   const { filtres, set: onChange, partage, periode, cmpDim } = f
   const [replie, setReplie] = useState(lireRepli)
   const [ouvertMobile, setOuvertMobile] = useState(false)
@@ -174,7 +177,7 @@ export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, pr
     : null
   const temps = periode ? (
     <>
-      <Puce libelle="Période" valeur={libelle(periode.sel)} menu="dialog">
+      <Puce libelle="Période" valeur={parAnnee ? libelleExercicePeriode(periode.sel) : libelle(periode.sel)} menu="dialog">
         {(fermer) => (
           <MenuPeriode valeur={periode.sel} min={periode.min} max={periode.max} fermer={fermer}
             onChange={(s) => onChange({ periode: versTexte(s), comparee: undefined })} />
@@ -183,7 +186,8 @@ export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, pr
       {!sansComparaison && (
         <>
           <span className="fz-fl" aria-hidden="true">↔</span>
-          <Puce libelle="Comparer à" valeur={selectionB ? `Sélection B : ${selectionB}` : libelle(periode.cmp)} menu="dialog" desactivee={!!selectionB}>
+          <Puce libelle="Comparer à" valeur={selectionB ? `Sélection B : ${selectionB}` : parAnnee ? libelleExercicePeriode(periode.sel, -1) : libelle(periode.cmp)}
+            menu="dialog" desactivee={!!selectionB || parAnnee}>
             {(fermer) => (
               <MenuPeriode valeur={periode.cmp} min={periode.min} max={periode.max} fermer={fermer}
                 longueur={longueur(periode.sel)} modele={periode.sel} onChange={(s) => onChange({ comparee: versTexte(s) })} />

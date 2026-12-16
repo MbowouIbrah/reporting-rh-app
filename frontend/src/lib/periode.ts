@@ -23,8 +23,7 @@ export const moisDe = (i: number) => (i % 12) + 1
 export const MOIS_GRILLE = MOIS_COURTS
 
 const nomMois = (i: number) => MOIS_COURTS[moisDe(i) - 1].toLowerCase()
-const cap = (t: string) => t[0].toUpperCase() + t.slice(1)
-const nom = (i: number) => `${cap(nomMois(i))} ${anneeDe(i)}`
+const nom = (i: number) => `${nomMois(i)} ${anneeDe(i)}`
 
 export const mois = (i: number): Sel => ({ type: 'mois', d: i, f: i })
 
@@ -44,11 +43,9 @@ export const anneeEntiere = (Y: number, min: number, max: number) =>
 /** Nombre de mois de la période. */
 export const longueur = (s: Sel) => s.f - s.d + 1
 
-/** Libellé abrégé : « Oct. 2026 », « Janv. → déc. 2025 », « Avr. 2025 → mars 2026 ». */
+/** Libellé abrégé (maquette, `plage` l.1532) : « oct. 2026 », « janv. 2025 → déc. 2025 ». */
 export function libelle(s: Sel) {
-  if (s.d === s.f) return nom(s.d)
-  if (anneeDe(s.d) === anneeDe(s.f)) return `${cap(nomMois(s.d))} → ${nomMois(s.f)} ${anneeDe(s.f)}`
-  return `${nom(s.d)} → ${nomMois(s.f)} ${anneeDe(s.f)}`
+  return s.d === s.f ? nom(s.d) : `${nom(s.d)} → ${nom(s.f)}`
 }
 
 /** Comparaison par défaut : le mois d'avant, ou les mêmes mois décalés du nombre d'années entières
