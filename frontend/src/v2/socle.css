@@ -296,12 +296,10 @@ table.dense tr.groupe td { background: var(--paper-3); font-weight: 600; color: 
 table.dense tr.hors td { color: var(--muted); }
 table.dense tr.courant td { font-weight: 600; }
 table.dense tr.courant td:first-child { box-shadow: inset 3px 0 0 var(--navy); }
-table.dense tfoot td { background: var(--rapport-total); font-weight: 600; color: var(--navy); border-top: 2px solid var(--navy); }
+table.dense tfoot td { background: var(--rapport-total); font-weight: 600; color: var(--navy); border-top: 1px solid var(--rule-strong); } table.dense tfoot td:first-child, table.dense tfoot th[scope="row"], table.dense tbody.pied th[scope="row"] { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em; } /* libellés de total : petites majuscules */
 table.dense tfoot tr + tr td { border-top: 0; background: var(--paper); font-weight: 500; }
 /* Suivi mensuel (maquette l.335-346) : bloc de synthèse sur fond bleu, sans trait marine ; N-1 en retrait ; évolution en étiquettes */
 table.suivi-mois tfoot td, table.suivi-mois tfoot tr + tr td { background: var(--rapport-total); }
-table.suivi-mois tfoot tr:first-child td { border-top: 1px solid var(--rule-strong); }
-table.suivi-mois tfoot td:first-child { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
 table.suivi-mois tfoot tr.cmp td { color: var(--navy-3); font-weight: 400; } /* gris trop pâle sur fond bleu (contraste < 4,5) */
 table.suivi-mois tfoot tr.cmp td:first-child { font-weight: 600; }
 table.suivi-mois tfoot tr.evol td { border-top: 1px solid var(--rule-strong); }

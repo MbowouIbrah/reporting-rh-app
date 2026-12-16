@@ -330,12 +330,10 @@
   table.dense tr.hors td { color: var(--muted); }
   table.dense tr.courant td { font-weight: 600; }
   table.dense tr.courant td:first-child { box-shadow: inset 3px 0 0 var(--navy); }
-  table.dense tfoot td { background: var(--rapport-total); font-weight: 600; color: var(--navy); border-top: 2px solid var(--navy); }
+  table.dense tfoot td { background: var(--rapport-total); font-weight: 600; color: var(--navy); border-top: 1px solid var(--rule-strong); } table.dense tfoot td:first-child, table.dense tfoot th[scope="row"], table.dense tbody.pied th[scope="row"] { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em; } /* libellés de total : petites majuscules */
   table.dense tfoot tr + tr td { border-top: 0; background: var(--paper); font-weight: 500; }
   /* Suivi mensuel : bloc de synthèse sur fond bleu, sans trait marine ; N-1 en retrait ; évolution en étiquettes */
   table.suivi-mois tfoot td, table.suivi-mois tfoot tr + tr td { background: var(--rapport-total); }
-  table.suivi-mois tfoot tr:first-child td { border-top: 1px solid var(--rule-strong); }
-  table.suivi-mois tfoot td:first-child { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
   table.suivi-mois tfoot tr.cmp td { color: var(--navy-3); font-weight: 400; } /* gris trop pâle sur fond bleu (contraste < 4,5) */
   table.suivi-mois tfoot tr.cmp td:first-child { font-weight: 600; }
   table.suivi-mois tfoot tr.evol td { border-top: 1px solid var(--rule-strong); }
@@ -580,7 +578,7 @@
   .indiv table.dense :is(tr.ouverte, tbody.pied tr) td.hors { color: var(--navy-2); } /* gris trop pâle sur fond teinté (contraste < 4,5) */
   .indiv table.dense td.courant { font-weight: 600; }
   .indiv table.dense .tot { box-shadow: inset 1px 0 0 var(--rule-strong); }
-  .indiv table.dense tfoot th[scope="row"] { background: var(--rapport-total); border-top: 2px solid var(--navy); font-weight: 600; }
+  .indiv table.dense tfoot th[scope="row"] { background: var(--rapport-total); border-top: 1px solid var(--rule-strong); font-weight: 600; }
   .indiv table.dense tfoot tr + tr th[scope="row"] { border-top: 0; background: var(--paper); font-weight: 500; }
   .indiv table.dense th small { font-weight: 400; color: var(--muted); }
   .indiv .nom-l { display: flex; align-items: center; gap: 4px; }
@@ -913,9 +911,9 @@
   .vue-appli .rapport-excel .panneau table.dense tbody.pied { background: var(--surface); }
   .vue-appli .rapport-excel .panneau table.dense tbody.pied.pied.pied > tr > * { padding-block: 8px; }
   .vue-appli .rapport-excel .panneau table.dense :is(tbody.pied, tbody.pied + tbody) > tr > * { box-shadow: none; border-top: 0px !important; border-bottom: 0px !important; border-inline: 0px !important; }
-  .vue-appli .rapport-excel .panneau table.dense tbody.pied > tr:first-child > * { box-shadow: inset 0 2px 0 var(--brun); }
-  .vue-appli .rapport-excel .panneau table.dense tbody.pied:last-child > tr:last-child > * { box-shadow: inset 0 -2px 0 var(--brun); }
-  .vue-appli .rapport-excel .panneau table.dense tbody.pied:last-child > tr:only-child > * { box-shadow: inset 0 2px 0 var(--brun), inset 0 -2px 0 var(--brun); }
+  .vue-appli .rapport-excel .panneau table.dense tbody.pied > tr:first-child > * { box-shadow: inset 0 1px 0 var(--rule-strong); }
+  .vue-appli .rapport-excel .panneau table.dense tbody.pied:last-child > tr:last-child:not(:first-child) > * { box-shadow: none; }
+  .vue-appli .rapport-excel .panneau table.dense tbody.pied:last-child > tr:only-child > * { box-shadow: inset 0 1px 0 var(--rule-strong); }
   @media (min-width: 1360px) { .vue-appli .rapport-excel .panneau table.dense { font-size: var(--fs-sm); } }
   @media (min-width: 1360px) { .vue-appli .rapport-excel .panneau table.dense th, .vue-appli .rapport-excel .panneau table.dense td { padding-block: 4px; line-height: 1.3; height: 28px; box-sizing: border-box; } }
   @media (min-width: 1360px) { .vue-appli .rapport-excel .panneau table.dense thead th { position: sticky; top: 0px; z-index: 2; padding-block: 6px; height: 32px; font-size: var(--fs-xs); } }
@@ -938,7 +936,7 @@
   .vue-appli .charges-corps > .panneau { flex: 0 0 auto; }
   .vue-appli .charges-corps .panneau-corps { overflow: visible; }
   .vue-appli .charges-corps table.dense { width: 100%; }
-  .vue-appli .charges-corps table.dense tr.total :is(th, td) { background: var(--rapport-total); font-weight: var(--fw-bold); }
+  .vue-appli .charges-corps table.dense tr.total :is(th, td) { background: var(--rapport-total); font-weight: var(--fw-bold); } .vue-appli .charges-corps .panneau table.dense tbody.pied > tr:not(.total) > * { background: var(--rapport-total); color: var(--navy-3); } /* 2e ligne du pied dans le bloc bleu, en retrait */
   .vue-appli .charges-corps .panneau table.dense :is(th, td) { border-inline: 0px; }
   .vue-appli .charges-corps table.dense th:first-child { width: 34%; }
   .vue-appli .charges-corps .panneau-corps > table.dense > thead th { position: sticky; top: 0px; z-index: 4; background: var(--surface); color: var(--navy); border-bottom: 2px solid var(--navy); }

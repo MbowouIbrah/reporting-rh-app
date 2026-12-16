@@ -29,7 +29,7 @@
 .indiv table.dense :is(tr.ouverte, tbody.pied tr) td.hors { color: var(--navy-2); } /* gris trop pâle sur fond teinté (contraste < 4,5) */
 .indiv table.dense td.courant { font-weight: 600; }
 .indiv table.dense .tot { box-shadow: inset 1px 0 0 var(--rule-strong); }
-.indiv table.dense tfoot th[scope="row"] { background: var(--rapport-total); border-top: 2px solid var(--navy); font-weight: 600; }
+.indiv table.dense tfoot th[scope="row"] { background: var(--rapport-total); border-top: 1px solid var(--rule-strong); font-weight: 600; }
 .indiv table.dense tfoot tr + tr th[scope="row"] { border-top: 0; background: var(--paper); font-weight: 500; }
 .indiv table.dense th small { font-weight: 400; color: var(--muted); }
 .indiv .nom-l { display: flex; align-items: center; gap: 4px; }
