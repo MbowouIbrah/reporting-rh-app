@@ -119,6 +119,11 @@ test('guide de la page : étapes du chapitre, filtres repliés montrés, flèche
   expect(document.querySelector('.fz')?.classList.contains('apercu')).toBe(false)
   fireEvent.keyDown(document, { key: 'ArrowLeft' })
   await waitFor(() => expect(titre()).toContain('Affinez si besoin'))
+  fireEvent.keyDown(document, { key: 'ArrowRight' })
+  await waitFor(() => expect(titre()).toContain('Repérez ce qui bouge'))
+  fireEvent.keyDown(document, { key: 'ArrowRight' })
+  await waitFor(() => expect(titre()).toContain('Vérifiez mois par mois'))
+  expect(screen.getByRole('button', { name: 'Compris' })).toBeInTheDocument() // guide d'une page : « Compris » à la fin (maquette)
 
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(couche().classList.contains('vu')).toBe(false)

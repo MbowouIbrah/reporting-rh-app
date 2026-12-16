@@ -375,6 +375,7 @@ export function GuideProvider({ children }: { children: ReactNode }) {
               liste={vue.liste}
               i={vue.i}
               mobile={mobile}
+              fin={g.type === 'chapitre' ? 'Compris' : 'Terminer'}
               passer={fermer}
               precedent={() => void allerEtape(g.i - 1, -1)}
               suivant={() => void allerEtape(g.i + 1, 1)}
@@ -404,8 +405,8 @@ function Accueil({ profil, mobile, plusTard, commencer }: { profil: 'admin' | 'l
   )
 }
 
-function EtapeBulle({ liste, i, mobile, passer, precedent, suivant }: {
-  liste: Etape[]; i: number; mobile: boolean; passer: () => void; precedent: () => void; suivant: () => void
+function EtapeBulle({ liste, i, mobile, fin, passer, precedent, suivant }: {
+  liste: Etape[]; i: number; mobile: boolean; fin: string; passer: () => void; precedent: () => void; suivant: () => void
 }) {
   const e = liste[i]!
   const ch = chapitres(liste)
@@ -440,7 +441,7 @@ function EtapeBulle({ liste, i, mobile, passer, precedent, suivant }: {
       )}
       <div className="gb-actions">
         {i > 0 && <button type="button" className="btn compact" onClick={precedent}>Précédent</button>}
-        <button type="button" className="btn principal compact" onClick={suivant}>{i === liste.length - 1 ? 'Terminer' : 'Suivant'}</button>
+        <button type="button" className="btn principal compact" onClick={suivant}>{i === liste.length - 1 ? fin : 'Suivant'}</button>
       </div>
     </div>
   )

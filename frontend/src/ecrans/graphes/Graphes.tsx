@@ -260,7 +260,7 @@ export default function Graphes() {
         actions={(
           <>
             <Bouton compact disabled title="Panneau des groupes personnalisés : à venir">Personnaliser…</Bouton>
-            <button ref={boutonExport} type="button" className="btn compact" aria-pressed={!!coches} onClick={() => (coches ? quitterExport() : (setCoches([]), setExportEtat('')))}>Exporter</button>
+            <button ref={boutonExport} type="button" className="btn compact" data-exporter aria-pressed={!!coches} onClick={() => (coches ? quitterExport() : (setCoches([]), setExportEtat('')))}>Exporter</button>
           </>
         )}
         bas={f.filtres ? <FiltresV2 f={f} salaries={f.garderSalaries(salaries)} avecProfil pret={!att} /> : undefined}
