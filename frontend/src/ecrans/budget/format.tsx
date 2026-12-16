@@ -13,12 +13,13 @@ export const signe = (t: string) => (t.startsWith('-') ? `−${t.slice(1)}` : /^
 
 const NF1 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 
-/** Évolution en % (ratio du serveur) avec sa flèche : ▲ hausse, ▼ baisse, ■ stable ; neutre en comparaison de sélections. */
-export function Variation({ v, neutre = false }: { v: Valeur | undefined; neutre?: boolean }) {
+/** Évolution en % (ratio du serveur) avec sa flèche : ▲ hausse, ▼ baisse, ■ stable ; neutre en comparaison de sélections.
+ *  `pt` : écart de deux taux (fractions), affiché en points. */
+export function Variation({ v, neutre = false, pt = false }: { v: Valeur | undefined; neutre?: boolean; pt?: boolean }) {
   if (vide(v)) return <>—</>
   const r = Math.round(Number(v) * 1000) / 10
   const sens = r > 0 ? 'hausse' : r < 0 ? 'baisse' : 'stable'
-  const t = `${r > 0 ? '+' : r < 0 ? '−' : ''}${NF1.format(Math.abs(r)).replace(/ | /g, SEP)}${SEP}%`
+  const t = `${r > 0 ? '+' : r < 0 ? '−' : ''}${NF1.format(Math.abs(r)).replace(/ | /g, SEP)}${SEP}${pt ? 'pt' : '%'}`
   return (
     <span className={`var ${neutre ? 'stable' : sens}`}>
       <span className="ic">{r > 0 ? '▲' : r < 0 ? '▼' : '■'}</span>

@@ -1,4 +1,4 @@
-// Écran Budget réalisé (maquette, E.budget l.1518, cartesBudget() l.1468, suivi() l.1453) : cartes KPI en grille de paires,
+// Écran Budget réalisé (maquette, E.budget l.1536, cartesBudget() l.1486, suivi() l.1467) : cartes KPI en grille de paires,
 // puis suivi mensuel (mois du cadre, mois hors période grisés, totaux de la période et de la période comparée, évolution).
 import type { ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
@@ -58,9 +58,15 @@ export default function Budget() {
     ...(avecCa ? [fcfa(a.ca_cumul?.m1), fcfa(a.lignes_ca_marge?.marge.m1), vide(a.taux_marge_cmp) ? '—' : pct(a.taux_marge_cmp)] : []),
     fcfa(a.cumul_ytd.m1), fcfa(a.commissions_cumul.m1), fcfa(a.primes_cumul.m1), fcfa(a.frais_mission?.m1), fcfa(a.logement_cumul?.m1),
   ] : []
+  // Vert / rouge seulement pour CA, marge et % marge (sens clair) ; charges neutres, avec la flèche.
+  const ecartTaux = vide(a?.taux_marge_ytd) || vide(a?.taux_marge_cmp) ? null : String(Number(a?.taux_marge_ytd) - Number(a?.taux_marge_cmp))
   const evol: ReactNode[] = a ? [
-    ...(avecCa ? [<Variation key="ca" v={a.ca_cumul?.var_pct} neutre={!!sel} />, <Variation key="marge" v={a.lignes_ca_marge?.marge.var_pct} neutre={!!sel} />, '—'] : []),
-    ...[a.cumul_ytd, a.commissions_cumul, a.primes_cumul, a.frais_mission, a.logement_cumul].map((c, i) => <Variation key={i} v={c?.var_pct} neutre={!!sel} />),
+    ...(avecCa ? [
+      <Variation key="ca" v={a.ca_cumul?.var_pct} neutre={!!sel} />,
+      <Variation key="marge" v={a.lignes_ca_marge?.marge.var_pct} neutre={!!sel} />,
+      <Variation key="taux" v={ecartTaux} pt neutre={!!sel} />,
+    ] : []),
+    ...[a.cumul_ytd, a.commissions_cumul, a.primes_cumul, a.frais_mission, a.logement_cumul].map((c, i) => <Variation key={i} v={c?.var_pct} neutre />),
   ] : []
   const k = montres.length
   const cellules = (vals: ReactNode[], r: number) => vals.map((x, i) => <td key={i} className="n"><Val ms={finCartes + r * 50}>{x}</Val></td>)
@@ -93,7 +99,7 @@ export default function Budget() {
           </h2>
           <ZoneDefilante nom="Suivi mensuel">
             <div className="defile">
-              <table className="dense">
+              <table className="dense suivi-mois">
                 <thead>
                   <tr>
                     <th>Mois</th>
@@ -117,8 +123,8 @@ export default function Budget() {
                 {a && (
                   <tfoot>
                     <tr><td>Total {libA}{partiel && <> <em className="partiel">partiel</em></>}</td>{cellules(total, k)}</tr>
-                    <tr><td>Total {cmpLib}</td>{cellules(totalCmp, k + 1)}</tr>
-                    <tr><td>{sel ? 'Écart' : 'Évolution'}</td>{cellules(evol, k + 2)}</tr>
+                    <tr className="cmp"><td>Total {cmpLib}</td>{cellules(totalCmp, k + 1)}</tr>
+                    <tr className="evol"><td>{sel ? 'Écart' : 'Évolution'}<small>{libA} vs {cmpLib}</small></td>{cellules(evol, k + 2)}</tr>
                   </tfoot>
                 )}
               </table>

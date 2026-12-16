@@ -298,6 +298,18 @@ table.dense tr.courant td { font-weight: 600; }
 table.dense tr.courant td:first-child { box-shadow: inset 3px 0 0 var(--navy); }
 table.dense tfoot td { background: var(--rapport-total); font-weight: 600; color: var(--navy); border-top: 2px solid var(--navy); }
 table.dense tfoot tr + tr td { border-top: 0; background: var(--paper); font-weight: 500; }
+/* Suivi mensuel (maquette l.335-346) : bloc de synthèse sur fond bleu, sans trait marine ; N-1 en retrait ; évolution en étiquettes */
+table.suivi-mois tfoot td, table.suivi-mois tfoot tr + tr td { background: var(--rapport-total); }
+table.suivi-mois tfoot tr:first-child td { border-top: 1px solid var(--rule-strong); }
+table.suivi-mois tfoot td:first-child { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+table.suivi-mois tfoot tr.cmp td { color: var(--navy-3); font-weight: 400; } /* gris trop pâle sur fond bleu (contraste < 4,5) */
+table.suivi-mois tfoot tr.cmp td:first-child { font-weight: 600; }
+table.suivi-mois tfoot tr.evol td { border-top: 1px solid var(--rule-strong); }
+table.suivi-mois tfoot tr.evol td:first-child { color: var(--navy); }
+table.suivi-mois tfoot tr.evol small { display: block; font-size: var(--fs-xs); font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); }
+table.suivi-mois tfoot tr.evol .var { padding: 2px 8px; font-weight: 600; background: var(--paper); color: var(--navy-3); }
+table.suivi-mois tfoot tr.evol .var.hausse { background: var(--success-soft); color: var(--success); }
+table.suivi-mois tfoot tr.evol .var.baisse { background: var(--error-soft); color: var(--error); }
 table.dense td.act { text-align: right; width: 1%; }
 table.dense tbody tr.choisi td { background: var(--info-soft); }
 table.dense tr.choisi .t-neutre { color: var(--navy-3); }
@@ -319,6 +331,7 @@ table.dense td.unite { color: var(--muted); }
 .mobile .zd-x > .defile tfoot td:first-child { z-index: 2; }
 .mobile table.dense tfoot td:first-child { background: var(--rapport-total); }
 .mobile table.dense tfoot tr + tr td:first-child { background: var(--paper); }
+.mobile table.suivi-mois tfoot tr + tr td:first-child { background: var(--rapport-total); }
 .barre-part { display: inline-block; height: 8px; background: var(--navy-3); vertical-align: middle; margin-right: 8px; }
 
 /* Badge : même statut = même couleur */

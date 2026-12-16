@@ -332,6 +332,18 @@
   table.dense tr.courant td:first-child { box-shadow: inset 3px 0 0 var(--navy); }
   table.dense tfoot td { background: var(--rapport-total); font-weight: 600; color: var(--navy); border-top: 2px solid var(--navy); }
   table.dense tfoot tr + tr td { border-top: 0; background: var(--paper); font-weight: 500; }
+  /* Suivi mensuel : bloc de synthèse sur fond bleu, sans trait marine ; N-1 en retrait ; évolution en étiquettes */
+  table.suivi-mois tfoot td, table.suivi-mois tfoot tr + tr td { background: var(--rapport-total); }
+  table.suivi-mois tfoot tr:first-child td { border-top: 1px solid var(--rule-strong); }
+  table.suivi-mois tfoot td:first-child { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+  table.suivi-mois tfoot tr.cmp td { color: var(--navy-3); font-weight: 400; } /* gris trop pâle sur fond bleu (contraste < 4,5) */
+  table.suivi-mois tfoot tr.cmp td:first-child { font-weight: 600; }
+  table.suivi-mois tfoot tr.evol td { border-top: 1px solid var(--rule-strong); }
+  table.suivi-mois tfoot tr.evol td:first-child { color: var(--navy); }
+  table.suivi-mois tfoot tr.evol small { display: block; font-size: var(--fs-xs); font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); }
+  table.suivi-mois tfoot tr.evol .var { padding: 2px 8px; font-weight: 600; background: var(--paper); color: var(--navy-3); }
+  table.suivi-mois tfoot tr.evol .var.hausse { background: var(--success-soft); color: var(--success); }
+  table.suivi-mois tfoot tr.evol .var.baisse { background: var(--error-soft); color: var(--error); }
   table.dense td.act { text-align: right; width: 1%; }
   table.dense tbody tr.choisi td { background: var(--info-soft); }
   table.dense tr.choisi .t-neutre { color: var(--navy-3); }
@@ -353,6 +365,7 @@
   .mobile .zd-x > .defile tfoot td:first-child { z-index: 2; }
   .mobile table.dense tfoot td:first-child { background: var(--rapport-total); }
   .mobile table.dense tfoot tr + tr td:first-child { background: var(--paper); }
+  .mobile table.suivi-mois tfoot tr + tr td:first-child { background: var(--rapport-total); }
   .barre-part { display: inline-block; height: 8px; background: var(--navy-3); vertical-align: middle; margin-right: 8px; }
 
   /* Badge : même statut = même couleur */
@@ -1459,8 +1472,13 @@ function suivi(P) {
     lignes.push({ lib: ml(m), cls: dans ? 'courant' : 'hors', vals: donnees ? ligneVals(chiffresMois(m)) : Array(8).fill('—') })
   }
   const a = somme(P.du, P.au - manquants), b = somme(P.cdu, P.cau - manquants)
-  const ev = (x, y) => { const e = (x - y) / y * 100, r = Math.round(e * 10) / 10; return v(`${r > 0 ? '+' : r < 0 ? '−' : ''}${pc(Math.abs(r))}`, r > 0 ? 'hausse' : r < 0 ? 'baisse' : 'stable') }
-  const evol = [ev(a[0], b[0]), ev(a[1], b[1]), '—', ...a.slice(2).map((x, i) => ev(x, b[i + 2]))]
+  // Vert / rouge seulement pour CA, marge et % marge (sens clair) ; charges neutres, avec la flèche.
+  const sens = (r, coul) => (!coul || !r ? 'stable' : r > 0 ? 'hausse' : 'baisse')
+  const sg = (r) => (r > 0 ? '+' : r < 0 ? '−' : '')
+  const fl = (r, t, coul) => varHtml(r > 0 ? '▲' : r < 0 ? '▼' : '■', t, sens(r, coul))
+  const ev = (x, y, coul) => { const r = Math.round((x - y) / y * 1000) / 10; return fl(r, `${sg(r)}${pc(Math.abs(r))}`, coul) }
+  const pt = Math.round((a[1] / a[0] - b[1] / b[0]) * 1000) / 10 // écart du % marge en points, jamais en % d'un %
+  const evol = [ev(a[0], b[0], 1), ev(a[1], b[1], 1), fl(pt, `${sg(pt)}${Math.abs(pt).toLocaleString('fr-FR')} pt`, 1), ...a.slice(2).map((x, i) => ev(x, b[i + 2], 0))]
   return { libA, libB, lignes, total: ligneVals(a), totalCmp: ligneVals(b), evol, note, grises: lignes.some((l) => l.cls === 'hors') }
 }
 
@@ -1529,12 +1547,12 @@ E.budget = () => {
     <p class="contexte">Chiffres de <b>${P.lib}</b>, évolution par rapport à <b>${P.cmpLib}</b>.${enAttente() ? etatCharge() : ''}</p>
     <div class="tuiles kpis" style="${grille}">${tuiles}</div>
     <h2 class="section">Suivi mensuel · ${P.lib}${T.grises ? ' <small>Mois en gras : période choisie. Mois grisés : hors période, non comptés dans les totaux.</small>' : ''}</h2>
-    <div class="defile"><table class="dense">
+    <div class="defile"><table class="dense suivi-mois">
       <thead><tr><th>Mois</th><th class="n">CA</th><th class="n">Marge</th><th class="n">% marge</th><th class="n">Masse salariale</th><th class="n">Commissions</th><th class="n">Primes prod.</th><th class="n">Frais de mission</th><th class="n">Logement site déporté</th></tr></thead>
       <tbody>${lignes}</tbody>
       <tfoot><tr><td>Total ${T.libA}</td>${T.total.map(td(k)).join('')}</tr>
-      <tr><td>Total ${T.libB}</td>${T.totalCmp.map(td(k + 1)).join('')}</tr>
-      <tr><td>Évolution</td>${T.evol.map(td(k + 2)).join('')}</tr></tfoot>
+      <tr class="cmp"><td>Total ${T.libB}</td>${T.totalCmp.map(td(k + 1)).join('')}</tr>
+      <tr class="evol"><td>Évolution<small>${T.libA} vs ${T.libB}</small></td>${T.evol.map(td(k + 2)).join('')}</tr></tfoot>
     </table></div>${T.note ? `<p class="apres-tableau">${T.note}</p>` : ''}`) + `</main>`
 }
 
