@@ -185,8 +185,9 @@ table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); 
 .admin-excel .comptes-liste tbody th { font-weight: 400; }
 .admin-excel .comptes-liste tbody tr.cliquable { cursor: pointer; }
 .admin-excel .comptes-liste tbody tr.cliquable:hover > *, .admin-excel .comptes-liste tbody tr:has(:focus-visible) > * { background: var(--surface-hover); }
-.admin-excel .comptes-liste tbody tr.choisi > * { background: var(--paper-3); }
-.admin-excel .comptes-liste tbody tr.choisi > th { box-shadow: inset 3px 0 0 var(--navy), inset 0 -1px 0 var(--navy-3); }
+/* Ligne choisie : comme la ligne ouverte de Répartition des charges (fond bleu sur toute la ligne, filet marine à gauche, pas de filet en bas). */
+.admin-excel .comptes-liste tbody tr.choisi > * { background: var(--info-soft); box-shadow: none; }
+.admin-excel .comptes-liste tbody tr.choisi > :first-child { box-shadow: inset 3px 0 0 var(--navy); }
 /* Bandeau de la fiche : même aspect que l'en-tête du tableau (table.dense). Focus posé par programme à l'ouverture : pas d'anneau. */
 .admin-excel .panneau-ancien > h3 { margin: 0; padding: 8px 16px; background: var(--navy); color: #fff; font-size: var(--fs-md); font-weight: 600; line-height: 17.5px; }
 .admin-excel .panneau-ancien > h3:focus { outline: none; }
