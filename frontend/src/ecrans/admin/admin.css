@@ -215,7 +215,8 @@ table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); 
 .fiche-compte .note { margin: 0; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 18.6px; }
 .fiche-compte fieldset > .note { margin-top: 8px; }
 .fiche-compte .fiche-erreur { padding: 8px 16px 0; }
-.fiche-compte .ligne-mdp { align-self: end; margin: 0; padding-bottom: 3px; }
+/* centré sur le champ voisin (libellé 17 + écart 4 + (36 − 30) / 2), quelle que soit l’aide sous ce champ */
+.fiche-compte .ligne-mdp { align-self: start; margin: 0; padding-top: 24px; }
 .fiche-compte .admin-case { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; color: var(--navy); font-size: 14px; cursor: pointer; }
 .fiche-compte .fiche-cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 12px; padding: 10px 12px; border: 1px solid var(--rule); background: #fff; font-size: 13px; }
 .fiche-compte .fiche-cases label { display: flex; align-items: flex-start; gap: 8px; line-height: 16.9px; cursor: pointer; }
