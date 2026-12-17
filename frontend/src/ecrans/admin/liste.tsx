@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import Badge from '../../v2/Badge'
 import EnteteEcran from '../../v2/EnteteEcran'
+import ZoneDefilante from '../../v2/ZoneDefilante'
 import { ChargementCtx, Val } from '../../v2/Progressif'
 
 /* Modèle unique des listes de paramétrage (maquette listeAdmin() l.2318, ficheAdmin() l.2286, champ() l.2268,
@@ -48,6 +49,35 @@ export function focusLigne(cle: string | null | undefined, repli?: HTMLElement |
 }
 
 const LIGNES_ATTENTE = 6
+/** Hauteur minimale d'une liste limitée, et marge gardée sous elle (bas de page). */
+const LISTE_MIN = 320
+const LISTE_MARGE = 40
+
+/** Hauteur recommandée d'une liste : de son haut jusqu'au bas de l'écran (page en haut), jamais sous LISTE_MIN ; la fiche
+ *  à droite s'y limite aussi. Recalculée quand l'écran ou ce qui la précède change de taille (filtres, avis). */
+function useHauteurListe() {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const maj = () => {
+      const haut = el.getBoundingClientRect().top + window.scrollY
+      // posée sur la page : la fiche voisine prend la même hauteur (bas de la liste et de la fiche alignés)
+      ;(el.closest<HTMLElement>('main') ?? el).style.setProperty('--liste-h', `${Math.max(LISTE_MIN, Math.round(window.innerHeight - haut - LISTE_MARGE))}px`)
+    }
+    maj()
+    const obs = new ResizeObserver(maj)
+    const page = el.closest('main')
+    if (page?.previousElementSibling) obs.observe(page.previousElementSibling) // en-tête de la page (filtres dépliés)
+    if (el.parentElement) [...el.parentElement.parentElement?.children ?? []].forEach((c) => obs.observe(c)) // avis au-dessus de la liste
+    window.addEventListener('resize', maj)
+    return () => {
+      obs.disconnect()
+      window.removeEventListener('resize', maj)
+    }
+  }, [])
+  return ref
+}
 
 /** Liste de paramétrage (maquette listeAdmin()). Pendant le chargement : cadre et en-têtes, lignes en pavés gris. */
 export function ListeAdmin<L>({
@@ -76,6 +106,7 @@ export function ListeAdmin<L>({
 }) {
   const { attente } = useContext(ChargementCtx)
   const action = lecture ? 'Voir' : 'Modifier'
+  const zone = useHauteurListe()
   const ligne = (l: L) => {
     const id = cle(l)
     const cls = ['cliquable', choisie === id && 'choisi', nouvelle === id && 'nouvelle'].filter(Boolean).join(' ')
@@ -117,6 +148,9 @@ export function ListeAdmin<L>({
         <input id="rech" type="search" placeholder={aideRecherche} value={recherche} onChange={(e) => onRecherche(e.target.value)} />
         <span className="compte-lignes" aria-live="polite">{attente ? '' : compte}</span>
       </div>
+      {/* Hauteur limitée à l'écran, défilement dans le cadre, en-tête figé (comme la Répartition du Détail budget). */}
+      <div ref={zone} className="liste-limitee">
+      <ZoneDefilante y nom={`Liste (${aideRecherche})`}>
       <div className="defile">
         <table className="dense t-admin">
           <thead>
@@ -131,6 +165,8 @@ export function ListeAdmin<L>({
           </thead>
           <tbody>{corps}</tbody>
         </table>
+      </div>
+      </ZoneDefilante>
       </div>
     </>
   )
