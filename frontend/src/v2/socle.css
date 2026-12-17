@@ -283,6 +283,12 @@ table.dense :is(tr.ouverte, tr.choisi, tfoot tr, tbody tr:hover) .var.stable { c
   .zd-y .zd-ombre { left: 0; right: 0; height: 16px; }
   .zd-y .debut { top: var(--zd-haut, 0px); background: linear-gradient(to bottom, var(--zd-teinte), transparent); animation-name: zd-debut; }
   .zd-y .fin { bottom: var(--zd-bas, 0px); background: linear-gradient(to top, var(--zd-teinte), transparent); animation-name: zd-fin; }
+  /* Deux axes (feuille Données) : ombres haut / bas sur la frise verticale --zdy */
+  .zd-xy { timeline-scope: --zd, --zdy; }
+  .zd-xy > :first-child { scroll-timeline: --zd inline, --zdy block; }
+  .zd-xy .zd-ombre.yd, .zd-xy .zd-ombre.yf { left: 0; right: 0; width: auto; height: 16px; animation-timeline: --zdy; }
+  .zd-xy .zd-ombre.yd { top: var(--zd-haut, 0px); bottom: auto; background: linear-gradient(to bottom, var(--zd-teinte), transparent); animation-name: zd-debut; }
+  .zd-xy .zd-ombre.yf { top: auto; bottom: 0; background: linear-gradient(to top, var(--zd-teinte), transparent); animation-name: zd-fin; }
 }
 @keyframes zd-debut { 0% { opacity: 0; visibility: hidden; } 3%, 100% { opacity: 1; visibility: visible; } }
 @keyframes zd-fin { 0%, 97% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }

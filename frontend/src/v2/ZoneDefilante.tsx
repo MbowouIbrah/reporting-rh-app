@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { auBout, elastique, zonesTraitees } from '../lib/elastique'
 
-const Fleche = ({ d }: { d: number }) => (
+export const Fleche = ({ d }: { d: number }) => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <path d={d < 0 ? 'M10 3.5 5.5 8l4.5 4.5' : 'M6 3.5 10.5 8 6 12.5'} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
@@ -12,6 +12,8 @@ interface Props {
   children: ReactNode
   /** Défilement vertical (tableau à hauteur limitée) ; sinon horizontal. */
   y?: boolean
+  /** Défile aussi verticalement (feuille Données, maquette l.327) : ombres en haut et en bas en plus des bords. */
+  xy?: boolean
   /** Nom annoncé quand la zone déborde et devient focusable (« … (défile horizontalement) »). */
   nom?: string
 }
@@ -21,7 +23,7 @@ interface Props {
  * tant qu'il reste du contenu caché de ce côté, flèches au survol, zone focusable au clavier si le contenu déborde ;
  * butée élastique au bout (§13). Un tableau qui tient en largeur passe « à plat » (en-tête collé sous la barre).
  */
-export default function ZoneDefilante({ children, y = false, nom = 'Tableau' }: Props) {
+export default function ZoneDefilante({ children, y = false, xy = false, nom = 'Tableau' }: Props) {
   const z = useRef<HTMLDivElement>(null)
   const [plat, setPlat] = useState(false)
 
@@ -123,8 +125,9 @@ export default function ZoneDefilante({ children, y = false, nom = 'Tableau' }: 
   }
 
   return (
-    <div ref={z} className={`zd ${y ? 'zd-y' : 'zd-x'}${plat ? ' zd-plat' : ''}`}>
+    <div ref={z} className={`zd ${y ? 'zd-y' : 'zd-x'}${xy && !y ? ' zd-xy' : ''}${plat ? ' zd-plat' : ''}`}>
       {children}
+      {xy && !y && ['yd', 'yf'].map((c) => <span key={c} className={`zd-ombre ${c}`} aria-hidden="true" />)}
       {[-1, 1].map((d) => (
         <span key={d} className={`zd-ombre ${d < 0 ? 'debut' : 'fin'}`} aria-hidden="true">
           {!y && (

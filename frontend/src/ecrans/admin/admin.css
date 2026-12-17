@@ -114,8 +114,6 @@ details.volet-fichiers { margin-top: 24px; border: 1px solid var(--rule); backgr
 details.volet-fichiers summary { padding: 12px 16px; font-weight: 600; color: var(--navy); cursor: pointer; }
 details.volet-fichiers summary:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
 details.volet-fichiers > div { padding: 0 16px 16px; }
-.info-feuille { display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; margin-bottom: 8px; font-size: var(--fs-sm); color: var(--muted); }
-.info-feuille b { color: var(--navy); }
 .legende-hach i { display: inline-block; width: 18px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1px solid var(--rule-strong); background: repeating-linear-gradient(135deg, var(--paper) 0 3px, var(--rule-strong) 3px 4px); }
 /* Feuille Données : défile dans son cadre ; en-tête figé en haut, identité de la ligne (année, mois, matricule, nom) figée à gauche */
 .defile.feuille { max-height: calc(100vh - 230px); overflow: auto; border-bottom: 1px solid var(--rule); }
@@ -125,14 +123,35 @@ details.volet-fichiers > div { padding: 0 16px 16px; }
 .t-feuille tbody tr:hover td.fg { background: var(--surface-hover); }
 .t-feuille .fg1 { left: var(--g1, 0); }
 .t-feuille .fg2 { left: var(--g2, 0); }
-.t-feuille .fg3 { left: var(--g3, 0); }
-.t-feuille .fg4 { left: var(--g4, 0); max-width: 180px; overflow: hidden; text-overflow: ellipsis; box-shadow: inset -1px 0 0 var(--rule-strong); }
-.t-feuille thead th.fg4 { box-shadow: inset -1px 0 0 var(--navy-2); }
+.t-feuille tbody td.fg2 { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.t-feuille .fg2, .t-feuille tr.groupe td.fg1 { box-shadow: inset -1px 0 0 var(--rule-strong); }
+.t-feuille thead th.fg2 { box-shadow: inset -1px 0 0 var(--navy-2); }
+.t-feuille thead th { z-index: 4; } .t-feuille thead th.fg { z-index: 5; }
+/* Feuille groupée par mois (maquette l.838-855) : une ligne par mois avec ses totaux, un seul mois ouvert, figé sous l'en-tête */
+.t-feuille tr.groupe td { height: 36px; padding-top: 0; padding-bottom: 0; white-space: nowrap; vertical-align: middle; }
+.t-feuille tr.groupe td.fg1 { padding-left: 12px; }
+.t-feuille .grp-l { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.t-feuille tr.groupe .grp { gap: 10px; min-height: 36px; }
+.t-feuille tr.groupe .grp .nb { font-weight: 400; color: var(--muted); }
+/* Libellé de mois empilé : mois, année et nombre en colonnes alignées (largeur du plus long mois, « Septembre ») */
+.t-feuille tr.groupe .grp { font-variant-numeric: tabular-nums; }
+.t-feuille tr.groupe .grp .m { display: inline-block; min-width: var(--larg-mois, 6em); text-align: left; }
+.t-feuille tr.groupe .chev-g { flex: none; transition: transform var(--duree-courte, 110ms) var(--courbe-standard, ease); }
+.t-feuille tr.groupe.ouvert td { position: sticky; top: var(--zd-haut, 0px); z-index: 2; box-shadow: inset 0 -1px 0 var(--rule-strong); }
+.t-feuille tr.groupe.ouvert td.fg1 { z-index: 3; box-shadow: inset -1px 0 0 var(--rule-strong), inset 0 -1px 0 var(--rule-strong); }
+.mois-nav { display: inline-flex; gap: 4px; }
+.mois-fl { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); color: var(--navy); cursor: pointer; }
+.mois-fl svg { width: 14px; height: 14px; }
+.mois-fl:hover:not(:disabled) { background: var(--surface-hover); }
+.mois-fl:disabled { opacity: .4; cursor: default; }
+.mois-fl:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.t-feuille td.vide-feuille { padding: 24px 12px; color: var(--muted); }
+.recherche .legende-hach, .recherche .info-unite { margin-left: 12px; font-size: var(--fs-sm); color: var(--muted); }
 .mobile .defile.feuille { max-height: calc(100vh - 160px); }
-.mobile .t-feuille .fg1, .mobile .t-feuille .fg2, .mobile .t-feuille .fg3 { position: static; box-shadow: none; }
+.mobile .t-feuille .fg1 { position: static; box-shadow: none; }
 .mobile .t-feuille th:first-child, .mobile .t-feuille td:first-child { position: static; }
-.mobile .t-feuille thead th.fg1, .mobile .t-feuille thead th.fg2, .mobile .t-feuille thead th.fg3 { position: sticky; top: 0; left: auto; }
-.mobile .t-feuille .fg4 { left: 0; max-width: 120px; }
+.mobile .t-feuille thead th.fg1 { position: sticky; top: 0; left: auto; }
+.mobile .t-feuille .fg2 { left: 0; max-width: 120px; }
 .toast-maquette { position: fixed; left: 50%; bottom: 24px; z-index: 60; max-width: min(560px, calc(100vw - 32px)); transform: translateX(-50%); padding: 10px 14px; background: var(--navy); color: #fff; font-size: var(--fs-sm); box-shadow: 0 6px 18px rgba(14,17,38,.25); animation: toast-entre var(--duree-moyenne) var(--courbe-entree); }
 @keyframes toast-entre { from { opacity: 0; transform: translate(-50%, 8px); } }
 .toast-maquette.sort { opacity: 0; transform: translate(-50%, 8px); transition: opacity var(--duree-courte) var(--courbe-sortie), transform var(--duree-courte) var(--courbe-sortie); }
