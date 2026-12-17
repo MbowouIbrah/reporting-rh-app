@@ -62,10 +62,17 @@ export default function ZoneDefilante({ children, y = false, nom = 'Tableau' }: 
     const app = s.closest<HTMLElement>('.app')
     let dernier = -1e9
     let interne = false
-    const corps = s.querySelector<HTMLElement>('tbody')
+    // Sans tableau (fiche) : blocs du contenu, sauf les éléments collés (barre d'actions, garde), jamais étirés ;
+    // un bloc qui en contient un est remplacé par ses propres blocs.
+    const collee = (e: Element) => getComputedStyle(e).position === 'sticky'
+    const libres = (p: Element, n: number): HTMLElement[] =>
+      [...p.children].flatMap((c) => {
+        if (!(c instanceof HTMLElement) || collee(c)) return []
+        return n > 0 && [...c.children].some(collee) ? libres(c, n - 1) : [c]
+      })
     const etirer = elastique(s, y ? 'y' : 'x', () =>
       y
-        ? corps ? [corps] : []
+        ? (() => { const corps = s.querySelector<HTMLElement>('tbody'); return corps ? [corps] : libres(s, 2) })() // pris à chaque geste : liste chargée après coup
         : s.querySelector('table')
           ? [...s.querySelectorAll<HTMLElement>('tr > :not(:first-child)')].filter((d) => {
               if (!d.matches('.fg')) return true
