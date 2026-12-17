@@ -191,9 +191,10 @@ table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); 
 /* Bandeau de la fiche : même aspect que l'en-tête du tableau (table.dense). Focus posé par programme à l'ouverture : pas d'anneau. */
 .admin-excel .panneau-ancien > h3 { margin: 0; padding: 8px 16px; background: var(--navy); color: #fff; font-size: var(--fs-md); font-weight: 600; line-height: 17.5px; }
 .admin-excel .panneau-ancien > h3:focus { outline: none; }
-.admin-excel .nom-compte { font-weight: 600; color: var(--navy); }
-.admin-excel .nom-compte .note { font-size: 12px; font-weight: 400; color: var(--muted); }
-.admin-excel .comptes-liste .fonction { display: block; font-size: 12px; font-weight: 400; line-height: 16.2px; color: var(--muted); }
+/* Cellule Nom comme la maquette (pageListe : <b>nom</b><br><span class="t-neutre">fonction</span>) */
+.admin-excel .nom-compte { font-weight: 700; color: var(--ink); }
+.admin-excel .nom-compte .note { font-weight: 400; color: var(--muted); }
+.admin-excel .comptes-liste .fonction { display: block; font-weight: 400; color: var(--muted); }
 .admin-excel .statuts .badge { margin: 2px 6px 2px 0; }
 .admin-excel .comptes-liste .act { width: 1%; padding-block: 4px; text-align: right; white-space: nowrap; }
 .admin-excel .comptes-invite, .admin-excel .comptes-vide { box-sizing: border-box; min-height: 200px; height: calc(100vh - 290px); margin: 0; padding: 16px; border: 1px dashed var(--rule-strong); font-size: 12px; line-height: 18.6px; color: var(--muted); }
