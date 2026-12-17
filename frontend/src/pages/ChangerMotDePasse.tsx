@@ -4,7 +4,7 @@ import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import ChampMotDePasse from '../components/ChampMotDePasse'
 import PageConnexion from '../components/PageConnexion'
-import { MDP_MIN, cibleSure } from '../lib/connexion'
+import { MDP_MIN, erreurMdp, longueurMdp, cibleSure } from '../lib/connexion'
 
 /** Changement de mot de passe : imposé si le mot de passe est provisoire (le serveur bloque le reste), sinon volontaire. */
 export default function ChangerMotDePasse() {
@@ -26,8 +26,13 @@ export default function ChangerMotDePasse() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (nouveau.length < MDP_MIN) {
+    if (longueurMdp(nouveau) < MDP_MIN) {
       setError(`Le mot de passe doit contenir au moins ${MDP_MIN} caractères.`)
+      return
+    }
+    const refus = erreurMdp(nouveau)
+    if (refus) {
+      setError(`Mot de passe refusé. ${refus}`)
       return
     }
     if (nouveau !== confirmation) {

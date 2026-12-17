@@ -8,8 +8,8 @@ import { ApiError } from '../../api/client'
 import { normNom } from '../../api/referentiels'
 import { useAuth, usePeut } from '../../auth/AuthContext'
 import { doux } from '../../lib/doux'
-import { MDP_MIN } from '../../lib/connexion'
-import { CATALOGUE, LECTURE, MODELES, exigeTout, peutAccorder } from '../../lib/droits'
+import { erreurMdp } from '../../lib/connexion'
+import { CATALOGUE, LECTURE, MODELES, actionsDe, estAdminActif, exigeTout, peutAccorder } from '../../lib/droits'
 import Progressif from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
 import {
@@ -27,6 +27,7 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 const AIDE_MDP = 'Provisoire : la personne le change à sa prochaine connexion.'
 const SEULE = 'Ce compte a des droits que vous n’avez pas : consultation seule.'
 const SOI = 'Vos propres données visibles se modifient depuis un autre compte qui gère les comptes.'
+const DERNIER = 'Dernier compte actif qui a tous les droits : il ne peut être ni désactivé ni restreint.'
 /** Modèles proposés dans la fiche (maquette : trois boutons radio). */
 const MODELES_FICHE = ['global', 'perimetre', 'admin'].map((c) => MODELES.find((m) => m.code === c)!)
 const VIDE_PORTEE: Portee = { tout: false, perimetres: [], services: [], sites: [], departements: [] }
@@ -87,12 +88,28 @@ function patchDe(s: Saisie, ini: Saisie): Omit<ComptePatch, 'id'> {
 const modeleDe = (tout: boolean, permissions: string[]) =>
   MODELES.find((m) => m.tout === tout && memeEnsemble(sansLecture(m.permissions), sansLecture(permissions))) ?? null
 
-/** « Toutes les données », « Equipment, Winpart », « Equipment, Douala +2 ». */
-export function resumePortee(p: Portee, perimetres?: Perimetre[]) {
+/** Restrictions par nature, comme le serveur les applique (scope.py) : services (départements et périmètres
+ *  de services compris) et sites. Un périmètre sans règle n'ouvre rien ; pas encore chargé, il compte parmi les services. */
+function restrictions(p: Portee, perimetres?: Perimetre[]) {
+  const per = p.perimetres
+    .map((id) => perimetres?.find((x) => x.id === id) ?? { id, libelle: `n° ${id}`, regles: [{ dimension: 'service' as const, valeur: '' }] })
+    .filter((x) => x.regles.length)
+  const deSite = (x: { regles: Perimetre['regles'] }) => x.regles.some((r) => r.dimension === 'site')
+  return {
+    service: [...per.filter((x) => !deSite(x)).map((x) => x.libelle), ...p.services, ...p.departements],
+    site: [...per.filter(deSite).map((x) => x.libelle), ...p.sites],
+  }
+}
+
+/** « Toutes les données », « Equipment ou Winpart », « (Equipment ou Winpart +1) et Douala » : OU dans une nature,
+ *  ET entre natures (le serveur croise services et sites). `complet` : sans abréviation « +n ». */
+export function resumePortee(p: Portee, perimetres?: Perimetre[], complet = false) {
   if (p.tout) return 'Toutes les données'
-  const noms = [...p.perimetres.map((id) => perimetres?.find((x) => x.id === id)?.libelle ?? `n° ${id}`), ...p.services, ...p.sites, ...p.departements]
-  if (!noms.length) return 'Aucune donnée'
-  return noms.length <= 2 ? noms.join(', ') : `${noms.slice(0, 2).join(', ')} +${noms.length - 2}`
+  const r = restrictions(p, perimetres)
+  const groupes = [r.service, r.site].filter((g) => g.length)
+  if (!groupes.length) return 'Aucune donnée'
+  const texte = (g: string[]) => (complet || g.length <= 2 ? g.join(' ou ') : `${g.slice(0, 2).join(' ou ')} +${g.length - 2}`)
+  return groupes.length === 1 ? texte(groupes[0]) : groupes.map((g) => (g.length > 1 ? `(${texte(g)})` : texte(g))).join(' et ')
 }
 
 /** Valeurs des données visibles : « tout », « p:id » (périmètre), « s: », « t: », « d: » (service, site, département). */
@@ -125,8 +142,10 @@ export default function Utilisateurs() {
   const ouverte = choix === 'nouveau' || !!choisie
   const envoi = creer.isPending || modifier.isPending
   const soi = !!choisie && choisie.id === me?.id
-  // Le serveur refuse de modifier un compte qui a des droits qu'on n'a pas (403) : consultation seule.
-  const protege = !!choisie && !soi && choisie.permissions.some((c) => !peutAccorder(mesDroits, c))
+  // Le serveur refuse de modifier un compte qui a des actions qu'on n'a pas (403) : consultation seule.
+  const protege = !!choisie && !soi && actionsDe(choisie.permissions, choisie.portee.tout).some((a) => !mesDroits.includes(a))
+  // Le serveur garde au moins un compte actif qui a tous les droits (409) : rien ne peut le lui retirer.
+  const dernierAdmin = !!choisie && estAdminActif(choisie) && !comptes.some((c) => c.id !== choisie.id && estAdminActif(c))
   const ficheLecture = lecture || protege
 
   // ---- liste : recherche sur le nom, l'adresse ou la fonction ; comptes par nom, sans groupes (maquette) ----
@@ -152,13 +171,19 @@ export default function Utilisateurs() {
       setSaisie(saisieDe(el))
       setErreurs({})
       setNouvelle(null)
+      creer.reset()
+      modifier.reset()
       garde.setModifie(false)
     }))
   const fermer = (id = choisie?.id) => {
     doux(() => {
       setChoix(null)
       garde.setModifie(false)
+      // Le mot de passe provisoire ne reste ni dans la saisie ni dans l'état des requêtes.
+      setSaisie((s) => ({ ...s, password: '', reinit: false }))
     })
+    creer.reset()
+    modifier.reset()
     requestAnimationFrame(() => focusLigne(id ? String(id) : null, boutonNouveau.current))
   }
   const maj = (p: Partial<Saisie>) => {
@@ -203,6 +228,18 @@ export default function Utilisateurs() {
     maj({ ...base, tout: false, [champ]: coche ? [...base[champ], valeur] : base[champ].filter((x) => x !== valeur) })
   }
   const rienVisible = !saisie.tout && !visiblesChoisies.length
+  // Retirer toute une nature (tous les sites cochés, par exemple) élargit l'accès : le serveur ne croise plus dessus.
+  const avant = initiale && !initiale.tout ? restrictions(initiale, perimetres.data) : null
+  const apres = restrictions(saisie, perimetres.data)
+  const elargie = !!avant && !saisie.tout && (apres.service.length > 0 || apres.site.length > 0)
+    ? (['service', 'site'] as const).find((d) => avant[d].length > 0 && !apres[d].length)
+    : undefined
+  const aideVisibles = rienVisible ? 'Aucune donnée cochée : ce compte ne verra aucun rapport.' : saisie.tout ? undefined : (
+    <>
+      Ce compte voit : {resumePortee(saisie, perimetres.data, true)}.
+      {elargie && <><br /><b>Attention : plus aucune restriction de {elargie}, ce compte verra ces données pour tous les {elargie}s.</b></>}
+    </>
+  )
   const permChoisies = [LECTURE, ...saisie.permissions.filter((c) => c !== LECTURE && (saisie.tout || !exigeTout(c)))]
   const permGrises = CATALOGUE.map((p) => p.code)
     .filter((c) => c === LECTURE || !peutAccorder(mesDroits, c) || (exigeTout(c) && !saisie.tout))
@@ -219,7 +256,8 @@ export default function Utilisateurs() {
     if (!saisie.nom.trim()) e.nom = 'Indiquez le nom.'
     if (!EMAIL_RE.test(saisie.email.trim())) e.email = 'Adresse e-mail invalide.'
     else if (comptes.some((c) => c.id !== choisie?.id && c.email === saisie.email.trim().toLowerCase())) e.email = 'Un compte utilise déjà cette adresse.'
-    if ((!choisie || saisie.reinit) && saisie.password.length < MDP_MIN) e.password = `${MDP_MIN} caractères minimum.`
+    const refusMdp = !choisie || saisie.reinit ? erreurMdp(saisie.password) : null
+    if (refusMdp) e.password = refusMdp
     if (Object.keys(e).length) {
       setErreurs(e)
       return false
@@ -238,7 +276,8 @@ export default function Utilisateurs() {
       }
     } catch (err) {
       const doublon = err instanceof ApiError && err.status === 409 && /doublon/i.test(err.message)
-      setErreurs(doublon ? { email: 'Un compte utilise déjà cette adresse.' } : { serveur: message(err) })
+      const mdp = err instanceof ApiError && err.status === 422 && /^Mot de passe/.test(err.message)
+      setErreurs(doublon ? { email: 'Un compte utilise déjà cette adresse.' } : mdp ? { password: err.message } : { serveur: message(err) })
       return false
     }
     if (!choisie) setNouvelle(String(id))
@@ -258,7 +297,8 @@ export default function Utilisateurs() {
     }
     fermer(c.id)
     msg.afficher(`Compte de ${c.nom} ${actif ? 'réactivé' : 'désactivé'}.`, () => {
-      modifier.mutate({ id: c.id, actif: !actif })
+      modifier.mutateAsync({ id: c.id, actif: !actif }).catch((err: unknown) =>
+        msg.afficher(`Annulation impossible : le compte de ${c.nom} reste ${actif ? 'actif' : 'désactivé'}. ${message(err)}`))
       requestAnimationFrame(() => focusLigne(String(c.id)))
     })
   }
@@ -269,6 +309,8 @@ export default function Utilisateurs() {
   }
   const champMotDePasse = (lib: string) => (
     <div ref={champMdp}>
+      {/* Adresse du compte visé : le navigateur n'associe pas ce mot de passe au compte connecté. */}
+      <input type="text" autoComplete="username" value={saisie.email} readOnly hidden />
       <Champ id="f-mdp" lib={lib} req aide={AIDE_MDP} erreur={erreurs.password}>
         {(p) => <input {...p} type="password" autoComplete="new-password" value={saisie.password} onChange={(e) => maj({ password: e.target.value })} />}
       </Champ>
@@ -279,15 +321,15 @@ export default function Utilisateurs() {
     <FicheAdmin
       key={String(choix)}
       titre={choisie ? choisie.nom : 'Nouveau compte'}
-      info={protege ? SEULE : soi ? SOI : undefined}
+      info={protege ? SEULE : soi ? SOI : dernierAdmin ? DERNIER : undefined}
       nouveau={!choisie} lecture={ficheLecture} envoi={envoi} garde={garde}
-      bascule={choisie && !soi ? { actif: choisie.actif, onClick: () => void basculer(choisie) } : undefined}
+      bascule={choisie && !soi ? { actif: choisie.actif, onClick: () => void basculer(choisie), bloque: dernierAdmin ? DERNIER : undefined } : undefined}
       onFermer={() => fermer()} onEnregistrer={valider}
     >
       <Cases
         id="f-modele" lib="Partir d’un modèle" type="radio" lecture={ficheLecture}
         options={MODELES_FICHE.map((m) => [m.code, m.fonction])} choisis={modeleActuel ? [modeleActuel.code] : []}
-        grises={soi ? MODELES_FICHE.map((m) => m.code) : modelesGrises} onChange={(v) => appliquerModele(v)}
+        grises={soi || dernierAdmin ? MODELES_FICHE.map((m) => m.code) : modelesGrises} onChange={(v) => appliquerModele(v)}
       />
       <Champ id="f-nom" lib="Nom" req erreur={erreurs.nom} lecture={ficheLecture} valeur={saisie.nom}>
         {(p) => <input {...p} value={saisie.nom} autoComplete="off" onChange={(e) => maj({ nom: e.target.value })} />}
@@ -301,18 +343,18 @@ export default function Utilisateurs() {
       {!choisie && champMotDePasse('Mot de passe provisoire')}
       <Cases
         id="f-visibles" lib="Données visibles" type="checkbox" lecture={ficheLecture}
-        options={optionsVisibles} choisis={visiblesChoisies} onChange={changerVisible} grises={soi ? optionsVisibles.map(([v]) => v) : undefined}
-        aide={rienVisible ? 'Aucune donnée cochée : ce compte ne verra aucun rapport.' : undefined}
+        options={optionsVisibles} choisis={visiblesChoisies} onChange={changerVisible}
+        grises={soi || dernierAdmin ? optionsVisibles.map(([v]) => v) : undefined} aide={aideVisibles}
       />
       <Cases
         id="f-permissions" lib="Permissions" type="checkbox" lecture={ficheLecture}
-        options={CATALOGUE.map((p) => [p.code, p.libelle])} choisis={permChoisies} grises={soi ? CATALOGUE.map((p) => p.code) : permGrises}
+        options={CATALOGUE.map((p) => [p.code, p.libelle])} choisis={permChoisies} grises={soi ? CATALOGUE.map((p) => p.code) : dernierAdmin ? [...permGrises, ...saisie.permissions] : permGrises}
         aide={saisie.tout || soi ? undefined : 'Cases grisées : cochez « Tout » dans les données visibles pour les accorder.'}
         onChange={(v, coche) => maj({ permissions: coche ? [...saisie.permissions, v] : saisie.permissions.filter((x) => x !== v) })}
       />
       {choisie && (
         <Cases
-          id="f-actif" lib="Compte" type="checkbox" lecture={ficheLecture} grises={soi ? ['actif'] : undefined}
+          id="f-actif" lib="Compte" type="checkbox" lecture={ficheLecture} grises={soi || dernierAdmin ? ['actif'] : undefined}
           options={[['actif', 'Compte actif']]} choisis={saisie.actif ? ['actif'] : []} onChange={(_, coche) => maj({ actif: coche })}
         />
       )}

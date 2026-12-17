@@ -29,6 +29,7 @@ from app.api.admin import (
     _flush,
     _poser_droits,
     _user_dict,
+    _verrou_comptes,
 )
 from app.core.config import settings
 from app.db.session import SessionLocal
@@ -82,6 +83,7 @@ def _droits(db: Session, args: argparse.Namespace) -> tuple[str, list[str], Port
 def _modifier(
     db: Session, u: Utilisateur, *, actif=None, pw=None, droits=None, exiger=False
 ) -> None:
+    _verrou_comptes(db)  # même verrou que l'API : la garde du dernier admin relit un état à jour
     avant = _user_dict(u)
     etait_admin = _est_admin_actif(u)
     if actif is not None:

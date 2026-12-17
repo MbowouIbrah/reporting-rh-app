@@ -3,7 +3,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, field_validator
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -178,6 +178,29 @@ def _est_admin_actif(u: Utilisateur) -> bool:
     return u.actif and _actions(u) >= TOUTES_ACTIONS
 
 
+CLE_COMPTES = 727_062  # verrou PostgreSQL des changements de comptes (≠ CLE_VERROU du dossier)
+
+
+def _verrou_comptes(db: Session) -> None:
+    """Sérialise les changements de comptes jusqu'à la fin de la transaction : sans lui, deux
+    administrateurs qui se désactivent l'un l'autre en même temps voient chacun « l'autre »
+    encore actif, et il ne reste plus aucun compte qui a tous les droits."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": CLE_COMPTES})
+    db.expire_all()  # relire les comptes tels que validés avant le verrou
+
+
+def _principal_a_jour(db: Session, p: Principal) -> Principal:
+    """Après le verrou : droits relus. Une requête d'un compte désactivé ou restreint entre-temps
+    ne passe plus sur des droits périmés."""
+    moi = db.get(Utilisateur, p.user_id)
+    if moi is None or not moi.actif:
+        raise HTTPException(403, "Compte désactivé")
+    q = to_principal(moi)
+    authorize(q, "users:write")
+    return q
+
+
 def _exiger_autre_admin(db: Session, u: Utilisateur) -> None:
     """Garde : au moins un compte actif doit encore avoir tous les droits après l'opération."""
     autres = db.scalars(select(Utilisateur).where(Utilisateur.id != u.id)).all()
@@ -253,11 +276,16 @@ def update_user(
     db: Session = Depends(get_db),
 ):
     authorize(p, "users:write")
+    _verrou_comptes(db)
+    p = _principal_a_jour(db, p)
     u = db.get(Utilisateur, user_id)
     if u is None:
         raise HTTPException(404, "Utilisateur introuvable")
     if body.password is not None and u.id == p.user_id:
         raise HTTPException(422, "Pour votre propre compte, utilisez le changement de mot de passe")
+    if body.actif is False and u.id == p.user_id:
+        # Quel que soit le rang du compte : on ne s'enferme pas dehors soi-même.
+        raise HTTPException(409, "Impossible de désactiver son propre compte")
     _exiger_droits_inclus(p, u)
     avant = _user_dict(u)
     if body.permissions is not None or body.portee is not None:
@@ -287,8 +315,6 @@ def update_user(
             raise HTTPException(
                 409, "Vos propres droits se modifient depuis un autre compte qui gère les comptes")
     if etait_admin and not _est_admin_actif(u):
-        if u.id == p.user_id:
-            raise HTTPException(409, "Impossible de désactiver son propre compte")
         _exiger_autre_admin(db, u)
     _flush(db)
     audit.record(db, p.user_id, "update", "utilisateur", u.id, avant, _user_dict(u))
@@ -303,6 +329,8 @@ def delete_user(
     authorize(p, "users:write")
     if user_id == p.user_id:
         raise HTTPException(409, "Auto-suppression interdite")
+    _verrou_comptes(db)
+    p = _principal_a_jour(db, p)
     u = db.get(Utilisateur, user_id)
     if u is None:
         raise HTTPException(404, "Utilisateur introuvable")

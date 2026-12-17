@@ -201,7 +201,7 @@ export function Cases({ id, lib, type, options, choisis, onChange, req, aide, er
         <label key={v} className={grises?.includes(v) ? 'case gris' : 'case'}>
           <input type={type} name={id} value={v} checked={choisis.includes(v)} aria-invalid={erreur ? true : undefined}
             disabled={grises?.includes(v) || undefined}
-            onChange={(e) => onChange(v, e.target.checked)} /> {l}
+            onChange={(e) => { if (!grises?.includes(v)) onChange(v, e.target.checked) }} /> {l}
         </label>
       ))}
       {aide && <span className="aide-champ" id={`${id}-a`}>{aide}</span>}

@@ -30,6 +30,23 @@ def test_dernier_admin_actif_protege(db, make_client):
     assert c.delete(f"{API}/users/{autre}").status_code == 204
 
 
+def test_aucun_compte_ne_se_desactive_lui_meme(db, make_client):
+    # Super administrateur (gère les comptes sans avoir tous les droits) : même refus que l'admin.
+    c = make_client(ADMIN)
+    r = c.post(f"{API}/users", json={
+        "email": courriel("sup"), "nom": "Sup", "password": PW, "portee": {"tout": True},
+        "permissions": ["consultation", "nominatif", "marge", "comptes", "journal"]})
+    assert r.status_code == 201
+    mot_de_passe_choisi(db, courriel("sup"))
+    s = make_client(courriel("sup"))
+    moi = s.get(f"{API}/auth/me").json()["id"]
+    r = s.put(f"{API}/users/{moi}", json={"actif": False})
+    assert r.status_code == 409 and "propre compte" in r.json()["detail"]
+    assert c.get(f"{API}/users").json()[-1]["actif"] is True
+    # réactiver sans rien changer reste permis (aucun effet)
+    assert s.put(f"{API}/users/{moi}", json={"actif": True}).status_code == 200
+
+
 def test_audit_filtres_et_pagination(db, make_client):
     c = make_client(ADMIN)
     uid = second_admin(c)

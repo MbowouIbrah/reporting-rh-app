@@ -36,6 +36,15 @@ const ACTIONS: Record<string, readonly string[]> = {
 export const peutAccorder = (mesActions: readonly string[], code: string) =>
   (ACTIONS[code] ?? [code]).every((a) => mesActions.includes(a))
 export const exigeTout = (code: string) => CATALOGUE.some((p) => p.code === code && p.porteeTout)
+/** Actions qu'ouvrent des permissions (copie de `actions_ouvertes`) : sans « toutes les données »,
+ *  celles qui les exigent n'ouvrent rien. */
+export const actionsDe = (permissions: readonly string[], tout: boolean) =>
+  [...new Set([LECTURE, ...permissions].filter((c) => tout || !exigeTout(c)).flatMap((c) => ACTIONS[c] ?? []))]
+/** Compte actif qui a tous les droits (copie de `_est_admin_actif`) : le serveur en garde toujours un. */
+export const estAdminActif = (c: { actif: boolean; permissions: readonly string[]; portee: { tout: boolean } }) => {
+  const a = actionsDe(c.permissions, c.portee.tout)
+  return c.actif && actionsDe(ACCORDABLES, true).every((x) => a.includes(x))
+}
 
 /** Modèles de pré-remplissage d'un nouveau compte (reprise des anciens rôles). */
 export const MODELES = [

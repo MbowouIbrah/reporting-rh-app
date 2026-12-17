@@ -4,7 +4,7 @@ import { ApiError } from '../api/client'
 import { reinitialiser } from '../api/rapports'
 import ChampMotDePasse from '../components/ChampMotDePasse'
 import PageConnexion from '../components/PageConnexion'
-import { MDP_MIN } from '../lib/connexion'
+import { MDP_MIN, erreurMdp, longueurMdp } from '../lib/connexion'
 
 export default function Reinitialiser() {
   const { hash } = useLocation()
@@ -25,8 +25,13 @@ export default function Reinitialiser() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (password.length < MDP_MIN) {
+    if (longueurMdp(password) < MDP_MIN) {
       setError(`Le mot de passe doit contenir au moins ${MDP_MIN} caractères.`)
+      return
+    }
+    const refus = erreurMdp(password)
+    if (refus) {
+      setError(`Mot de passe refusé. ${refus}`)
       return
     }
     if (password !== confirmation) {

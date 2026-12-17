@@ -19,8 +19,8 @@ const COMPTES = [
   U(4, 'Autre Admin', ADMIN, portee(true)),
 ]
 const PERIMETRES = [
-  { id: 10, code: 'EQ', libelle: 'Equipment', regles: [] },
-  { id: 11, code: 'WP', libelle: 'Winpart', regles: [] },
+  { id: 10, code: 'EQ', libelle: 'Equipment', regles: [{ dimension: 'service', valeur: 'Equipment' }] },
+  { id: 11, code: 'WP', libelle: 'Winpart', regles: [{ dimension: 'service', valeur: 'Winpart' }] },
 ]
 
 const servir = (a: Appel) => {
@@ -43,7 +43,7 @@ test('liste : (vous), modèle déduit des droits, données visibles résumées, 
   expect(screen.getByText('3 comptes')).toBeInTheDocument()
   const bob = screen.getByText('Bob Lecteur').closest('tr')!
   expect(within(bob).getByText('Lecteur de périmètre')).toBeInTheDocument()
-  expect(within(bob).getByText('Equipment, Douala')).toBeInTheDocument()
+  expect(within(bob).getByText('Equipment et Douala')).toBeInTheDocument()
   expect(within(screen.getByText('Autre Admin').closest('tr')!).getByText('Administrateur RH')).toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('Rechercher'), { target: { value: 'commercial' } })
   expect(screen.getByText('1 sur 3 comptes')).toBeInTheDocument()
@@ -89,14 +89,19 @@ test('données visibles : sans « Tout », permissions qui l’exigent grisées 
   expect(within(f).getByRole('checkbox', { name: 'Voir le CA et la marge' })).toBeDisabled()
   expect(within(f).getByRole('checkbox', { name: 'Voir les noms et fiches individuelles' })).toBeEnabled()
   expect(within(f).getByRole('checkbox', { name: 'Site Douala' })).toBeChecked()
+  // Services et sites se croisent : la fiche dit la règle réelle.
+  expect(within(f).getByText(/Ce compte voit : Equipment et Douala\./)).toBeInTheDocument()
   fireEvent.click(within(f).getByRole('checkbox', { name: 'Winpart' }))
+  expect(within(f).getByText(/Ce compte voit : \(Equipment ou Winpart\) et Douala\./)).toBeInTheDocument()
+  // Décocher le seul site retire une nature entière : l'accès s'élargit, la fiche prévient.
   fireEvent.click(within(f).getByRole('checkbox', { name: 'Site Douala' }))
+  expect(within(f).getByText(/plus aucune restriction de site, ce compte verra ces données pour tous les sites/)).toBeInTheDocument()
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/2', { permissions: [], portee: portee(false, [10, 11]) }]]))
 })
 
 test('son propre compte : avis, droits grisés, « Changer mon mot de passe », pas de Désactiver', async () => {
-  monter(<Utilisateurs />, TOUT, servir, '/admin/utilisateurs')
+  const appels = monter(<Utilisateurs />, TOUT, servir, '/admin/utilisateurs')
   const f = await ouvrir('Moi Admin')
   expect(within(f).getByText(/Vos propres données visibles se modifient/)).toBeInTheDocument()
   expect(within(f).getByRole('checkbox', { name: 'Tout' })).toBeDisabled()
@@ -104,7 +109,11 @@ test('son propre compte : avis, droits grisés, « Changer mon mot de passe », 
   expect(within(f).getByRole('checkbox', { name: 'Compte actif' })).toBeDisabled()
   expect(within(f).getByRole('link', { name: 'Changer mon mot de passe' })).toHaveAttribute('href', '/changer-mot-de-passe?next=/admin/utilisateurs')
   expect(within(f).queryByRole('button', { name: 'Désactiver' })).not.toBeInTheDocument()
-  expect(within(f).getByRole('textbox', { name: 'Nom' })).toBeEnabled()
+  expect(within(f).queryByRole('button', { name: 'Réinitialiser le mot de passe' })).not.toBeInTheDocument()
+  // Un nom corrigé part seul : ni droits ni mot de passe.
+  fireEvent.change(within(f).getByRole('textbox', { name: 'Nom' }), { target: { value: 'Moi A.' } })
+  fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/1', { nom: 'Moi A.' }]]))
 })
 
 test('réinitialiser le mot de passe : champ provisoire contrôlé puis envoyé seul', async () => {
@@ -115,6 +124,17 @@ test('réinitialiser le mot de passe : champ provisoire contrôlé puis envoyé 
   fireEvent.change(mdp, { target: { value: 'court' } })
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
   expect(await within(f).findByText('8 caractères minimum.')).toBeInTheDocument()
+  // Mêmes refus que le serveur : espaces seuls, longueur en caractères (un émoji compte pour un).
+  fireEvent.change(mdp, { target: { value: '        ' } })
+  fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
+  expect(await within(f).findByText('Pas uniquement des espaces.')).toBeInTheDocument()
+  fireEvent.change(mdp, { target: { value: '😀😀😀😀' } })
+  fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
+  expect(await within(f).findByText('8 caractères minimum.')).toBeInTheDocument()
+  fireEvent.change(mdp, { target: { value: 'é'.repeat(37) } })
+  fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
+  expect(await within(f).findByText(/72 octets maximum/)).toBeInTheDocument()
+  expect(ecritures(appels)).toEqual([])
   fireEvent.change(mdp, { target: { value: 'provisoire2' } })
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/2', { password: 'provisoire2' }]]))
@@ -158,4 +178,48 @@ test('lecture seule : badge, « Voir », pas de « Nouveau compte »', async () 
   expect(await screen.findByRole('button', { name: 'Voir Bob Lecteur' })).toBeInTheDocument()
   expect(screen.getByText('Consultation seule')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Nouveau compte' })).not.toBeInTheDocument()
+})
+
+test('refus du mot de passe par le serveur : affiché sous le champ', async () => {
+  monter(<Utilisateurs />, TOUT, (a) => (a.method === 'PUT' ? erreurApi(422, 'Mot de passe : 72 octets maximum') : servir(a)), '/admin/utilisateurs')
+  const f = await ouvrir('Bob Lecteur')
+  fireEvent.click(within(f).getByRole('button', { name: 'Réinitialiser le mot de passe' }))
+  fireEvent.change(within(f).getByLabelText(/Nouveau mot de passe provisoire/), { target: { value: 'provisoire2' } })
+  fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
+  const champ = await within(f).findByText('Mot de passe : 72 octets maximum')
+  expect(champ).toHaveAttribute('id', 'f-mdp-e')
+})
+
+test('« Annuler » refusé par le serveur : message d’échec, le compte reste désactivé', async () => {
+  let puts = 0
+  monter(<Utilisateurs />, TOUT, (a) => (a.method === 'PUT' && ++puts === 2 ? erreurApi(403, 'Ce compte a des droits que vous n’avez pas') : servir(a)), '/admin/utilisateurs')
+  fireEvent.click(within(await ouvrir('Bob Lecteur')).getByRole('button', { name: 'Désactiver' }))
+  expect(await screen.findByText('Compte de Bob Lecteur désactivé.')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
+  expect(await screen.findByText(/Annulation impossible : le compte de Bob Lecteur reste désactivé\./)).toBeInTheDocument()
+})
+
+test('dernier compte actif qui a tous les droits : désactivation et retrait de droits bloqués avant le clic', async () => {
+  const seul = [U(1, 'Moi Admin', ['nominatif', 'comptes'], portee(true)), U(4, 'Autre Admin', ADMIN, portee(true)), COMPTES[1]]
+  const appels = monter(<Utilisateurs />, TOUT, (a) => (a.method === 'GET' && !a.url.includes('/perimetres') ? seul : servir(a)), '/admin/utilisateurs')
+  const f = await ouvrir('Autre Admin')
+  expect(within(f).getAllByText(/Dernier compte actif qui a tous les droits/).length).toBeGreaterThan(0)
+  expect(within(f).getByRole('button', { name: 'Désactiver' })).toBeDisabled()
+  expect(within(f).getByRole('checkbox', { name: 'Compte actif' })).toBeDisabled()
+  expect(within(f).getByRole('checkbox', { name: 'Tout' })).toBeDisabled()
+  expect(within(f).getByRole('checkbox', { name: 'Equipment' })).toBeDisabled()
+  expect(within(f).getByRole('checkbox', { name: 'Gérer les comptes et les droits' })).toBeDisabled()
+  expect(within(f).getByRole('radio', { name: 'Lecteur global' })).toBeDisabled()
+  expect(within(f).getByRole('textbox', { name: 'Nom' })).toBeEnabled()
+  expect(ecritures(appels)).toEqual([])
+})
+
+test('permission non accordable grisée une à une ; jamais envoyée', async () => {
+  const appels = monter(<Utilisateurs />, ['users:write', 'report:read', 'perimetre:read'], servir, '/admin/utilisateurs')
+  const f = await ouvrir('Bob Lecteur')
+  expect(within(f).getByRole('checkbox', { name: 'Voir les noms et fiches individuelles' })).toBeDisabled()
+  fireEvent.click(within(f).getByRole('checkbox', { name: 'Voir les noms et fiches individuelles' }))
+  fireEvent.click(within(f).getByRole('checkbox', { name: 'Winpart' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/2', { permissions: [], portee: portee(false, [10, 11], ['Douala']) }]]))
 })
