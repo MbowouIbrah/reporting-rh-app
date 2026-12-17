@@ -1,4 +1,4 @@
-import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { memo, useCallback, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useStructure, useTableau, type FiltresTableau, type LigneTableau } from '../../api/donnees'
 import type { FiltresPage } from '../../api/rapports'
 import { useDernierePeriode } from '../../api/saisie'
@@ -37,6 +37,20 @@ const fg = (j: number) => (j < FIGEES ? `fg fg${j + 1}` : undefined)
 const ent = (n: number) => n.toLocaleString('fr-FR')
 const total = (v: (string | undefined)[]) => valeurBrute(somme(v) ?? undefined)
 
+// Fenêtre de lignes : seules les lignes proches de la zone visible existent dans le DOM (toutes les cellules sont
+// en nowrap, la hauteur d'une ligne est donc constante). Les lignes de mois restent toutes rendues ; deux lignes
+// d'espacement par mois ouvert gardent la hauteur réelle du tableau (barre de défilement et positions inchangées).
+const MARGE = 20 // lignes rendues de part et d'autre de la zone visible
+const PAS = 5 // la fenêtre ne se recalcule que tous les PAS lignes défilées
+interface Vue { haut: number; bas: number; entete: number; groupe: number; ligne: number }
+
+/** Lignes [debut, fin) d'un mois dont la première ligne est à `o` px du haut du tableau. */
+function fenetre(v: Vue, o: number, n: number) {
+  const fin = Math.min(n, Math.max(0, Math.ceil((v.bas - o) / v.ligne) + MARGE))
+  const debut = Math.min(fin, Math.max(0, Math.floor((v.haut - o) / v.ligne) - MARGE))
+  return { debut, fin }
+}
+
 /** Lignes par mois, du plus récent au plus ancien ; dans un mois, par nom. */
 function parMois(lignes: LigneTableau[]): Groupe[] {
   const m = new Map<string, Groupe>()
@@ -50,6 +64,28 @@ function parMois(lignes: LigneTableau[]): Groupe[] {
   groupes.forEach((g) => g.lignes.sort((a, b) => a.nom.localeCompare(b.nom, 'fr')))
   return groupes
 }
+
+// Lignes et totaux mémorisés : quand la fenêtre avance, seules les lignes qui entrent sont recréées.
+interface Cols { rubriques: string[]; exclues: Set<string> }
+const Ligne = memo(function Ligne({ l, rubriques, exclues }: Cols & { l: LigneTableau }) {
+  return (
+    <tr className="ligne">
+      {texte(l).map((x, j) => <td key={FIXES[j]} className={fg(j)} title={j === 1 ? x : undefined}>{x}</td>)}
+      {rubriques.map((c) => <td key={c} className={exclues.has(c) ? 'n hach' : 'n'}>{valeurBrute(l.montants[c])}</td>)}
+      <td className="n"><b>{valeurBrute(l.total)}</b></td>
+      <td className="n hach">{valeurBrute(l.exclusions)}</td>
+    </tr>
+  )
+})
+const Totaux = memo(function Totaux({ t, rubriques, exclues }: Cols & { t: { rub: string[]; total: string; exclusions: string } | undefined }) {
+  return (
+    <>
+      {rubriques.map((c, i) => <td key={c} className={exclues.has(c) ? 'n hach' : 'n'}>{t?.rub[i]}</td>)}
+      <td className="n">{t?.total}</td>
+      <td className="n hach">{t?.exclusions}</td>
+    </>
+  )
+})
 
 /** Page Données (maquette E.donnees l.2488). */
 export default function Donnees() {
@@ -99,7 +135,8 @@ export default function Donnees() {
   }, [d, sd, sf, fil.site, fil.service])
   const st = d ?? s.data
   const rubriques = st?.colonnes ?? AUCUNE
-  const exclues = new Set(st?.exclues)
+  const exclu = st?.exclues
+  const exclues = useMemo(() => new Set(exclu), [exclu])
   const nbColonnes = FIXES.length + rubriques.length + 2
 
   // ---- filtres : FiltresV2 alimenté par l'état de la page (filtres propres, non partagés avec les rapports) ----
@@ -143,7 +180,7 @@ export default function Donnees() {
 
   // Un seul mois ouvert : à l'ouverture (ou au changement de mois), sa ligne se place juste sous l'en-tête figé ;
   // à la fermeture, elle reste où elle est à l'écran (maquette l.3145). Défilement doux sauf mouvement réduit.
-  const defile = useRef<HTMLDivElement>(null)
+  const defile = useRef<HTMLDivElement | null>(null)
   const aPlacer = useRef<{ cible: string; ferme: boolean; ecart: number; pos: [number, number] } | null>(null)
   const basculer = (cle: string, g: Groupe, e: MouseEvent<HTMLElement>) => {
     const z = defile.current
@@ -174,10 +211,70 @@ export default function Donnees() {
     tr.querySelector<HTMLElement>('.grp')?.focus({ preventScroll: true })
   }, [ouvertCle])
 
-  const table = useRef<HTMLTableElement>(null)
-  // Chaque colonne figée se cale sur la largeur réelle de celles qui la précèdent (maquette figerFeuille()).
+  // Éléments du tableau en état (et non en ref seule) : les effets se rebranchent quand le tableau apparaît après le chargement.
+  const [zoneEl, setZoneEl] = useState<HTMLDivElement | null>(null)
+  const [t, setTable] = useState<HTMLTableElement | null>(null)
+  const refDefile = useCallback((el: HTMLDivElement | null) => { defile.current = el; setZoneEl(el) }, [])
+
+  // ---- fenêtre de lignes : mesurée au défilement et au redimensionnement, mise à jour seulement tous les PAS lignes ----
+  const [vue, setVue] = useState<Vue>({ haut: 0, bas: typeof innerHeight === 'number' ? innerHeight : 800, entete: 40, groupe: 36, ligne: 34 })
   useLayoutEffect(() => {
-    const t = table.current
+    const z = zoneEl
+    if (!z) return
+    let image = 0
+    const lire = () => {
+      image = 0
+      setVue((v) => {
+        const h = (s: string) => z.querySelector<HTMLElement>(s)?.getBoundingClientRect().height || 0
+        // Pas réel d'une ligne (bordures fusionnées comprises) : écart entre la 2e et la 3e ligne rendues d'un mois.
+        const l1 = z.querySelector<HTMLElement>('tbody tr.ligne + tr.ligne + tr.ligne')
+        const pasLigne = l1 ? l1.getBoundingClientRect().top - (l1.previousElementSibling as HTMLElement).getBoundingClientRect().top : 0
+        const ligne = pasLigne || h('tbody tr.ligne') || v.ligne
+        const pas = PAS * ligne
+        const n: Vue = {
+          haut: Math.floor(z.scrollTop / pas) * pas,
+          bas: Math.ceil((z.scrollTop + (z.clientHeight || innerHeight)) / pas) * pas,
+          entete: h('thead') || v.entete, groupe: h('tbody tr.groupe') || v.groupe, ligne,
+        }
+        return n.haut === v.haut && n.bas === v.bas && n.entete === v.entete && n.groupe === v.groupe && n.ligne === v.ligne ? v : n
+      })
+    }
+    const planifier = () => { if (!image) image = requestAnimationFrame(lire) }
+    lire()
+    z.addEventListener('scroll', planifier, { passive: true })
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(planifier)
+    ro?.observe(z)
+    return () => { z.removeEventListener('scroll', planifier); ro?.disconnect(); cancelAnimationFrame(image) }
+  }, [zoneEl])
+
+  // Largeur minimale des colonnes texte mesurée sur TOUTES les lignes (pas seulement celles rendues) :
+  // les colonnes ne bougent pas quand la fenêtre de lignes avance. Nom reste plafonné à 180 px (points de suspension).
+  useLayoutEffect(() => {
+    if (!t || typeof document === 'undefined') return
+    const ctx = /jsdom/i.test(navigator.userAgent) ? null : document.createElement('canvas').getContext('2d')
+    const ths = t.querySelectorAll<HTMLElement>('thead th')
+    if (!ctx || ths.length < FIXES.length) return
+    ctx.font = getComputedStyle(t).font
+    const larg = FIXES.map(() => 0)
+    const vus = new Map<string, number>()
+    for (const l of lignes) {
+      texte(l).forEach((x, j) => {
+        let w = vus.get(x)
+        if (w === undefined) vus.set(x, (w = ctx.measureText(x).width))
+        if (w > larg[j]) larg[j] = w
+      })
+    }
+    const pad = (c: HTMLElement) => { const s = getComputedStyle(c); return parseFloat(s.paddingLeft) + parseFloat(s.paddingRight) }
+    larg.forEach((w, j) => {
+      const c = ths[j]
+      const min = Math.ceil(w + pad(c)) + 1
+      c.style.minWidth = `${j === 1 ? Math.min(min, 180) : min}px`
+    })
+  }, [t, lignes])
+
+  // Chaque colonne figée se cale sur la largeur réelle de celles qui la précèdent (maquette figerFeuille()) :
+  // au montage, au changement de colonnes et quand une colonne figée change de largeur (pas à chaque rendu).
+  useLayoutEffect(() => {
     if (!t) return
     const figer = () => {
       let g = 0
@@ -191,6 +288,16 @@ export default function Donnees() {
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(figer)
     t.querySelectorAll('thead th.fg').forEach((c) => ro?.observe(c))
     return () => ro?.disconnect()
+  }, [t, rubriques])
+
+  // Fenêtre de chaque mois ouvert : position de sa première ligne = en-tête + lignes de mois + lignes des mois ouverts avant lui.
+  let y = vue.entete
+  const fenetres = groupes.map((g) => {
+    y += vue.groupe
+    if (!rech && g.cle !== ouvert) return null
+    const f = fenetre(vue, y, g.lignes.length)
+    y += g.lignes.length * vue.ligne
+    return f
   })
 
   const pose = !!(fil.site || fil.service || fil.matricule || per)
@@ -236,8 +343,8 @@ export default function Donnees() {
           </div>
           <p className="sr-only" role="status">{annonce}</p>
           <ZoneDefilante nom="Données" xy>
-          <div className="defile feuille" ref={defile}>
-            <table ref={table} className="dense t-admin t-feuille">
+          <div className="defile feuille" ref={refDefile}>
+            <table ref={setTable} className="dense t-admin t-feuille">
               <thead>
                 <tr>
                   {FIXES.map((x, j) => (
@@ -250,10 +357,14 @@ export default function Donnees() {
                   <th className="n hach">Total des colonnes exclues</th>
                 </tr>
               </thead>
-              {groupes.map((g) => {
+              {groupes.map((g, ig) => {
                 const o = rech ? true : g.cle === ouvert
                 const k = cles.indexOf(g.cle)
                 const t = totaux.get(g.cle)
+                const f = fenetres[ig]
+                const espace = (n: number, cle: string) => (
+                  <tr key={cle} className="espace" aria-hidden="true"><td colSpan={nbColonnes} style={{ height: n * vue.ligne }} /></tr>
+                )
                 return (
                   <tbody key={g.cle} data-mois-feuille={g.cle}>
                     <tr className={`groupe${o ? ' ouvert' : ''}`}>
@@ -267,18 +378,13 @@ export default function Donnees() {
                         </span>
                       </td>
                       <td colSpan={5} />
-                      {rubriques.map((c, i) => <td key={c} className={exclues.has(c) ? 'n hach' : 'n'}>{t?.rub[i]}</td>)}
-                      <td className="n">{t?.total}</td>
-                      <td className="n hach">{t?.exclusions}</td>
+                      <Totaux t={t} rubriques={rubriques} exclues={exclues} />
                     </tr>
-                    {o && g.lignes.map((l) => (
-                      <tr key={l.matricule}>
-                        {texte(l).map((x, j) => <td key={FIXES[j]} className={fg(j)} title={j === 1 ? x : undefined}>{x}</td>)}
-                        {rubriques.map((c) => <td key={c} className={exclues.has(c) ? 'n hach' : 'n'}>{valeurBrute(l.montants[c])}</td>)}
-                        <td className="n"><b>{valeurBrute(l.total)}</b></td>
-                        <td className="n hach">{valeurBrute(l.exclusions)}</td>
-                      </tr>
+                    {f && f.debut > 0 && espace(f.debut, 'avant')}
+                    {f && g.lignes.slice(f.debut, f.fin).map((l) => (
+                      <Ligne key={l.matricule} l={l} rubriques={rubriques} exclues={exclues} />
                     ))}
+                    {f && f.fin < g.lignes.length && espace(g.lignes.length - f.fin, 'apres')}
                   </tbody>
                 )
               })}

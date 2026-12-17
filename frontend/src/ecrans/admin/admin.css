@@ -146,6 +146,8 @@ details.volet-fichiers > div { padding: 0 16px 16px; }
 .mois-fl:disabled { opacity: .4; cursor: default; }
 .mois-fl:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .t-feuille td.vide-feuille { padding: 24px 12px; color: var(--muted); }
+/* Lignes d'espacement de la fenêtre de lignes : hauteur seule, invisibles. */
+table.dense.t-feuille tbody tr.espace td, table.dense.t-feuille tbody tr.espace:hover td { padding: 0; border: 0; background: transparent; }
 .recherche .legende-hach, .recherche .info-unite { margin-left: 12px; font-size: var(--fs-sm); color: var(--muted); }
 .mobile .defile.feuille { max-height: calc(100vh - 160px); }
 .mobile .t-feuille .fg1 { position: static; box-shadow: none; }
