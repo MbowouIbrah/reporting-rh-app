@@ -174,3 +174,33 @@ table.dense thead th.hach { background: repeating-linear-gradient(135deg, var(--
 table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); }
 .toast-admin { display: flex; align-items: center; gap: 12px; }
 .toast-admin .lien-toast { border-color: transparent; background: none; color: #fff; text-decoration: underline; }
+
+/* Tableau de l'ancien écran Utilisateurs, repris à l'identique (valeurs relevées sur l'appli en service, 17/12). */
+.admin-excel { font-size: 14px; color: #0e1126; }
+.admin-excel .filtres { display: flex; align-items: center; gap: 8px 16px; height: 36px; margin: 0 0 10px; background: #f5f5f5; font-size: 13px; font-weight: 600; color: #1a1f3c; }
+.admin-excel .filtres label { display: flex; align-items: center; gap: 8px; height: 36px; font-size: 12px; font-weight: 700; color: #6b6f82; text-transform: uppercase; letter-spacing: .48px; }
+.admin-excel .filtres input[type='search'] { box-sizing: border-box; width: 240px; height: 36px; padding: 0 12px; border: 1px solid #cfd0d8; border-radius: 0; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: #0e1126; text-transform: none; letter-spacing: 0; }
+.admin-excel .filtres button { display: flex; align-items: center; height: 36px; padding: 0 18px; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.admin-excel .filtres .effacer { border: 1px solid #e7e7ea; background: #f5f5f5; color: #1a1f3c; }
+.admin-excel .filtres .effacer:disabled { color: #9499ab; cursor: default; }
+.admin-excel .filtres .admin-ajout { margin-left: auto; border: 1px solid transparent; background: #e3001b; color: #fff; }
+.admin-excel .bandeau { display: flex; gap: 4px 32px; margin: 0 0 10px; padding: 5px 14px; background: #f5f5f5; font-size: 13px; line-height: 20px; color: #1a1f3c; }
+.admin-excel .comptes-duo { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
+.admin-excel .panneau-ancien { display: flex; flex-direction: column; min-width: 0; max-height: calc(100vh - 290px); border: 1px solid #e7e7ea; background: #fff; }
+.admin-excel .panneau-ancien > h3 { margin: 0; padding: 7px 16px; background: #2a3157; color: #fff; font-size: 14px; font-weight: 700; line-height: 15.4px; text-transform: uppercase; letter-spacing: .28px; }
+.admin-excel .panneau-ancien > .panneau-corps { flex: 1; min-height: 0; padding: 0; overflow: auto; overscroll-behavior: contain; }
+.admin-excel .comptes-liste table { width: 100%; border-collapse: collapse; background: #fff; font-size: 13px; }
+.admin-excel .comptes-liste thead th { position: sticky; top: 0; padding: 6px 12px; border-bottom: 1px solid #cfd0d8; background: #f5f5f5; color: #1a1f3c; font-size: 12px; font-weight: 700; line-height: 16.2px; text-align: left; text-transform: uppercase; white-space: nowrap; }
+.admin-excel .comptes-liste tbody :is(th, td) { padding: 7px 12px; border-bottom: 1px solid #e7e7ea; line-height: 17.55px; text-align: left; vertical-align: middle; white-space: nowrap; }
+.admin-excel .comptes-liste tbody th { border-right: 1px solid #e7e7ea; background: #fff; color: #1a1f3c; font-weight: 600; }
+.admin-excel .comptes-liste tbody tr:nth-child(even) th { background: #fafafa; }
+.admin-excel .comptes-liste tbody tr:hover th, .admin-excel .comptes-liste tbody th:has(.ligne-compte[aria-current='true']) { background: #f0f0f4; }
+.admin-excel .comptes-liste tbody th:has(.ligne-compte[aria-current='true']) { box-shadow: inset 3px 0 0 #1a1f3c; }
+.admin-excel .ligne-compte { display: inline-block; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: #1a1f3c; text-align: left; cursor: pointer; }
+.admin-excel tr:hover .ligne-compte, .admin-excel .ligne-compte[aria-current='true'] { text-decoration: underline; }
+.admin-excel .ligne-compte .note { font-size: 12px; font-weight: 400; color: #6b6f82; }
+.admin-excel .comptes-liste .fonction { display: block; font-size: 12px; font-weight: 400; line-height: 16.2px; color: #6b6f82; }
+.admin-excel .statut { font-weight: 600; color: #6b6f82; }
+.admin-excel .statut-ok { color: #14663a; }
+.admin-excel .comptes-invite, .admin-excel .comptes-vide { box-sizing: border-box; min-height: 200px; height: calc(100vh - 290px); margin: 0; padding: 16px; border: 1px dashed #cfd0d8; font-size: 12px; line-height: 18.6px; color: #6b6f82; }
+.admin-excel .comptes-duo > .fiche-admin { position: sticky; top: 72px; }

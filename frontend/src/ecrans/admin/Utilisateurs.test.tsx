@@ -31,23 +31,26 @@ const servir = (a: Appel) => {
 const ecritures = (appels: Appel[]) => appels.filter((a) => a.method !== 'GET').map((a) => [a.method, a.url.replace(/.*\/api\/v1/, ''), a.body])
 const fiche = (nom: string) => screen.getByRole('complementary', { name: nom })
 const ouvrir = async (nom: string) => {
-  fireEvent.click(await screen.findByRole('button', { name: `Modifier ${nom}` }))
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${nom}( \\(vous\\))?$`) }))
   return fiche(nom)
 }
 
 afterEach(() => vi.restoreAllMocks())
 
-test('liste : (vous), modèle déduit des droits, données visibles résumées, recherche', async () => {
+test('liste : tableau de l’ancien écran, (vous), fonction, données visibles résumées, statut, recherche', async () => {
   monter(<Utilisateurs />, TOUT, servir, '/admin/utilisateurs')
-  expect(await screen.findByText('Moi Admin (vous)')).toBeInTheDocument()
-  expect(screen.getByText('3 comptes')).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Moi Admin (vous)' })).toBeInTheDocument()
+  expect(screen.getByText('3 utilisateurs')).toBeInTheDocument()
+  expect(screen.getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Nom', 'Données visibles', 'Statut'])
   const bob = screen.getByText('Bob Lecteur').closest('tr')!
-  expect(within(bob).getByText('Lecteur de périmètre')).toBeInTheDocument()
   expect(within(bob).getByText('Equipment et Douala')).toBeInTheDocument()
-  expect(within(screen.getByText('Autre Admin').closest('tr')!).getByText('Administrateur RH')).toBeInTheDocument()
-  fireEvent.change(screen.getByLabelText('Rechercher'), { target: { value: 'commercial' } })
-  expect(screen.getByText('1 sur 3 comptes')).toBeInTheDocument()
+  expect(within(bob).getByText('Actif')).toBeInTheDocument()
+  expect(screen.getByText('Choisissez un compte dans la liste pour voir et modifier ses droits.')).toBeInTheDocument()
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Recherche' }), { target: { value: 'commercial' } })
+  expect(screen.getByText('1 utilisateur')).toBeInTheDocument()
   expect(screen.queryByText('Autre Admin')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Effacer la recherche' }))
+  expect(screen.getByText('3 utilisateurs')).toBeInTheDocument()
 })
 
 test('création : contrôles, modèle appliqué, droits envoyés', async () => {
@@ -173,9 +176,9 @@ test('modèle non accordable grisé ; consultation sans droit d’écriture', as
   expect(within(f).getByRole('radio', { name: 'Lecteur de périmètre' })).toBeEnabled()
 })
 
-test('lecture seule : badge, « Voir », pas de « Nouveau compte »', async () => {
+test('lecture seule : badge, nom cliquable, pas de « Nouveau compte »', async () => {
   monter(<Utilisateurs />, ['users:read'], servir, '/admin/utilisateurs')
-  expect(await screen.findByRole('button', { name: 'Voir Bob Lecteur' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Bob Lecteur' })).toBeInTheDocument()
   expect(screen.getByText('Consultation seule')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Nouveau compte' })).not.toBeInTheDocument()
 })

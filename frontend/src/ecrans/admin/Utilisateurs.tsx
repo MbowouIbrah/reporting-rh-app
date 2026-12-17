@@ -13,8 +13,7 @@ import { CATALOGUE, LECTURE, MODELES, actionsDe, estAdminActif, exigeTout, peutA
 import Progressif from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
 import {
-  Cases, CellStatut, Champ, CorpsListe, EnteteAdmin, FicheAdmin, focusLigne, ListeAdmin, useGarde, useMessage, useSurligne,
-  type Colonne,
+  Cases, Champ, EnteteAdmin, FicheAdmin, focusLigne, useGarde, useMessage, useSurligne,
 } from './liste'
 import './admin.css'
 
@@ -150,18 +149,7 @@ export default function Utilisateurs() {
 
   // ---- liste : recherche sur le nom, l'adresse ou la fonction ; comptes par nom, sans groupes (maquette) ----
   const cherche = normNom(recherche)
-  const vues = (cherche ? comptes.filter((c) => normNom(`${c.nom} ${c.email} ${c.fonction}`).includes(cherche)) : comptes)
-    .slice().sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
-  const total = `${comptes.length} compte${comptes.length > 1 ? 's' : ''}`
-  const colonnes: Colonne<Compte>[] = [
-    {
-      lib: 'Nom',
-      cellule: (c) => <><b>{c.nom}{c.id === me?.id && ' (vous)'}</b>{c.fonction && <><br /><span className="t-neutre">{c.fonction}</span></>}</>,
-    },
-    { lib: 'Modèle', cellule: (c) => modeleDe(c.portee.tout, c.permissions)?.fonction ?? <span className="t-neutre">Personnalisé</span> },
-    { lib: 'Données visibles', cellule: (c) => resumePortee(c.portee, perimetres.data) },
-    { lib: 'Statut', cellule: (c) => <CellStatut actif={c.actif} /> },
-  ]
+  const vues = cherche ? comptes.filter((c) => normNom(`${c.nom} ${c.email} ${c.fonction}`).includes(cherche)) : comptes
 
   // ---- ouverture / fermeture de la fiche (garde si modifiée), en douceur ----
   const ouvrir = (c: Compte | 'nouveau') =>
@@ -372,7 +360,6 @@ export default function Utilisateurs() {
       <EnteteAdmin
         titre="Utilisateurs" lecture={lecture}
         sous="Comptes de connexion : qui accède à l’application et ce que chacun voit."
-        action={<button ref={boutonNouveau} type="button" className="btn principal compact" onClick={() => ouvrir('nouveau')}>Nouveau compte</button>}
       />
       <main className="page">
         <Progressif
@@ -383,18 +370,48 @@ export default function Utilisateurs() {
             actions: ecriture && <button type="button" className="btn principal compact" onClick={() => ouvrir('nouveau')}>Nouveau compte</button>,
           }}
         >
-          <CorpsListe
-            lecture={lecture}
-            fiche={fiche || undefined}
-            liste={
-              <ListeAdmin
-                plat colonnes={colonnes} groupes={[{ nom: 'Comptes', lignes: vues }]} cle={(c) => String(c.id)} nom={(c) => c.nom}
-                lecture={lecture} choisie={choisie ? String(choisie.id) : null} nouvelle={nouvelle} onOuvrir={(c) => ouvrir(c)}
-                recherche={recherche} onRecherche={setRecherche} aideRecherche="Nom, adresse ou fonction"
-                compte={cherche ? `${vues.length} sur ${total}` : total} replies={new Set()} onReplier={() => {}}
-              />
-            }
-          />
+          {/* Tableau repris à l'identique de l'ancien écran Utilisateurs (décision 17/12) : recherche, compteur, liste à gauche, fiche à droite. */}
+          <div className="admin-excel">
+            <div className="filtres" role="group" aria-label="Recherche">
+              <label>
+                Recherche
+                <input type="search" placeholder="Nom, adresse ou fonction" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+              </label>
+              <button type="button" className="effacer" disabled={!recherche} onClick={() => setRecherche('')}>Effacer la recherche</button>
+              {ecriture && <button ref={boutonNouveau} type="button" className="admin-ajout" onClick={() => ouvrir('nouveau')}>Nouveau compte</button>}
+            </div>
+            <p className="bandeau"><span className="val">{`${vues.length} utilisateur${vues.length > 1 ? 's' : ''}`}</span></p>
+            <div className="comptes-duo">
+              {vues.length === 0 ? (
+                <p className="comptes-vide">Aucun utilisateur ne correspond à la recherche</p>
+              ) : (
+                <section className="panneau-ancien comptes-liste" aria-label="Utilisateurs">
+                  <h3>Utilisateurs</h3>
+                  <div className="panneau-corps">
+                    <table>
+                      <thead><tr><th scope="col">Nom</th><th scope="col">Données visibles</th><th scope="col">Statut</th></tr></thead>
+                      <tbody>
+                        {vues.map((c) => (
+                          <tr key={c.id} className={String(c.id) === nouvelle ? 'nouvelle' : undefined}>
+                            <th scope="row">
+                              <button type="button" className="ligne-compte" data-modifier={String(c.id)} aria-current={c.id === choisie?.id ? 'true' : undefined} onClick={() => ouvrir(c)}>
+                                {c.nom}
+                                {c.id === me?.id && <span className="note"> (vous)</span>}
+                              </button>
+                              {c.fonction && <span className="fonction">{c.fonction}</span>}
+                            </th>
+                            <td>{resumePortee(c.portee, perimetres.data)}</td>
+                            <td><span className={c.actif ? 'statut statut-ok' : 'statut'}>{c.actif ? 'Actif' : 'Inactif'}</span>{c.doit_changer_mdp && <>{' '}<span className="statut">Provisoire</span></>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+              {fiche || <p className="comptes-invite">Choisissez un compte dans la liste pour voir et modifier ses droits.</p>}
+            </div>
+          </div>
         </Progressif>
       </main>
       {msg.element}
