@@ -9,13 +9,14 @@ import { ChargementCtx, Val } from '../../v2/Progressif'
 
 /** En-tête d'une sous-page d'Administration (maquette enteteAdmin() l.2258) : puce « ‹ Administration »,
  *  badge « Consultation seule » sans droit d'écriture (les actions disparaissent alors). */
-export function EnteteAdmin({ titre, sous, action, lecture }: { titre: string; sous: ReactNode; action?: ReactNode; lecture: boolean }) {
+export function EnteteAdmin({ titre, sous, action, lecture, bas }: { titre: string; sous: ReactNode; action?: ReactNode; lecture: boolean; bas?: ReactNode }) {
   return (
     <EnteteEcran
       titre={<>{titre}{lecture && <> <Badge texte="Consultation seule" genre="neutre" className="lecture-seule" /></>}</>}
       parent={{ vers: '/admin', libelle: 'Administration', transition: 'titre-admin' }}
       sousTitre={sous}
       actions={lecture ? undefined : action}
+      bas={bas}
     />
   )
 }
@@ -50,7 +51,7 @@ const LIGNES_ATTENTE = 6
 
 /** Liste de paramétrage (maquette listeAdmin()). Pendant le chargement : cadre et en-têtes, lignes en pavés gris. */
 export function ListeAdmin<L>({
-  colonnes, groupes, cle, nom, lecture, choisie, nouvelle, onOuvrir, recherche, onRecherche, aideRecherche, compte, replies, onReplier, plat,
+  colonnes, groupes, cle, nom, lecture, choisie, nouvelle, onOuvrir, recherche, onRecherche, aideRecherche, compte, replies, onReplier, plat, triee = 0,
 }: {
   colonnes: Colonne<L>[]
   groupes: Groupe<L>[]
@@ -70,6 +71,8 @@ export function ListeAdmin<L>({
   onReplier: (g: string) => void
   /** Lignes sans ligne de groupe (maquette listeAdmin() sans c.groupes, page Utilisateurs). */
   plat?: boolean
+  /** Colonne sur laquelle les lignes sont triées (indicateur ▲), la première par défaut. */
+  triee?: number
 }) {
   const { attente } = useContext(ChargementCtx)
   const action = lecture ? 'Voir' : 'Modifier'
@@ -119,8 +122,8 @@ export function ListeAdmin<L>({
           <thead>
             <tr>
               {colonnes.map((c, j) => (
-                <th key={j} className={c.num ? 'n' : undefined} aria-sort={j === 0 ? 'ascending' : undefined}>
-                  {c.lib}{j === 0 && <> <span className="tri" aria-hidden="true">▲</span></>}
+                <th key={j} className={c.num ? 'n' : undefined} aria-sort={j === triee ? 'ascending' : undefined}>
+                  {c.lib}{j === triee && <> <span className="tri" aria-hidden="true">▲</span></>}
                 </th>
               ))}
               <th className="act"><span className="sr-only">Actions</span></th>

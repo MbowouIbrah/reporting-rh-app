@@ -54,7 +54,7 @@ table.t-mois tr.cliquable:hover td.chev-l span, table.t-mois tr.cliquable:has(a:
 .fiche-admin .avis { margin: 0; }
 .champ-f { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .champ-f > label, .champ-f > legend, .lib-f { padding: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--navy-2); }
-.champ-f input:not([type="checkbox"]):not([type="radio"]), .champ-f select, .ajout input { width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--rule-strong); background: var(--paper); font: inherit; color: var(--navy); }
+.app .champ-f input:not([type="checkbox"]):not([type="radio"]), .app .champ-f select, .app .ajout input { width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--rule-strong); background: var(--paper); font: inherit; color: var(--navy); }
 .champ-f .case { display: flex; align-items: flex-start; gap: 8px; min-height: 28px; padding: 4px 0; font-weight: 400; color: var(--navy); }
 .champ-f .case input { margin-top: 3px; }
 .champ-f .case.gris { color: var(--muted); }

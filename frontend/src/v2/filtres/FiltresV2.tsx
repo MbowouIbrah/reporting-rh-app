@@ -15,7 +15,10 @@ import {
 import { phrasePerimetre, type Selection } from './perimetre'
 import './filtres.css'
 
-type Filtres = ReturnType<typeof useFiltres>
+/** Champs lus par la barre : le résultat de `useFiltres`, ou un adaptateur d'une page aux filtres propres (Employés). */
+export type Filtres = Pick<ReturnType<typeof useFiltres>,
+  'filtres' | 'set' | 'partage' | 'periode' | 'cmpDim' | 'periodes' | 'typesSite' | 'sites' | 'departements' | 'services'
+  | 'activites' | 'postes' | 'typesContrat'>
 
 interface Props {
   /** Résultat de `useFiltres` de l'écran : valeurs, listes proposées, période. */
@@ -31,6 +34,8 @@ interface Props {
   parAnnee?: boolean
   /** Chiffres de l'écran affichés (chargement fini) : le signal sur « Afficher les filtres » attend ce moment. */
   pret?: boolean
+  /** Préférence « Filtres affichés » propre à la page (défaut : celle des rapports) et sa valeur par défaut. */
+  affiches?: { cle: string; defaut: string[] }
 }
 
 /** Une puce de données : un filtre de la grille (ou de la ligne d'en-tête quand il y en a 3 ou moins). */
@@ -63,12 +68,12 @@ const DELAI_SIGNAL = 600
 const DUREE_SIGNAL = 1200
 
 /** Barre de filtres v2 (maquette, filtresHtml() l.1325, CSS l.161-210) branchée sur `useFiltres`. */
-export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, parAnnee, pret = true }: Props) {
+export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, parAnnee, pret = true, affiches: prefAffiches }: Props) {
   const { filtres, set: onChange, partage, periode, cmpDim } = f
   const [replie, setReplie] = useState(lireRepli)
   const [ouvertMobile, setOuvertMobile] = useState(false)
   const [signal, setSignal] = useState(false)
-  const [affiches, setAffiches] = usePreference('graphes.filtres_affiches', lireAffiches, FILTRES_PAR_DEFAUT)
+  const [affiches, setAffiches] = usePreference(prefAffiches?.cle ?? 'graphes.filtres_affiches', lireAffiches, prefAffiches?.defaut ?? FILTRES_PAR_DEFAUT)
 
   // R9 : la liste comparée montre A et B ; les filtres envoyés au serveur n'ont que A dans la dimension.
   const val = (d: DimComparee) => (cmpDim === d && filtres?.cmp_val ? `${filtres[d] ?? ''}|${filtres.cmp_val}` : filtres?.[d]) ?? ''

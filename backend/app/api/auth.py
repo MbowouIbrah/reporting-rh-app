@@ -240,7 +240,7 @@ def me(principal: Principal = Depends(session_principal)) -> dict:
 
 
 # Réglages d'affichage de l'utilisateur connecté (chacun ne voit que les siens).
-CLE_PREFERENCE = Path(pattern=r"^(graphes|groupes|guide)\.[a-z_]{1,30}$")
+CLE_PREFERENCE = Path(pattern=r"^(graphes|groupes|guide|filtres)\.[a-z_]{1,30}$")
 
 
 IdGraphe = Annotated[str, StringConstraints(min_length=1, max_length=50)]
@@ -314,7 +314,7 @@ def ecrire_preference(body: PreferenceIn, cle: str = CLE_PREFERENCE,
         valeur = body.valeur.model_dump(exclude_none=True)
     else:
         if isinstance(body.valeur, ConfigGroupes | EtatGuide):
-            raise HTTPException(422, "Graphiques masqués : liste attendue")
+            raise HTTPException(422, "Liste attendue")
         valeur = list(dict.fromkeys(body.valeur))
     p = _preference(db, principal.user_id, cle)
     if p:

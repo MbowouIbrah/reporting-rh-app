@@ -169,6 +169,31 @@ Comportements décidés (maquette, sinon archive) :
 - Correspondance (7c3) : groupes À traiter, Additionnées, Ignorées (total FCFA du groupe en colonne Total) ; en-tête « Total d’{mois} {année} (FCFA) », « Absente » si la colonne manque au dernier fichier ; avis « n colonnes ne sont ni additionnées ni ignorées » + « Traiter » (première à traiter) ; ni création ni désactivation ; fiche : Colonne (texte), « Que faire de cette colonne ? » Additionner / Ignorer, Rubrique (rubriques de paie actives). Note sous la liste seule (sans la phrase « Modifier »), comme la maquette ; elle dit « dernier fichier de paie reçu, en attente » quand le fichier n’est pas encore intégré. Repris de l’archive : avis « renvoyez le fichier en attente » après un changement ; « Rubrique désactivée » en statut d’une colonne rattachée à une rubrique désactivée.
 - Utilisateurs (7d) : liste sans groupes, comptes par nom, « (vous) » sur son compte ; colonne Modèle déduite des droits (modèle dont le compte a exactement les droits, sinon « Personnalisé ») ; Données visibles résumées. Fiche : Partir d’un modèle (Lecteur global, Lecteur de périmètre, Administrateur RH ; radio coché d’après les droits en cours, grisé si l’on ne peut pas accorder tous ses droits), Nom, Adresse e-mail, Fonction, Mot de passe provisoire (création seulement : le serveur l’exige), Données visibles = « Tout » + périmètres (restrictions directes déjà posées sur un service, un site ou un département affichées et décochables, pas ajoutables ici), Permissions = catalogue du serveur (grisées : celles qu’on n’a pas, celles qui exigent « Tout »), Compte actif, « Réinitialiser le mot de passe » (champ provisoire). Son propre compte : avis, droits et statut grisés, « Changer mon mot de passe », pas de Désactiver. Compte aux droits supérieurs : consultation seule avec sa raison. Pas de suppression (la maquette n’en a pas) : Désactiver, message avec Annuler. Choix par défaut, non encore validés par l’utilisateur.
 
+#### 7e : Employés (17/12)
+
+Besoin : page Employés au modèle liste + fiche (maquette `E.employes` l.2482), filtres au composant validé `FiltresV2` sans « Comparer à ». Serveur, API (`/salaries/presence`, `POST` / `PUT /salaries`) et droits (`saisie:read` / `saisie:write`) inchangés.
+
+Existant : archive `Employes.tsx` (période, filtres Site / Service / Contrat / Employé, cartes de vues Tous / Actifs / À compléter / Départs / Arrivées, fiche avec confirmation de désactivation) ; `FiltresV2` est branché sur `useFiltres` (filtres partagés entre écrans, API des rapports), alors que la présence a ses propres paramètres (`du`, `au`, `site`, `service`, `contrat`, `matricule`).
+
+| Option | Pour | Contre |
+|---|---|---|
+| A. `FiltresV2` tel quel, alimenté par un adaptateur local (état de la page → forme attendue) ; type d'entrée réduit aux champs lus | Composant validé réutilisé, aucun doublon ; filtres de la page sans effet sur les autres écrans | Deux petites options ajoutées à `FiltresV2` (clé de préférence des filtres affichés, filtres affichés par défaut) |
+| B. Brancher la page sur `useFiltres` (filtres partagés) | Aucun adaptateur | Les filtres des rapports s'imposeraient à la liste des fiches (et inversement) ; listes proposées venues des rapports, pas des fiches |
+| C. Barre de filtres propre à la page | Libre | Doublon d'un composant validé (interdit) |
+
+Choix : A.
+
+Comportements (maquette, sinon décidé par défaut) :
+- Liste sans groupes : Matricule, Nom (gras), Contrat, Site, Service (« Sans service » en orange), Présence (badge Présent / Pas encore payé / Parti) ; recherche « Nom ou matricule » ; compte « n employés » ; tri par nom.
+- Lignes : employés concernés par la période (payés au moins un mois ou partis pendant), et ceux jamais payés ; période par défaut = dernier mois des données (serveur). Les cartes de vues de l'archive ne reviennent pas (absentes de la maquette).
+- Avis « n employés n'ont pas de service : ils n'apparaissent dans aucun rapport par service. » + « Rattacher » (droit `saisie:write`) qui ouvre la fiche du premier employé sans service ; le lien « Rattacher » de Services (`?vue=completer`) fait de même à l'arrivée.
+- Filtres : Période (plage), Site, Service, Contrat, Employé ; tous affichés par défaut (préférence propre à la page) ; un employé choisi hors de la période étend la période à toutes les données (archive).
+- Fiche : titre « Nom (matricule) » ; Matricule (texte sur une fiche existante, obligatoire à la création, doublon contrôlé), Nom (obligatoire), Contrat, Poste (obligatoire), Site (obligatoire), Service (facultatif, aide « Sans service, cet employé n'apparaît dans aucun rapport par service. ») ; listes = valeurs du serveur (`/salaries/listes`), la valeur en cours gardée si elle n'y est plus. Écart à l'archive : Service n'est plus obligatoire (maquette).
+- Désactivation sans confirmation (modèle 7b) : note « Désactiver : il disparaît des prochaines listes de saisie ; ses mois passés restent dans les rapports. Vous pourrez le réactiver. », puis message avec « Annuler ». Fiche inactive : « Inactif » à côté de la présence dans la liste.
+- Consultation seule (sans `saisie:write`) : « Voir », champs en texte, pas de « Nouvel employé » ni d'avis cliquable.
+
+Impacts : aucun côté serveur, données ni droits.
+
 ## 6. Méthode de mesure
 
 - Script `tools/mesure/comparer.mjs` (Playwright, Edge) : ouvre la maquette en « Aperçu réel » (servie depuis la racine du dépôt, car elle charge `../../../frontend/…`) et l'appli (port 5190, compte DRH), à 1440 × 900, dans le même état (écran, onglet, survol, focus, menu ouvert).

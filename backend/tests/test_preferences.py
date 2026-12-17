@@ -79,7 +79,15 @@ def test_groupes_refuses(make_client):
     assert c.put(f"{API}/groupes.evolution", json={"valeur": en_trop}).status_code == 422
     assert c.put(f"{API}/groupes.evolution", json={"valeur": ["ca"]}).status_code == 422
     assert c.put(f"{API}/graphes.evolution", json={"valeur": CONFIG}).status_code == 422
+    assert c.put(f"{API}/filtres.employes", json={"valeur": CONFIG}).status_code == 422
     assert c.get(f"{API}/groupes.evolution").json() == {"valeur": None}
+
+
+def test_filtres_affiches_d_une_page(make_client):
+    c = make_client(ADMIN)
+    r = c.put(f"{API}/filtres.employes", json={"valeur": ["site", "service"]})
+    assert r.status_code == 200 and r.json() == {"valeur": ["site", "service"]}
+    assert c.get(f"{API}/filtres.employes").json() == {"valeur": ["site", "service"]}
 
 
 def test_etat_du_guide(make_client):
