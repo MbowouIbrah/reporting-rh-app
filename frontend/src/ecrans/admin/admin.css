@@ -154,7 +154,7 @@ details.volet-fichiers { interpolate-size: allow-keywords; }
 details.volet-fichiers::details-content { block-size: 0; overflow: clip; transition: block-size var(--duree-moyenne) var(--courbe-standard), content-visibility var(--duree-moyenne) allow-discrete; }
 details.volet-fichiers[open]::details-content { block-size: auto; }
 .btn, .frise button, .onglets [role=tab], .segments button { transition: background-color var(--duree-courte) var(--courbe-standard), border-color var(--duree-courte) var(--courbe-standard), color var(--duree-courte) var(--courbe-standard), box-shadow var(--duree-courte) var(--courbe-standard); }
-table.t-admin tbody td { transition: background-color var(--duree-courte) var(--courbe-standard); }
+table.t-admin tbody > tr > * { transition: background-color var(--duree-courte) var(--courbe-standard); }
 @media (prefers-reduced-motion: reduce) { .toast-maquette, .liens-structure a, .liens-structure a .chev, .btn.lien .chev, .fiche-admin .garde, details.volet-fichiers::details-content, .btn, .frise button, .onglets [role=tab], .segments button, table.t-admin tbody td, table.t-mois td.chev-l span { animation: none; transition: none; } }
 table.dense td.hach { background: repeating-linear-gradient(135deg, var(--paper) 0 6px, var(--paper-3) 6px 8px); color: var(--muted); }
 table.dense thead th.hach { background: repeating-linear-gradient(135deg, var(--navy) 0 6px, var(--navy-2) 6px 8px); }
