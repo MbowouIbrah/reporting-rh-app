@@ -834,6 +834,9 @@
   .t-feuille .grp-l { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .t-feuille tr.groupe .grp { gap: 10px; min-height: 36px; }
   .t-feuille tr.groupe .grp .nb { font-weight: 400; color: var(--muted); }
+  /* Libellés de mois empilés : mois, année et nombre en colonnes alignées (largeur du plus long mois, « Septembre ») */
+  .t-feuille tr.groupe .grp { font-variant-numeric: tabular-nums; }
+  .t-feuille tr.groupe .grp .m { display: inline-block; min-width: var(--larg-mois, 6em); text-align: left; }
   .t-feuille tr.groupe .chev-g { flex: none; transition: transform var(--duree-courte, 110ms) var(--courbe-standard, ease); }
   .t-feuille tr.groupe.ouvert td { position: sticky; top: var(--zd-haut, 0px); z-index: 2; box-shadow: inset 0 -1px 0 var(--rule-strong); }
   .t-feuille tr.groupe.ouvert td.fg1 { z-index: 3; box-shadow: inset -1px 0 0 var(--rule-strong), inset 0 -1px 0 var(--rule-strong); }
@@ -2513,7 +2516,7 @@ E.donnees = () => {
   const corps = groupes.map(([nom, l]) => {
     const ouvert = q ? true : nom === ouvertNom, k = noms.indexOf(nom)
     const nav = ouvert && !q ? `<span class="mois-nav">${fl(noms[k + 1], -1)}${fl(noms[k - 1], 1)}</span>` : ''
-    const tete = `<tr class="groupe${ouvert ? ' ouvert' : ''}"><td colspan="2" class="fg fg1"><span class="grp-l"><button type="button" class="grp" data-mois-donnees="${ouvert && !q ? '' : nom}" aria-expanded="${ouvert}"><span class="chev-g" aria-hidden="true"></span>${nom} <span class="nb">(${l.length})</span></button>${nav}</span></td><td colspan="5"></td>${cellules([somme(l, 7), somme(l, 8), somme(l, 9), somme(l, 10), l.reduce((t, x) => t + tot(x), 0)])}</tr>`
+    const tete = `<tr class="groupe${ouvert ? ' ouvert' : ''}"><td colspan="2" class="fg fg1"><span class="grp-l"><button type="button" class="grp" data-mois-donnees="${ouvert && !q ? '' : nom}" aria-expanded="${ouvert}"><span class="chev-g" aria-hidden="true"></span><span class="m">${nom.split(' ')[0]}</span> <span class="a">${nom.split(' ')[1]}</span> <span class="nb">(${l.length})</span></button>${nav}</span></td><td colspan="5"></td>${cellules([somme(l, 7), somme(l, 8), somme(l, 9), somme(l, 10), l.reduce((t, x) => t + tot(x), 0)])}</tr>`
     return `<tbody data-mois-feuille="${nom}">` + tete + (ouvert ? l.map((x) => `<tr>${x.slice(0, 7).map((c, j) => `<td${fg(j)}>${c}</td>`).join('')}${cellules([x[7], x[8], x[9], x[10], tot(x)], (v) => `<b>${v}</b>`)}</tr>`).join('') : '') + '</tbody>'
   }).join('') || `<tbody><tr><td colspan="13" class="vide-feuille">Aucun employé ne correspond à « ${S.cherche} ».</td></tr></tbody>`
   const compte = q ? `${vus} sur ${fmt(tous)} lignes` : `${fmt(tous)} lignes`
