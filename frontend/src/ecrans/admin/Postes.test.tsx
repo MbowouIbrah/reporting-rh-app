@@ -35,6 +35,9 @@ test('« Classer » ouvre le premier poste à classer ; activité obligatoire, p
   fireEvent.click(await screen.findByRole('button', { name: 'Classer' }))
   const f = fiche('Conseiller technique')
   await waitFor(() => expect(within(f).getAllByRole('radio')).toHaveLength(2))
+  // Enregistrer n'apparaît qu'après une saisie (pied comme la fiche Utilisateurs).
+  expect(within(f).queryByRole('button', { name: 'Enregistrer' })).not.toBeInTheDocument()
+  fireEvent.input(within(f).getAllByRole('textbox')[0])
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
   expect(await within(f).findByRole('alert')).toHaveTextContent('Choisissez l’activité du poste.')
   const radios = within(f).getAllByRole('radio')

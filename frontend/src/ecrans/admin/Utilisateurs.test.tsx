@@ -3,9 +3,6 @@ import { afterEach, expect, test, vi } from 'vitest'
 import Utilisateurs from './Utilisateurs'
 import { erreurApi, monter, type Appel } from './testSupport'
 
-// jsdom n'a pas ResizeObserver (zone défilante de la liste et de la fiche).
-globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver
-
 // Toutes les actions du catalogue : peut accorder chaque permission.
 const TOUT = [
   'users:write', 'report:read', 'perimetre:read', 'nominatif:read', 'marge:read', 'import:write', 'saisie:write', 'periode:write',

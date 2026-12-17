@@ -55,7 +55,7 @@ test('rubrique utilisée par les indicateurs : « Désactiver » grisé avec la 
   monter(<Rubriques />, ['referentiel:write'], servir, '/admin/rubriques')
   fireEvent.click(await screen.findByRole('button', { name: 'Modifier Brut réel' }))
   const f = fiche('Brut réel')
-  expect(within(f).getByRole('button', { name: 'Désactiver' })).toBeDisabled()
+  expect(within(f).getByRole('button', { name: 'Désactiver cette rubrique' })).toBeDisabled()
   expect(within(f).getByText('Utilisée par les indicateurs : ne peut pas être désactivée.')).toBeInTheDocument()
   expect(within(f).queryByRole('textbox', { name: 'Nom' })).not.toBeInTheDocument()
 })
@@ -79,7 +79,7 @@ test('colonnes de paie : ajout refusé si déjà dans une autre rubrique, sinon 
 test('désactivation : message avec « Annuler » qui réactive', async () => {
   const appels = monter(<Rubriques />, ['referentiel:write'], servir, '/admin/rubriques')
   fireEvent.click(await screen.findByRole('button', { name: 'Modifier Bonus' }))
-  fireEvent.click(within(fiche('Bonus')).getByRole('button', { name: 'Désactiver' }))
+  fireEvent.click(within(fiche('Bonus')).getByRole('button', { name: 'Désactiver cette rubrique' }))
   expect(await screen.findByText('Rubrique « Bonus » désactivée.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([
@@ -94,13 +94,13 @@ test('création : unité contrôlée selon le groupe, puis rubrique et colonne c
   const f = fiche('Nouvelle rubrique')
   fireEvent.change(within(f).getByRole('textbox', { name: 'Nom' }), { target: { value: 'Prime panier' } })
   fireEvent.change(within(f).getByRole('combobox', { name: 'Unité' }), { target: { value: 'nombre' } })
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer la rubrique' }))
   expect(await within(f).findByRole('alert')).toHaveTextContent('Une rubrique de paie est en FCFA ou en jours.')
   fireEvent.change(within(f).getByRole('combobox', { name: 'Unité' }), { target: { value: 'FCFA' } })
   await waitFor(() => expect(appels.some((a) => a.url.includes('/correspondance-paie/colonnes'))).toBe(true))
   fireEvent.change(within(f).getByRole('textbox', { name: 'Colonne de paie à ajouter' }), { target: { value: 'PRIME PANIER' } })
   fireEvent.click(within(f).getByRole('button', { name: 'Ajouter' }))
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer la rubrique' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([
     ['POST', '/parametrage/rubriques', { libelle: 'Prime panier', unite: 'FCFA', nature: 'paie' }],
     ['POST', '/parametrage/correspondance-paie', { colonne: 'PRIME PANIER', rubrique_id: 40 }],
@@ -117,7 +117,7 @@ test('création : nom déjà pris (serveur) affiché sous le nom ; groupe d’ac
   expect(within(f).queryByRole('textbox', { name: 'Colonne de paie à ajouter' })).not.toBeInTheDocument()
   fireEvent.change(within(f).getByRole('textbox', { name: 'Nom' }), { target: { value: 'Visites' } })
   fireEvent.change(within(f).getByRole('combobox', { name: 'Unité' }), { target: { value: 'nombre' } })
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer la rubrique' }))
   expect(await within(f).findByRole('alert')).toHaveTextContent('Une rubrique porte déjà ce nom.')
 })
 

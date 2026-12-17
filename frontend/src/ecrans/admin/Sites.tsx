@@ -8,7 +8,7 @@ const pl = (n: number, un: string, plusieurs: string) => `${n} ${n > 1 ? plusieu
 
 const CFG: ConfigOrga = {
   dim: 'site', titre: 'Sites', sous: 'Site principal, agences et sites déportés.', nouveau: 'Nouveau site',
-  unite: ['site', 'sites'], type: 'Site', du: 'du site', libNom: 'Nom',
+  unite: ['site', 'sites'], type: 'Site', objet: ['le site', 'ce site'], du: 'du site', libNom: 'Nom',
   aideRecherche: 'Nom du site ou nom dans la paie', nomSeul: 'Nom du site seulement',
   aideNoms: 'Valeurs de la colonne « Intitulé établissement » rattachées à ce site, en plus de son nom.',
   vide: { titre: 'Aucun site.', texte: 'Créez le site principal avec « Nouveau site » ; les agences suivent.' },

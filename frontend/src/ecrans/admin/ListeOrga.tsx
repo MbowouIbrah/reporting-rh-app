@@ -41,6 +41,8 @@ export interface ConfigOrga {
   unite: [string, string]
   /** « Site », pour les messages (« Site « X » créé. »). */
   type: string
+  /** Libellés de la fiche : [« le site », « ce site »] (« Créer le site », « Désactiver ce site »). */
+  objet: [string, string]
   fem?: boolean
   /** « du site » (message « C'est déjà le nom du site. »). */
   du: string
@@ -221,6 +223,7 @@ export default function ListeOrga({ cfg }: { cfg: ConfigOrga }) {
     <FicheAdmin
       key={String(choix)}
       titre={choisie ? choisie.libelle : cfg.nouveau ?? ''}
+      objet={cfg.objet}
       info={choisie && cfg.info?.(choisie)}
       note={choisie && choisie.actif && !lecture ? cfg.noteDesact?.(choisie) : undefined}
       nouveau={!choisie} lecture={lecture} envoi={enregistrer.isPending || activer.isPending} garde={garde}

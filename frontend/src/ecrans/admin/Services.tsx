@@ -52,7 +52,7 @@ function ChampsService({ s, maj, e, lecture }: { s: Saisie; maj: (p: Partial<Sai
 const CFG: ConfigOrga = {
   dim: 'service', titre: 'Services', nouveau: 'Nouveau service',
   sous: 'Services de chaque département ; les services productifs comptent dans les ratios d’activité.',
-  unite: ['service', 'services'], type: 'Service', du: 'du service', libNom: 'Nom',
+  unite: ['service', 'services'], type: 'Service', objet: ['le service', 'ce service'], du: 'du service', libNom: 'Nom',
   aideRecherche: 'Nom du service ou nom dans la paie', nomSeul: 'Nom du service seulement',
   aideNoms: 'Valeurs de la colonne service du fichier de paie rattachées à ce service, en plus de son nom.',
   vide: { titre: 'Aucun service.', texte: 'Créez le premier avec « Nouveau service » ; son département se crée en même temps.' },

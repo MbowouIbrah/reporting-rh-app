@@ -20,7 +20,7 @@ function ChampsPoste({ s, maj, e, lecture }: { s: Saisie; maj: (p: Partial<Saisi
 
 const CFG: ConfigOrga = {
   dim: 'poste', titre: 'Postes', sous: 'Postes arrivés avec la paie, rangés en front ou back office.',
-  unite: ['poste', 'postes'], type: 'Poste', du: 'du poste', libNom: 'Intitulé',
+  unite: ['poste', 'postes'], type: 'Poste', objet: ['le poste', 'ce poste'], du: 'du poste', libNom: 'Intitulé',
   aideRecherche: 'Intitulé ou nom dans la paie', nomSeul: 'Nom du poste seulement',
   aideNoms: 'Valeurs de la colonne « emploi » du fichier de paie rattachées à ce poste, en plus de son intitulé.',
   vide: { titre: 'Aucun poste.', texte: 'Les postes arrivent avec le fichier de paie (colonne « emploi »).' },

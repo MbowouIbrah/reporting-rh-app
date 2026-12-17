@@ -53,7 +53,7 @@ test('« Créer le site » depuis l’avis : fiche pré-remplie, création, mess
   const f = fiche('Nouveau site')
   expect(within(f).getByRole('textbox', { name: 'Nom' })).toHaveValue('CFAO EDEA')
   expect(within(f).getByRole('combobox', { name: 'Type de site' })).toHaveValue('agence')
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer le site' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([['POST', '/referentiels/site', { libelle: 'CFAO EDEA', type_site: 'agence' }]]))
   expect(await screen.findByText('Site « CFAO EDEA » créé.')).toBeInTheDocument()
 })
@@ -101,7 +101,7 @@ test('garde : changer de ligne avec une fiche modifiée pose la question dans la
 test('désactiver : message avec « Annuler » qui réactive', async () => {
   const appels = monter(<Sites />, ECRIRE, servir, '/admin/sites')
   fireEvent.click(await screen.findByRole('button', { name: 'Modifier Yaoundé' }))
-  fireEvent.click(within(fiche('Yaoundé')).getByRole('button', { name: 'Désactiver' }))
+  fireEvent.click(within(fiche('Yaoundé')).getByRole('button', { name: 'Désactiver ce site' }))
   expect(await screen.findByText('Site « Yaoundé » désactivé.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([
@@ -113,6 +113,7 @@ test('désactiver : message avec « Annuler » qui réactive', async () => {
 test('échec du serveur : erreur sous le nom, fiche gardée', async () => {
   monter(<Sites />, ECRIRE, (a) => (a.method === 'PUT' ? erreurApi(500, 'Erreur interne.') : servir(a)), '/admin/sites')
   fireEvent.click(await screen.findByRole('button', { name: 'Modifier Kribi' }))
+  fireEvent.input(within(fiche('Kribi')).getAllByRole('textbox')[0])
   fireEvent.click(within(fiche('Kribi')).getByRole('button', { name: 'Enregistrer' }))
   expect(await within(fiche('Kribi')).findByRole('alert')).toHaveTextContent('Erreur interne.')
 })
@@ -126,8 +127,9 @@ test('consultation seule : badge, « Voir », champs en texte, ni création ni a
   const f = fiche('Douala')
   expect(within(f).queryByRole('textbox')).not.toBeInTheDocument()
   expect(within(f).getByText('Agences')).toBeInTheDocument()
-  expect(within(f).queryByRole('button', { name: 'Désactiver' })).not.toBeInTheDocument()
-  expect(within(f).getAllByRole('button', { name: /Fermer/ })).toHaveLength(2)
+  expect(within(f).queryByRole('button', { name: 'Désactiver ce site' })).not.toBeInTheDocument()
+  // Bandeau sans croix depuis 40-cl : seul le pied porte « Fermer ».
+  expect(within(f).getAllByRole('button', { name: /Fermer/ })).toHaveLength(1)
 })
 
 test('liste vide : message et « Nouveau site »', async () => {

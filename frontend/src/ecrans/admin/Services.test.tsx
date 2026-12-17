@@ -57,12 +57,12 @@ test('création : département obligatoire, puis nouveau département créé ave
   fireEvent.click(await screen.findByRole('button', { name: 'Nouveau service' }))
   const f = fiche('Nouveau service')
   fireEvent.change(within(f).getByRole('textbox', { name: 'Nom' }), { target: { value: 'Logistique' } })
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer le service' }))
   expect(await within(f).findByRole('alert')).toHaveTextContent('Choisissez le département.')
   await waitFor(() => expect(within(f).getByRole('combobox', { name: 'Département' })).toHaveFocus())
   fireEvent.change(within(f).getByRole('combobox', { name: 'Département' }), { target: { value: '+' } })
   fireEvent.change(within(f).getByRole('textbox', { name: 'Nom du nouveau département' }), { target: { value: 'Supply Chain' } })
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer le service' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([
     ['POST', '/referentiels/departement', { libelle: 'Supply Chain' }],
     ['POST', '/referentiels/service', { libelle: 'Logistique' }],
@@ -78,7 +78,7 @@ test('nouveau département déjà pris : erreur sous son nom', async () => {
   fireEvent.change(within(f).getByRole('textbox', { name: 'Nom' }), { target: { value: 'Logistique' } })
   fireEvent.change(within(f).getByRole('combobox', { name: 'Département' }), { target: { value: '+' } })
   fireEvent.change(within(f).getByRole('textbox', { name: 'Nom du nouveau département' }), { target: { value: 'Equipment' } })
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer le service' }))
   expect(await within(f).findByRole('alert')).toHaveTextContent('Un département porte déjà ce nom.')
 })
 

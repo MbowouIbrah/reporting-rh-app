@@ -8,6 +8,7 @@ body { margin: 0; font-family: var(--font-body); color: var(--ink); font-size: v
 .app.photo { background: linear-gradient(rgba(245,245,245,.86), rgba(245,245,245,.86)), url('/images/fond.webp') center / cover fixed; }
 .app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .app button, .app input, .app select { font: inherit; color: inherit; }
+.app a.btn { font-weight: inherit; } /* liens en bouton au même poids que les boutons (font: inherit ci-dessus) */
 
 /* Barre d'application : une ligne, indicateur d'onglet = filet rouge */
 /* Conteneur unique : barre, en-tête et contenu partagent les mêmes bords (max 1440 px, marges 24 px). */

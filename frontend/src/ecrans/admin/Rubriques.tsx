@@ -232,6 +232,7 @@ export default function Rubriques() {
     <FicheAdmin
       key={String(choix)}
       titre={choisie ? choisie.libelle : 'Nouvelle rubrique'}
+      objet={['la rubrique', 'cette rubrique']}
       nouveau={!choisie} lecture={lecture} envoi={envoi} garde={garde}
       bascule={choisie ? { actif: choisie.actif, onClick: () => void basculer(choisie), bloque: choisie.moteur ? BLOQUE : undefined } : undefined}
       onFermer={() => fermer()} onEnregistrer={valider}

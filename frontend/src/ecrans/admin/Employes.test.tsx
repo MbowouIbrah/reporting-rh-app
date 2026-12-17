@@ -67,7 +67,7 @@ test('création : obligatoires, doublon de matricule (liste puis serveur), envoi
   fireEvent.click(await screen.findByRole('button', { name: 'Nouvel employé' }))
   const f = fiche('Nouvel employé')
   expect(within(f).getByLabelText(/^Contrat/)).toHaveValue('CDI')
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer l’employé' }))
   expect(await within(f).findByText('Indiquez le matricule.')).toBeInTheDocument()
   expect(within(f).getByText('Indiquez le nom et le prénom.')).toBeInTheDocument()
   expect(within(f).getByText('Choisissez le poste.')).toBeInTheDocument()
@@ -76,13 +76,13 @@ test('création : obligatoires, doublon de matricule (liste puis serveur), envoi
   fireEvent.change(within(f).getByLabelText(/^Nom/), { target: { value: '  Ngo Claire ' } })
   choisir(f, 'Poste', 'Technicien')
   choisir(f, 'Site', 'Garoua')
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer l’employé' }))
   expect(await within(f).findByText('Le matricule M0142 est déjà celui de Mballa Jean.')).toBeInTheDocument()
   fireEvent.change(within(f).getByLabelText(/^Matricule/), { target: { value: 'M0500' } })
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer l’employé' }))
   expect(await within(f).findByText('Le matricule M0500 existe déjà.')).toBeInTheDocument()
   fireEvent.change(within(f).getByLabelText(/^Matricule/), { target: { value: 'm0501' } })
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer l’employé' }))
   await waitFor(() => expect(ecritures(appels).at(-1)).toEqual(['POST', '/salaries', {
     matricule: 'M0501', nom: 'Ngo Claire', poste: 'Technicien', type_contrat: 'CDI', activite: null, site: 'Garoua', service: null, actif: true,
   }]))
@@ -105,7 +105,7 @@ test('modification : matricule non modifiable, fiche envoyée sans les champs de
 test('désactivation sans confirmation, « Annuler » rétablit la fiche', async () => {
   const appels = monter(<Employes />, ['saisie:write'], servir, '/admin/employes')
   const f = await ouvrir('Mballa Jean (M0142)')
-  fireEvent.click(within(f).getByRole('button', { name: 'Désactiver' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Désactiver cet employé' }))
   const message = (await screen.findByText('Employé « Mballa Jean (M0142) » désactivé.')).parentElement!
   fireEvent.click(within(message).getByRole('button', { name: 'Annuler' }))
   await waitFor(() => expect(ecritures(appels).map(([m, u, b]) => [m, u, (b as { actif: boolean }).actif])).toEqual([
@@ -121,6 +121,6 @@ test('consultation seule : pas de création, fiche en lecture, pas de Rattacher'
   expect(screen.queryByRole('button', { name: 'Rattacher' })).not.toBeInTheDocument()
   const f = await ouvrir('Mballa Jean (M0142)', 'Voir')
   expect(within(f).queryByRole('combobox')).not.toBeInTheDocument()
-  expect(within(f).queryByRole('button', { name: 'Désactiver' })).not.toBeInTheDocument()
+  expect(within(f).queryByRole('button', { name: 'Désactiver cet employé' })).not.toBeInTheDocument()
   expect(within(f).getByText('Commerce VN')).toBeInTheDocument()
 })

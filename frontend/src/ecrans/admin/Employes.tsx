@@ -238,6 +238,7 @@ export default function Employes() {
     <FicheAdmin
       key={String(choix)}
       titre={choisie ? `${choisie.nom} (${choisie.matricule})` : 'Nouvel employé'}
+      objet={['l’employé', 'cet employé']}
       nouveau={!choisie} lecture={lecture} envoi={creer.isPending || modifier.isPending} garde={garde}
       note={NOTE_DESACT}
       bascule={choisie ? { actif: choisie.actif, onClick: () => void basculer(choisie) } : undefined}

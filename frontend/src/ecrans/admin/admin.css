@@ -74,7 +74,9 @@ table.t-mois tr.cliquable:hover td.chev-l span, table.t-mois tr.cliquable:has(a:
 .nom-paie .x:hover { color: var(--error); }
 .ajout { display: flex; gap: 8px; margin-top: 4px; }
 .ligne-mdp { margin: 0; }
-.fiche-pied { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--rule); }
+.fiche-pied { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--rule-strong); background: #fff; }
+.fiche-pied-discret { border-top: 0; background: none; }
+.fiche-admin > .fiche-avis { margin: 0; border-bottom: 1px solid var(--rule); }
 .fiche-pied .esp { flex: 1; }
 .btn.lien-err, .btn.compact.lien-err { border-color: transparent; background: none; color: var(--error); text-decoration: none; padding: 0 8px; }
 .btn.lien-err:hover:not(:disabled) { background: var(--surface-hover); }

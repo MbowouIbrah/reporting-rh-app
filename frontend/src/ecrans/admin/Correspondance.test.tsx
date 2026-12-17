@@ -64,6 +64,10 @@ test('« Traiter » ouvre la première à traiter ; additionner sans rubrique es
   expect(within(f).getByRole('radio', { name: 'Additionner dans une rubrique' })).toBeChecked()
   const choix = within(f).getByRole('combobox', { name: 'Rubrique' })
   await waitFor(() => expect(within(choix).getAllByRole('option').map((o) => o.textContent)).toEqual(['', 'Bonus', 'Brut réel']))
+  // Enregistrer n'apparaît qu'après une modification (pied comme la fiche Utilisateurs).
+  expect(within(f).queryByRole('button', { name: 'Enregistrer' })).not.toBeInTheDocument()
+  fireEvent.click(within(f).getByRole('radio', { name: 'Ignorer' }))
+  fireEvent.click(within(f).getByRole('radio', { name: 'Additionner dans une rubrique' }))
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
   expect(await within(f).findByRole('alert')).toHaveTextContent('Choisissez la rubrique.')
   expect(ecritures(appels)).toEqual([])
@@ -88,10 +92,12 @@ test('ignorer une colonne additionnée ; fichier en attente : avis à renvoyer',
   expect(screen.getByText(/dans le dernier fichier de paie reçu, en attente/)).toBeInTheDocument()
 })
 
-test('sans changement : la fiche se ferme sans écriture', async () => {
+test('sans changement : pas d’Enregistrer, Échap ferme la fiche sans écriture', async () => {
   const appels = monter(<Correspondance />, ['referentiel:write'], servir(), '/admin/correspondance')
   fireEvent.click(await screen.findByRole('button', { name: 'Modifier NET A PAYER' }))
-  fireEvent.click(within(fiche('NET A PAYER')).getByRole('button', { name: 'Enregistrer' }))
+  const f = fiche('NET A PAYER')
+  expect(within(f).queryByRole('button', { name: 'Enregistrer' })).not.toBeInTheDocument()
+  fireEvent.keyDown(f, { key: 'Escape' })
   await waitFor(() => expect(screen.queryByRole('complementary')).not.toBeInTheDocument())
   expect(ecritures(appels)).toEqual([])
 })

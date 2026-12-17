@@ -339,10 +339,13 @@ export function useGarde() {
 }
 export type Garde = ReturnType<typeof useGarde>
 
-/** Fiche à droite (maquette ficheAdmin()) : bandeau au titre (focus à l'ouverture) ; champs ; garde ; pied
- *  « Désactiver » à gauche, « Annuler » puis « Enregistrer » / « Créer » à droite (consultation : « Fermer »). */
-export function FicheAdmin({ titre, info, note, nouveau, lecture, envoi, garde, bascule, onFermer, onEnregistrer, children }: {
+/** Fiche à droite (maquette ficheAdmin()) : bandeau au titre (focus à l'ouverture) ; champs ; garde ; pied comme la
+ *  fiche Utilisateurs : « Désactiver ce … » seul tant que rien n'est modifié, puis « Annuler » et « Enregistrer » /
+ *  « Créer le … » (consultation : « Fermer »). */
+export function FicheAdmin({ titre, objet, info, note, nouveau, lecture, envoi, garde, bascule, onFermer, onEnregistrer, children }: {
   titre: string
+  /** Objet des libellés : [« le site », « ce site »] → « Créer le site », « Désactiver ce site ». */
+  objet?: [string, string]
   /** Avis d'information en tête de fiche. */
   info?: ReactNode
   /** Note sous les champs (conséquence d'une désactivation). */
@@ -383,10 +386,10 @@ export function FicheAdmin({ titre, info, note, nouveau, lecture, envoi, garde, 
       onInput={() => !lecture && garde.setModifie(true)} onChange={() => !lecture && garde.setModifie(true)}>
       {/* Bandeau marine comme la fiche Utilisateurs (validée 17/12) : on ferme par Annuler / Fermer du pied ou Échap. */}
       <h3 id="fiche-titre" className="fiche-bandeau" tabIndex={-1}>{titre}</h3>
+      {info && <p className="avis info fiche-avis"><span>{info}</span></p>}
       {/* Champs dans la zone défilante de l'appli (sans barre native, ombres aux bords) quand la fiche dépasse la liste. */}
       <ZoneDefilante y nom={titre}>
       <form className="panneau-corps" noValidate onSubmit={(e) => { e.preventDefault(); if (!lecture) void enregistrer() }}>
-        {info && <p className="avis info"><span>{info}</span></p>}
         {children}
         {bascule?.bloque && !nouveau
           ? <p className="aide-champ" id="f-bloque">{bascule.bloque}</p>
@@ -404,25 +407,27 @@ export function FicheAdmin({ titre, info, note, nouveau, lecture, envoi, garde, 
           <button type="button" className="btn compact" onClick={garde.quitter}>Quitter sans enregistrer</button>
         </div>
       </div>
-      <div className="fiche-pied">
-        {bascule && !lecture && !nouveau && (
+      {lecture ? (
+        <div className="fiche-pied">
+          <span className="esp" />
+          <button type="button" className="btn compact" onClick={onFermer}>Fermer</button>
+        </div>
+      ) : nouveau || garde.modifie ? (
+        <div className="fiche-pied">
+          <span className="esp" />
+          <button type="button" className="btn compact" onClick={fermer} disabled={envoi}>Annuler</button>
+          <button type="button" className="btn principal compact" onClick={() => void enregistrer()} disabled={envoi}>
+            {nouveau ? (objet ? `Créer ${objet[0]}` : 'Créer') : 'Enregistrer'}
+          </button>
+        </div>
+      ) : bascule && (
+        <div className="fiche-pied fiche-pied-discret">
           <button type="button" className="btn compact lien-err" disabled={envoi || !!bascule.bloque}
             aria-describedby={bascule.bloque ? 'f-bloque' : undefined} onClick={bascule.onClick}>
-            {bascule.actif ? 'Désactiver' : 'Réactiver'}
+            {(bascule.actif ? 'Désactiver' : 'Réactiver') + (objet ? ` ${objet[1]}` : '')}
           </button>
-        )}
-        <span className="esp" />
-        {lecture ? (
-          <button type="button" className="btn compact" onClick={onFermer}>Fermer</button>
-        ) : (
-          <>
-            <button type="button" className="btn compact" onClick={fermer} disabled={envoi}>Annuler</button>
-            <button type="button" className="btn principal compact" onClick={() => void enregistrer()} disabled={envoi}>
-              {nouveau ? 'Créer' : 'Enregistrer'}
-            </button>
-          </>
-        )}
-      </div>
+        </div>
+      )}
     </aside>
   )
 }
