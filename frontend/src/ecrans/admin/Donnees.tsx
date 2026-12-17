@@ -11,6 +11,7 @@ import { anneeDe, indice, lireTexte, moisDe, plage, versTexte, type Sel } from '
 import FiltresV2, { type Filtres } from '../../v2/filtres/FiltresV2'
 import LienDoux from '../../v2/LienDoux'
 import Progressif from '../../v2/Progressif'
+import ZoneDefilante from '../../v2/ZoneDefilante'
 import { useChargement } from '../../v2/useChargement'
 import { EnteteAdmin } from './liste'
 import './admin.css'
@@ -156,6 +157,7 @@ export default function Donnees() {
             {exclues.size > 0 && <span className="legende-hach"><i aria-hidden="true" />Colonnes hachurées : exclues du total</span>}
             <span>Montants en FCFA.</span>
           </div>
+          <ZoneDefilante nom="Données">
           <div className="defile feuille" ref={ref}>
             <table ref={table} className="dense t-admin t-feuille">
               <thead>
@@ -184,6 +186,7 @@ export default function Donnees() {
               {apres > 0 && <Espace hauteur={apres} colonnes={nbColonnes} />}
             </table>
           </div>
+          </ZoneDefilante>
         </Progressif>
       </main>
     </>
