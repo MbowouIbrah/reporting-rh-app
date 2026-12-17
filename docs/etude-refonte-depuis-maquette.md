@@ -194,6 +194,26 @@ Comportements (maquette, sinon décidé par défaut) :
 
 Impacts : aucun côté serveur, données ni droits.
 
+#### 7e bis : Utilisateurs, revue UI / UX / CX et conformité au registre (17/12)
+
+Besoin : la page garde la structure décidée le 17/12 (liste à gauche, fiche à droite, rubriques Identité / Données visibles / Permissions), mais ses éléments doivent être ceux du registre (§5 bis de l'étude de refonte, §18.4, §18 bis) pour ressembler aux autres pages. Normes : WCAG 2.2 AA, Nielsen (n°4 cohérence, n°5 prévention des erreurs, n°8 minimalisme), Material 3 / Carbon (rouge plein réservé à l'action principale, casse de phrase, action destructive discrète).
+
+| Constat | Norme | Correction |
+|---|---|---|
+| « Désactiver ce compte » en bouton rouge plein : une action destructive a le poids de l'action principale | Material 3, Carbon, Nielsen n°5 ; §18.4.5 | `btn compact lien-err` (lien rouge, à gauche), comme les autres fiches |
+| Boutons, champs et recherche refaits en local (`.bouton*`, `.fc-champ`, `.effacer`, `.admin-ajout`) | §5 bis « un besoin = un composant » | `.btn`, `.btn.principal`, `.btn.lien`, `Champ` du modèle commun |
+| Ordre du pied : Enregistrer puis Annuler, à gauche | §18.4.5, Nielsen n°4 | Annuler puis Enregistrer / Créer le compte, à droite |
+| Majuscules : titres de panneaux (dont le nom de la personne), en-têtes de colonnes, libellés | §5.4 casse de phrase | casse de phrase partout |
+| Statut en texte coloré (« Inactif Provisoire » sur une ligne, sans séparation) | §5.7, §18.4.7 ; WCAG 1.4.1 | `Badge` : Actif (succès), Inactif (erreur), Provisoire (neutre) |
+| Nom souligné au survol | §18 bis « aucun soulignement » | fond de ligne seul (déjà présent) |
+| « Réinitialiser le mot de passe » sans aspect de bouton, flottant au milieu | Nielsen n°4 (affordance) ; WCAG 2.5.8 | bouton secondaire compact ; « Changer mon mot de passe » (navigation) en lien avec chevron › |
+| Consultation seule : champs grisés à saisir | §18.4.8 | Identité en texte (`Champ` en lecture) ; cases gardées grisées (on voit aussi ce qui n'est pas accordé) |
+| Cases « Données visibles » nommées deux fois (légende + `role=group`) | WCAG 4.1.2 (annonce répétée) | légende seule |
+| Permissions en gras, données visibles en normal dans la même fiche | Nielsen n°4 | graisse normale partout (comme `.case`) |
+| Couleurs écrites en dur (#1a1f3c…) | thème (`tokens.css`) | jetons, mêmes valeurs |
+
+Gardé, voulu : structure et comportements du 17/12 (barre Enregistrer seulement après une modification, « Compte actif » dans l'Identité, recherche + « Nouveau compte » sur la ligne de recherche).
+
 ## 6. Méthode de mesure
 
 - Script `tools/mesure/comparer.mjs` (Playwright, Edge) : ouvre la maquette en « Aperçu réel » (servie depuis la racine du dépôt, car elle charge `../../../frontend/…`) et l'appli (port 5190, compte DRH), à 1440 × 900, dans le même état (écran, onglet, survol, focus, menu ouvert).

@@ -58,7 +58,7 @@ test('création : contrôles, modèle appliqué, droits envoyés', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Nouveau compte' }))
   const f = fiche('Nouveau compte')
   expect(within(f).getByRole('radio', { name: 'Lecteur de périmètre' })).toBeChecked()
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer le compte' }))
   expect(await within(f).findByText('Indiquez le nom.')).toBeInTheDocument()
   expect(within(f).getByText('Adresse e-mail invalide.')).toBeInTheDocument()
   expect(within(f).getByText('8 caractères minimum.')).toBeInTheDocument()
@@ -67,10 +67,10 @@ test('création : contrôles, modèle appliqué, droits envoyés', async () => {
   fireEvent.change(within(f).getByLabelText(/Mot de passe provisoire/), { target: { value: 'provisoire1' } })
   fireEvent.click(within(f).getByRole('radio', { name: 'Lecteur global' }))
   expect(within(f).getByRole('checkbox', { name: 'Tout' })).toBeChecked()
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer le compte' }))
   expect(await within(f).findByText('Un compte utilise déjà cette adresse.')).toBeInTheDocument()
   fireEvent.change(within(f).getByRole('textbox', { name: 'Adresse e-mail' }), { target: { value: 'zoe@exemple.invalid' } })
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer le compte' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([['POST', '/users', {
     email: 'zoe@exemple.invalid', nom: 'Zoé Martin', fonction: '', password: 'provisoire1', permissions: ['nominatif', 'marge'], portee: portee(true),
   }]]))
@@ -111,7 +111,7 @@ test('son propre compte : avis, droits grisés, « Changer mon mot de passe », 
   expect(within(f).getByRole('checkbox', { name: 'Gérer les comptes et les droits' })).toBeDisabled()
   expect(within(f).getByRole('checkbox', { name: 'Compte actif' })).toBeDisabled()
   expect(within(f).getByRole('link', { name: 'Changer mon mot de passe' })).toHaveAttribute('href', '/changer-mot-de-passe?next=/admin/utilisateurs')
-  expect(within(f).queryByRole('button', { name: 'Désactiver' })).not.toBeInTheDocument()
+  expect(within(f).queryByRole('button', { name: 'Désactiver ce compte' })).not.toBeInTheDocument()
   expect(within(f).queryByRole('button', { name: 'Réinitialiser le mot de passe' })).not.toBeInTheDocument()
   // Un nom corrigé part seul : ni droits ni mot de passe.
   fireEvent.change(within(f).getByRole('textbox', { name: 'Nom' }), { target: { value: 'Moi A.' } })
@@ -145,7 +145,7 @@ test('réinitialiser le mot de passe : champ provisoire contrôlé puis envoyé 
 
 test('désactiver : message avec « Annuler » qui réactive ; refus du serveur affiché', async () => {
   const appels = monter(<Utilisateurs />, TOUT, servir, '/admin/utilisateurs')
-  fireEvent.click(within(await ouvrir('Bob Lecteur')).getByRole('button', { name: 'Désactiver' }))
+  fireEvent.click(within(await ouvrir('Bob Lecteur')).getByRole('button', { name: 'Désactiver ce compte' }))
   expect(await screen.findByText('Compte de Bob Lecteur désactivé.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/2', { actif: false }], ['PUT', '/users/2', { actif: true }]]))
@@ -154,7 +154,7 @@ test('désactiver : message avec « Annuler » qui réactive ; refus du serveur 
 test('refus du serveur : message dans la fiche', async () => {
   monter(<Utilisateurs />, TOUT, (a) => (a.method === 'PUT' ? erreurApi(409, 'Il doit rester au moins un compte actif qui a tous les droits') : servir(a)), '/admin/utilisateurs')
   const f = await ouvrir('Autre Admin')
-  fireEvent.click(within(f).getByRole('button', { name: 'Désactiver' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Désactiver ce compte' }))
   expect(await within(f).findByRole('alert')).toHaveTextContent('Il doit rester au moins un compte actif')
 })
 
@@ -164,7 +164,7 @@ test('compte aux droits supérieurs : consultation seule', async () => {
   expect(within(f).getByText('Ce compte a des droits que vous n’avez pas : consultation seule.')).toBeInTheDocument()
   expect(within(f).queryByRole('textbox')).not.toBeInTheDocument()
   expect(within(f).queryByRole('button', { name: 'Enregistrer' })).not.toBeInTheDocument()
-  expect(within(f).queryByRole('button', { name: 'Désactiver' })).not.toBeInTheDocument()
+  expect(within(f).queryByRole('button', { name: 'Désactiver ce compte' })).not.toBeInTheDocument()
   expect(within(f).queryByRole('button', { name: 'Réinitialiser le mot de passe' })).not.toBeInTheDocument()
 })
 
@@ -190,13 +190,13 @@ test('refus du mot de passe par le serveur : affiché sous le champ', async () =
   fireEvent.change(within(f).getByLabelText(/Nouveau mot de passe provisoire/), { target: { value: 'provisoire2' } })
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
   const champ = await within(f).findByText('Mot de passe : 72 octets maximum')
-  expect(champ).toHaveAttribute('id', 'f-mdp-e')
+  expect(champ).toHaveAttribute('id', 'u-mdp-e')
 })
 
 test('« Annuler » refusé par le serveur : message d’échec, le compte reste désactivé', async () => {
   let puts = 0
   monter(<Utilisateurs />, TOUT, (a) => (a.method === 'PUT' && ++puts === 2 ? erreurApi(403, 'Ce compte a des droits que vous n’avez pas') : servir(a)), '/admin/utilisateurs')
-  fireEvent.click(within(await ouvrir('Bob Lecteur')).getByRole('button', { name: 'Désactiver' }))
+  fireEvent.click(within(await ouvrir('Bob Lecteur')).getByRole('button', { name: 'Désactiver ce compte' }))
   expect(await screen.findByText('Compte de Bob Lecteur désactivé.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
   expect(await screen.findByText(/Annulation impossible : le compte de Bob Lecteur reste désactivé\./)).toBeInTheDocument()
@@ -207,7 +207,7 @@ test('dernier compte actif qui a tous les droits : désactivation et retrait de 
   const appels = monter(<Utilisateurs />, TOUT, (a) => (a.method === 'GET' && !a.url.includes('/perimetres') ? seul : servir(a)), '/admin/utilisateurs')
   const f = await ouvrir('Autre Admin')
   expect(within(f).getAllByText(/Dernier compte actif qui a tous les droits/).length).toBeGreaterThan(0)
-  expect(within(f).getByRole('button', { name: 'Désactiver' })).toBeDisabled()
+  expect(within(f).getByRole('button', { name: 'Désactiver ce compte' })).toBeDisabled()
   expect(within(f).getByRole('checkbox', { name: 'Compte actif' })).toBeDisabled()
   expect(within(f).getByRole('checkbox', { name: 'Tout' })).toBeDisabled()
   expect(within(f).getByRole('checkbox', { name: 'Equipment' })).toBeDisabled()

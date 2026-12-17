@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   useComptes, useCreerCompte, useModifierCompte, usePerimetres, type Compte, type ComptePatch, type Perimetre, type Portee,
@@ -12,9 +12,8 @@ import { erreurMdp } from '../../lib/connexion'
 import { CATALOGUE, LECTURE, MODELES, actionsDe, estAdminActif, exigeTout, peutAccorder } from '../../lib/droits'
 import Progressif from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
-import {
-  Cases, Champ, EnteteAdmin, FicheAdmin, focusLigne, useGarde, useMessage, useSurligne,
-} from './liste'
+import Badge from '../../v2/Badge'
+import { CellStatut, Champ, EnteteAdmin, focusLigne, useGarde, useMessage, useSurligne, type Garde } from './liste'
 import './admin.css'
 
 /* Utilisateurs (maquette E.utilisateurs l.2583) : comptes de connexion, modèle, données visibles, permissions.
@@ -176,7 +175,6 @@ export default function Utilisateurs() {
   }
   const maj = (p: Partial<Saisie>) => {
     setSaisie((s) => ({ ...s, ...p }))
-    garde.setModifie(true)
     setErreurs((e) => {
       const n = { ...e, serveur: undefined }
       if ('nom' in p) delete n.nom
@@ -231,6 +229,21 @@ export default function Utilisateurs() {
   const permChoisies = [LECTURE, ...saisie.permissions.filter((c) => c !== LECTURE && (saisie.tout || !exigeTout(c)))]
   const permGrises = CATALOGUE.map((p) => p.code)
     .filter((c) => c === LECTURE || !peutAccorder(mesDroits, c) || (exigeTout(c) && !saisie.tout))
+  // Comparé sur ce qui partirait : une espace en fin de nom ne compte pas comme une modification.
+  const ini = saisieDe(choisie ?? undefined)
+  const modifie = choisie ? Object.keys(patchDe(saisie, ini)).length > 0 || (saisie.reinit && !!saisie.password) : JSON.stringify(saisie) !== JSON.stringify(ini)
+  const { setModifie } = garde
+  useEffect(() => setModifie(ouverte && modifie), [ouverte, modifie, setModifie])
+  const annuler = () => {
+    if (!choisie) return fermer()
+    setSaisie(ini)
+    setErreurs({})
+  }
+  /** Enregistre ; en cas d'erreur, le focus va au premier champ refusé. */
+  const enregistrer = async () => {
+    if (await valider()) return
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.fiche-compte [aria-invalid="true"]')?.focus())
+  }
 
   // ---- enregistrement : création complète, ou seuls les champs modifiés ----
   const valider = async () => {
@@ -293,66 +306,110 @@ export default function Utilisateurs() {
 
   const ouvrirMdp = () => {
     maj({ reinit: true })
-    requestAnimationFrame(() => champMdp.current?.querySelector('input')?.focus())
+    requestAnimationFrame(() => champMdp.current?.querySelector<HTMLElement>('input:not([hidden])')?.focus())
   }
-  const champMotDePasse = (lib: string) => (
-    <div ref={champMdp}>
+  const champMotDePasse = (id: string, lib: string) => (
+    <div ref={champMdp} className="champ-mdp">
       {/* Adresse du compte visé : le navigateur n'associe pas ce mot de passe au compte connecté. */}
       <input type="text" autoComplete="username" value={saisie.email} readOnly hidden />
-      <Champ id="f-mdp" lib={lib} req aide={AIDE_MDP} erreur={erreurs.password}>
+      <Champ id={id} lib={lib} req aide={AIDE_MDP} erreur={erreurs.password}>
         {(p) => <input {...p} type="password" autoComplete="new-password" value={saisie.password} onChange={(e) => maj({ password: e.target.value })} />}
       </Champ>
     </div>
   )
 
+  // Contenu de la maquette, disposition de l'ancien écran (décision 17/12) : bandeau marine, rubriques Identité /
+  // Données visibles / Permissions, identité sur deux colonnes, barre Enregistrer collée en bas dès qu'on modifie.
   const fiche = ouverte && (
-    <FicheAdmin
-      key={String(choix)}
-      titre={choisie ? choisie.nom : 'Nouveau compte'}
-      info={protege ? SEULE : soi ? SOI : dernierAdmin ? DERNIER : undefined}
-      nouveau={!choisie} lecture={ficheLecture} envoi={envoi} garde={garde}
-      bascule={choisie && !soi ? { actif: choisie.actif, onClick: () => void basculer(choisie), bloque: dernierAdmin ? DERNIER : undefined } : undefined}
-      onFermer={() => fermer()} onEnregistrer={valider}
-    >
-      <Cases
-        id="f-modele" lib="Partir d’un modèle" type="radio" disposition="ligne" lecture={ficheLecture}
-        options={MODELES_FICHE.map((m) => [m.code, m.fonction])} choisis={modeleActuel ? [modeleActuel.code] : []}
-        grises={soi || dernierAdmin ? MODELES_FICHE.map((m) => m.code) : modelesGrises} onChange={(v) => appliquerModele(v)}
-      />
-      <Champ id="f-nom" lib="Nom" req erreur={erreurs.nom} lecture={ficheLecture} valeur={saisie.nom}>
-        {(p) => <input {...p} value={saisie.nom} autoComplete="off" onChange={(e) => maj({ nom: e.target.value })} />}
-      </Champ>
-      <Champ id="f-email" lib="Adresse e-mail" req erreur={erreurs.email} lecture={ficheLecture} valeur={saisie.email}>
-        {(p) => <input {...p} type="email" value={saisie.email} autoComplete="off" onChange={(e) => maj({ email: e.target.value })} />}
-      </Champ>
-      <Champ id="f-fonction" lib="Fonction" aide="La fonction est un libellé affiché ; elle ne donne aucun droit." lecture={ficheLecture} valeur={saisie.fonction}>
-        {(p) => <input {...p} value={saisie.fonction} autoComplete="off" onChange={(e) => maj({ fonction: e.target.value })} />}
-      </Champ>
-      {!choisie && champMotDePasse('Mot de passe provisoire')}
-      <Cases
-        id="f-visibles" lib="Données visibles" type="checkbox" disposition="grille" lecture={ficheLecture}
-        options={optionsVisibles} choisis={visiblesChoisies} onChange={changerVisible}
-        grises={soi || dernierAdmin ? optionsVisibles.map(([v]) => v) : undefined} aide={aideVisibles}
-      />
-      <Cases
-        id="f-permissions" lib="Permissions" type="checkbox" lecture={ficheLecture}
-        options={CATALOGUE.map((p) => [p.code, p.libelle])} choisis={permChoisies} grises={soi ? CATALOGUE.map((p) => p.code) : dernierAdmin ? [...permGrises, ...saisie.permissions] : permGrises}
-        aide={saisie.tout || soi ? undefined : 'Cases grisées : cochez « Tout » dans les données visibles pour les accorder.'}
-        onChange={(v, coche) => maj({ permissions: coche ? [...saisie.permissions, v] : saisie.permissions.filter((x) => x !== v) })}
-      />
-      {choisie && (
-        <Cases
-          id="f-actif" lib="Compte" type="checkbox" lecture={ficheLecture} grises={soi || dernierAdmin ? ['actif'] : undefined}
-          options={[['actif', 'Compte actif']]} choisis={saisie.actif ? ['actif'] : []} onChange={(_, coche) => maj({ actif: coche })}
-        />
-      )}
-      {choisie && !ficheLecture && (soi ? (
-        <p className="ligne-mdp"><Link className="btn lien compact" to="/changer-mot-de-passe?next=/admin/utilisateurs">Changer mon mot de passe</Link></p>
-      ) : saisie.reinit ? champMotDePasse('Nouveau mot de passe provisoire') : (
-        <p className="ligne-mdp"><button type="button" className="btn lien compact" onClick={ouvrirMdp}>Réinitialiser le mot de passe</button></p>
-      ))}
-      {erreurs.serveur && <span className="err-champ" role="alert">{erreurs.serveur}</span>}
-    </FicheAdmin>
+    <FicheCompte key={String(choix)} titre={choisie ? choisie.nom : 'Nouveau compte'} garde={garde} onFermer={() => fermer()}>
+      <form noValidate onSubmit={(e) => { e.preventDefault(); if (!ficheLecture) void enregistrer() }}>
+        {(protege || soi || dernierAdmin) && <p className="avis info fiche-avis"><span id="u-avis">{protege ? SEULE : soi ? SOI : DERNIER}</span></p>}
+        <fieldset className="fiche-modeles" disabled={ficheLecture}>
+          <legend>Partir d’un modèle</legend>
+          {MODELES_FICHE.map((m) => {
+            const gris = soi || dernierAdmin || modelesGrises.includes(m.code)
+            return (
+              <label key={m.code}>
+                <input type="radio" name="f-modele" checked={modeleActuel?.code === m.code} disabled={gris} onChange={() => appliquerModele(m.code)} />
+                {m.fonction}
+              </label>
+            )
+          })}
+        </fieldset>
+        <fieldset disabled={ficheLecture}>
+          <legend>Identité</legend>
+          <div className="admin-form">
+            <Champ id="u-nom" lib="Nom" req erreur={erreurs.nom} lecture={ficheLecture} valeur={saisie.nom}>
+              {(p) => <input {...p} value={saisie.nom} autoComplete="off" onChange={(e) => maj({ nom: e.target.value })} />}
+            </Champ>
+            <Champ id="u-email" lib="Adresse e-mail" req erreur={erreurs.email} lecture={ficheLecture} valeur={saisie.email}>
+              {(p) => <input {...p} type="email" value={saisie.email} autoComplete="off" onChange={(e) => maj({ email: e.target.value })} />}
+            </Champ>
+            <Champ id="u-fonction" lib="Fonction" lecture={ficheLecture} valeur={saisie.fonction} aide="La fonction est un libellé affiché ; elle ne donne aucun droit.">
+              {(p) => <input {...p} value={saisie.fonction} autoComplete="off" onChange={(e) => maj({ fonction: e.target.value })} />}
+            </Champ>
+            {!choisie ? champMotDePasse('u-mdp', 'Mot de passe provisoire') : ficheLecture ? null : soi ? (
+              <p className="ligne-mdp"><Link className="btn lien compact" to="/changer-mot-de-passe?next=/admin/utilisateurs">Changer mon mot de passe <span className="chev" aria-hidden="true">›</span></Link></p>
+            ) : saisie.reinit ? champMotDePasse('u-mdp', 'Nouveau mot de passe provisoire') : (
+              <p className="ligne-mdp"><button type="button" className="btn compact" onClick={ouvrirMdp}>Réinitialiser le mot de passe</button></p>
+            )}
+            {choisie && (
+              <label className="admin-case">
+                <input type="checkbox" checked={saisie.actif} disabled={soi || dernierAdmin} onChange={(e) => maj({ actif: e.target.checked })} />
+                Compte actif
+              </label>
+            )}
+          </div>
+        </fieldset>
+        <fieldset disabled={ficheLecture}>
+          <legend>Données visibles</legend>
+          <div className="fiche-cases">
+            {optionsVisibles.map(([v, lib]) => (
+              <label key={v}>
+                <input type="checkbox" checked={visiblesChoisies.includes(v)} disabled={soi || dernierAdmin}
+                  onChange={(e) => changerVisible(v, e.target.checked)} />
+                <span>{lib}</span>
+              </label>
+            ))}
+          </div>
+          {aideVisibles && <p className="note">{aideVisibles}</p>}
+        </fieldset>
+        <fieldset disabled={ficheLecture}>
+          <legend>Permissions</legend>
+          <ul className="fiche-permissions">
+            {CATALOGUE.map((p) => {
+              const gris = soi || permGrises.includes(p.code) || (dernierAdmin && saisie.permissions.includes(p.code))
+              return (
+                <li key={p.code}>
+                  <label>
+                    <input type="checkbox" checked={permChoisies.includes(p.code)} disabled={gris}
+                      onChange={(e) => !gris && maj({ permissions: e.target.checked ? [...saisie.permissions, p.code] : saisie.permissions.filter((x) => x !== p.code) })} />
+                    <span>{p.libelle}</span>
+                  </label>
+                </li>
+              )
+            })}
+          </ul>
+          {!saisie.tout && !soi && <p className="note">Cases grisées : cochez « Tout » dans les données visibles pour les accorder.</p>}
+        </fieldset>
+        {erreurs.serveur && <p className="champ-erreur fiche-erreur" role="alert">{erreurs.serveur}</p>}
+        {/* Pied du modèle commun (§18.4.5) : Annuler puis l'action principale à droite ; Désactiver en lien rouge, jamais en rouge plein. */}
+        {!ficheLecture && (!choisie || modifie) && (
+          <div className="fiche-barre">
+            <button type="button" className="btn compact" disabled={envoi} onClick={annuler}>Annuler</button>
+            <button type="submit" className="btn principal compact" disabled={envoi}>{choisie ? 'Enregistrer' : 'Créer le compte'}</button>
+          </div>
+        )}
+        {!ficheLecture && choisie && !modifie && !soi && (
+          <div className="fiche-barre fiche-barre-discrete">
+            <button type="button" className="btn compact lien-err" disabled={envoi || dernierAdmin}
+              aria-describedby={dernierAdmin ? 'u-avis' : undefined} onClick={() => void basculer(choisie)}>
+              {choisie.actif ? 'Désactiver ce compte' : 'Réactiver ce compte'}
+            </button>
+          </div>
+        )}
+      </form>
+    </FicheCompte>
   )
 
   return (
@@ -377,8 +434,8 @@ export default function Utilisateurs() {
                 Recherche
                 <input type="search" placeholder="Nom, adresse ou fonction" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
               </label>
-              <button type="button" className="effacer" disabled={!recherche} onClick={() => setRecherche('')}>Effacer la recherche</button>
-              {ecriture && <button ref={boutonNouveau} type="button" className="admin-ajout" onClick={() => ouvrir('nouveau')}>Nouveau compte</button>}
+              <button type="button" className="btn" disabled={!recherche} onClick={() => setRecherche('')}>Effacer la recherche</button>
+              {ecriture && <button ref={boutonNouveau} type="button" className="btn principal admin-ajout" onClick={() => ouvrir('nouveau')}>Nouveau compte</button>}
             </div>
             <p className="bandeau"><span className="val">{`${vues.length} utilisateur${vues.length > 1 ? 's' : ''}`}</span></p>
             <div className="comptes-duo">
@@ -401,7 +458,7 @@ export default function Utilisateurs() {
                               {c.fonction && <span className="fonction">{c.fonction}</span>}
                             </th>
                             <td>{resumePortee(c.portee, perimetres.data)}</td>
-                            <td><span className={c.actif ? 'statut statut-ok' : 'statut'}>{c.actif ? 'Actif' : 'Inactif'}</span>{c.doit_changer_mdp && <>{' '}<span className="statut">Provisoire</span></>}</td>
+                            <td className="statuts"><CellStatut actif={c.actif} />{c.doit_changer_mdp && <Badge texte="Provisoire" genre="neutre" />}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -416,5 +473,43 @@ export default function Utilisateurs() {
       </main>
       {msg.element}
     </>
+  )
+}
+
+/** Cadre de la fiche (ancien écran) : bandeau marine au nom du compte (focus à l'ouverture), Échap ferme,
+ *  question « Quitter sans enregistrer ? » quand la fiche est modifiée. */
+function FicheCompte({ titre, garde, onFermer, children }: { titre: string; garde: Garde; onFermer: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null)
+  const gardeRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('#fiche-titre')?.focus({ preventScroll: true })
+  }, [])
+  useLayoutEffect(() => {
+    if (garde.question) gardeRef.current?.querySelector('button')?.focus()
+  }, [garde.question])
+  const touche = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return
+    e.preventDefault()
+    if (garde.question) garde.rester()
+    else garde.garder(onFermer)
+  }
+  return (
+    <aside ref={ref} className="panneau-ancien fiche-compte" aria-labelledby="fiche-titre" onKeyDown={touche}>
+      <h3 id="fiche-titre" tabIndex={-1}>{titre}</h3>
+      <div className="panneau-corps">
+        {children}
+        <div ref={gardeRef} className="garde" role="alertdialog" aria-labelledby="garde-t" aria-describedby="garde-d" hidden={!garde.question}>
+          <strong id="garde-t">Quitter sans enregistrer ?</strong>
+          <p id="garde-d">Les modifications de cette fiche seront perdues.</p>
+          <div className="actions">
+            <button type="button" className="btn compact" onClick={() => {
+              garde.rester()
+              ref.current?.querySelector<HTMLElement>('input:not([hidden]):not(:disabled)')?.focus()
+            }}>Continuer la saisie</button>
+            <button type="button" className="btn compact" onClick={garde.quitter}>Quitter sans enregistrer</button>
+          </div>
+        </div>
+      </div>
+    </aside>
   )
 }
