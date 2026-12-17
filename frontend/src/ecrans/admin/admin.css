@@ -136,28 +136,10 @@ details.volet-fichiers > div { padding: 0 16px 16px; }
 .toast-maquette { position: fixed; left: 50%; bottom: 24px; z-index: 60; max-width: min(560px, calc(100vw - 32px)); transform: translateX(-50%); padding: 10px 14px; background: var(--navy); color: #fff; font-size: var(--fs-sm); box-shadow: 0 6px 18px rgba(14,17,38,.25); animation: toast-entre var(--duree-moyenne) var(--courbe-entree); }
 @keyframes toast-entre { from { opacity: 0; transform: translate(-50%, 8px); } }
 .toast-maquette.sort { opacity: 0; transform: translate(-50%, 8px); transition: opacity var(--duree-courte) var(--courbe-sortie), transform var(--duree-courte) var(--courbe-sortie); }
-/* Changements dans une page d'administration (fiche, groupes, onglets, mois, étapes) : jamais de remplacement brusque.
-   Chaque bloc de la page porte un nom de transition (doux()) : il glisse vers sa nouvelle place et change de taille en 240 ms ;
-   ce qu'il gagne se dévoile depuis le haut (accordéon), ce qu'il perd se replie ; la fiche entre par la droite et sort en fondu. */
-html.vt-doux::view-transition-group(*) { animation-duration: var(--duree-moyenne); animation-timing-function: var(--courbe-standard); }
-html.vt-doux::view-transition-group(*.bloc) { overflow: clip; }
-html.vt-doux::view-transition-old(*.bloc), html.vt-doux::view-transition-new(*.bloc) { height: 100%; object-fit: none; object-position: left top; animation-duration: var(--duree-moyenne); animation-timing-function: var(--courbe-standard); }
-html.vt-doux::view-transition-old(root), html.vt-doux::view-transition-new(root) { animation-duration: var(--duree-courte); }
-html.vt-doux::view-transition-new(*.fiche):only-child { animation: var(--duree-moyenne) var(--courbe-entree) both fiche-entre; }
-html.vt-doux::view-transition-old(*.fiche):only-child { animation: var(--duree-courte) var(--courbe-sortie) both fiche-sort; }
-html.vt-doux::view-transition-group(*.haut) { z-index: 2; }
-html.vt-doux::view-transition-group(*.pop), html.vt-doux::view-transition-group(*.tiroir) { z-index: 3; }
-html.vt-doux::view-transition-new(*.pop):only-child, html.vt-doux::view-transition-new(*.tiroir):only-child { animation: var(--duree-courte) var(--courbe-entree) both pop-entre; }
-html.vt-doux::view-transition-old(*.pop):only-child, html.vt-doux::view-transition-old(*.tiroir):only-child { animation: var(--duree-courte) var(--courbe-sortie) both pop-sort; }
-@keyframes pop-entre { from { opacity: 0; transform: translateY(-6px); } }
-@keyframes pop-sort { to { opacity: 0; transform: translateY(-6px); } }
-@keyframes fiche-entre { from { opacity: 0; transform: translateX(24px); } }
-@keyframes fiche-sort { to { opacity: 0; transform: translateX(24px); } }
 .fiche-admin .garde:not([hidden]) { animation: reveler var(--duree-moyenne) var(--courbe-entree) both; }
 details.volet-fichiers { interpolate-size: allow-keywords; }
 details.volet-fichiers::details-content { block-size: 0; overflow: clip; transition: block-size var(--duree-moyenne) var(--courbe-standard), content-visibility var(--duree-moyenne) allow-discrete; }
 details.volet-fichiers[open]::details-content { block-size: auto; }
-.btn, .frise button, .onglets [role=tab], .segments button { transition: background-color var(--duree-courte) var(--courbe-standard), border-color var(--duree-courte) var(--courbe-standard), color var(--duree-courte) var(--courbe-standard), box-shadow var(--duree-courte) var(--courbe-standard); }
 table.t-admin tbody > tr > * { transition: background-color var(--duree-courte) var(--courbe-standard); }
 @media (prefers-reduced-motion: reduce) { .toast-maquette, .liens-structure a, .liens-structure a .chev, .btn.lien .chev, .fiche-admin .garde, details.volet-fichiers::details-content, .btn, .frise button, .onglets [role=tab], .segments button, table.t-admin tbody td, table.t-mois td.chev-l span { animation: none; transition: none; } }
 table.dense td.hach { background: repeating-linear-gradient(135deg, var(--paper) 0 6px, var(--paper-3) 6px 8px); color: var(--muted); }

@@ -216,6 +216,23 @@ Retours du 17/12 (après capture) : liste au modèle `ListeAdmin` (ligne entièr
 
 Gardé, voulu : structure et comportements du 17/12 (barre Enregistrer seulement après une modification, « Compte actif » dans l'Identité, recherche + « Nouveau compte » sur la ligne de recherche).
 
+#### 7k : inventaire des formulaires et des mouvements (17/12)
+
+Formulaires (mesures `C:/tmp/test7/inv-fiches.json`) : typographie des fiches, titres, champs de 36 px et en-têtes de tableaux identiques sur toutes les pages. Écarts corrigés en 40-cn : pied de fiche (Désactiver seul tant que rien n'est modifié, puis Annuler / Enregistrer), libellés verbe + objet, avis pleine largeur, liens-boutons au poids des boutons.
+
+Mouvements, Administration comparée à Budget réalisé, Répartition des charges et Graphes :
+
+| Mouvement | Administration | Ailleurs | Bilan |
+|---|---|---|---|
+| Changement d'écran | `LienDoux` : page → sous-page `vt-aller`, retour par le fil d'Ariane `vt-retour` | même mécanisme (`vt-meme` entre écrans d'une bande) | identique |
+| Ouverture / fermeture de fiche, garde, dépliage des groupes | `doux()` : blocs qui glissent, fiche entre par la droite, sort en fondu | `doux()` (filtres, menus, tiroir) ; règles communes dans `socle.css` | identique ; les règles en double dans `admin.css` (copie mot pour mot de `socle.css`) sont retirées |
+| Chevrons (liens, `.btn.lien`, mois) | sortie courte, ressort au survol | même courbe (`.btn.lien`, `.tf-parent`, `.kpi`) | identique |
+| Boutons, onglets, segments | transition de fond et de bordure | même règle `socle.css` | identique |
+| Survol d'une ligne de tableau | fondu 120 ms (règle de la maquette administration) | changement immédiat (maquette refonte, `table.dense`) | écart léger, gardé : chaque écran suit sa maquette |
+| Dépliage d'un groupe | le tableau s'agrandit en accordéon (`doux()`) | Répartition : seules les lignes apparues glissent en place (180 ms) | mécanismes différents, tous deux sans saut ; gardé |
+| Message (toast) | entrée par le bas, sortie en fondu | pas de message sur ces écrans | sans objet |
+| Mouvement réduit | tout coupé (`admin.css` + règle générale de `socle.css`) | idem | identique |
+
 ## 6. Méthode de mesure
 
 - Script `tools/mesure/comparer.mjs` (Playwright, Edge) : ouvre la maquette en « Aperçu réel » (servie depuis la racine du dépôt, car elle charge `../../../frontend/…`) et l'appli (port 5190, compte DRH), à 1440 × 900, dans le même état (écran, onglet, survol, focus, menu ouvert).
