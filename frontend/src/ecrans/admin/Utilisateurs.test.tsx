@@ -3,6 +3,9 @@ import { afterEach, expect, test, vi } from 'vitest'
 import Utilisateurs from './Utilisateurs'
 import { erreurApi, monter, type Appel } from './testSupport'
 
+// jsdom n'a pas ResizeObserver (zone défilante de la liste et de la fiche).
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver
+
 // Toutes les actions du catalogue : peut accorder chaque permission.
 const TOUT = [
   'users:write', 'report:read', 'perimetre:read', 'nominatif:read', 'marge:read', 'import:write', 'saisie:write', 'periode:write',
@@ -31,7 +34,7 @@ const servir = (a: Appel) => {
 const ecritures = (appels: Appel[]) => appels.filter((a) => a.method !== 'GET').map((a) => [a.method, a.url.replace(/.*\/api\/v1/, ''), a.body])
 const fiche = (nom: string) => screen.getByRole('complementary', { name: nom })
 const ouvrir = async (nom: string) => {
-  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${nom}( \\(vous\\))?$`) }))
+  fireEvent.click(await screen.findByRole('button', { name: `Modifier ${nom}` }))
   return fiche(nom)
 }
 
@@ -39,17 +42,18 @@ afterEach(() => vi.restoreAllMocks())
 
 test('liste : tableau de l’ancien écran, (vous), fonction, données visibles résumées, statut, recherche', async () => {
   monter(<Utilisateurs />, TOUT, servir, '/admin/utilisateurs')
-  expect(await screen.findByRole('button', { name: 'Moi Admin (vous)' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Modifier Moi Admin' })).toBeInTheDocument()
+  expect(screen.getByText('(vous)')).toBeInTheDocument()
   expect(screen.getByText('3 utilisateurs')).toBeInTheDocument()
-  expect(screen.getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Nom', 'Données visibles', 'Statut'])
+  expect(screen.getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['Nom', 'Données visibles', 'Statut', 'Actions'])
   const bob = screen.getByText('Bob Lecteur').closest('tr')!
   expect(within(bob).getByText('Equipment et Douala')).toBeInTheDocument()
   expect(within(bob).getByText('Actif')).toBeInTheDocument()
   expect(screen.getByText('Choisissez un compte dans la liste pour voir et modifier ses droits.')).toBeInTheDocument()
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Recherche' }), { target: { value: 'commercial' } })
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Rechercher' }), { target: { value: 'commercial' } })
   expect(screen.getByText('1 utilisateur')).toBeInTheDocument()
   expect(screen.queryByText('Autre Admin')).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Effacer la recherche' }))
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Rechercher' }), { target: { value: '' } })
   expect(screen.getByText('3 utilisateurs')).toBeInTheDocument()
 })
 
@@ -75,6 +79,12 @@ test('création : contrôles, modèle appliqué, droits envoyés', async () => {
     email: 'zoe@exemple.invalid', nom: 'Zoé Martin', fonction: '', password: 'provisoire1', permissions: ['nominatif', 'marge'], portee: portee(true),
   }]]))
   expect(await screen.findByText('Compte de Zoé Martin créé.')).toBeInTheDocument()
+})
+
+test('ligne entière cliquable : un clic dans la ligne ouvre la fiche', async () => {
+  monter(<Utilisateurs />, TOUT, servir, '/admin/utilisateurs')
+  fireEvent.click(await screen.findByText('Equipment et Douala'))
+  expect(fiche('Bob Lecteur')).toBeInTheDocument()
 })
 
 test('modification : seuls les champs changés partent', async () => {
@@ -178,7 +188,7 @@ test('modèle non accordable grisé ; consultation sans droit d’écriture', as
 
 test('lecture seule : badge, nom cliquable, pas de « Nouveau compte »', async () => {
   monter(<Utilisateurs />, ['users:read'], servir, '/admin/utilisateurs')
-  expect(await screen.findByRole('button', { name: 'Bob Lecteur' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Voir Bob Lecteur' })).toBeInTheDocument()
   expect(screen.getByText('Consultation seule')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Nouveau compte' })).not.toBeInTheDocument()
 })

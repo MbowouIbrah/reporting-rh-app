@@ -177,32 +177,30 @@ table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); 
 
 /* Tableau de l'ancien écran Utilisateurs, repris à l'identique (valeurs relevées sur l'appli en service, 17/12). */
 .admin-excel { font-size: 14px; color: var(--ink); }
-.admin-excel .filtres { display: flex; align-items: center; gap: 8px 16px; height: 36px; margin: 0 0 10px; background: var(--paper-3); font-size: 13px; font-weight: 600; color: var(--navy); }
-.admin-excel .filtres label { display: flex; align-items: center; gap: 8px; height: 36px; font-size: var(--fs-sm); font-weight: 600; color: var(--navy-2); }
-.admin-excel .filtres input[type='search'] { box-sizing: border-box; width: 240px; height: 36px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 0; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); }
-.admin-excel .filtres .admin-ajout { margin-left: auto; }
-.admin-excel .bandeau { display: flex; gap: 4px 32px; margin: 0 0 10px; padding: 5px 14px; background: var(--paper-3); font-size: 13px; line-height: 20px; color: var(--navy); }
 .admin-excel .comptes-duo { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
 .admin-excel .panneau-ancien { display: flex; flex-direction: column; min-width: 0; max-height: calc(100vh - 290px); border: 1px solid var(--rule); background: #fff; }
-.admin-excel .panneau-ancien > h3 { margin: 0; padding: 7px 16px; background: var(--navy-2); color: #fff; font-size: 14px; font-weight: 700; line-height: 15.4px; }
-.admin-excel .panneau-ancien > .panneau-corps { flex: 1; min-height: 0; padding: 0; overflow: auto; overscroll-behavior: contain; }
-.admin-excel .comptes-liste table { width: 100%; border-collapse: collapse; background: #fff; font-size: 13px; }
-.admin-excel .comptes-liste thead th { position: sticky; top: 0; padding: 6px 12px; border-bottom: 1px solid var(--rule-strong); background: var(--paper-3); color: var(--navy); font-size: 12px; font-weight: 700; line-height: 16.2px; text-align: left; white-space: nowrap; }
-.admin-excel .comptes-liste tbody :is(th, td) { padding: 7px 12px; border-bottom: 1px solid var(--rule); line-height: 17.55px; text-align: left; vertical-align: middle; white-space: nowrap; }
-.admin-excel .comptes-liste tbody th { border-right: 1px solid var(--rule); background: #fff; color: var(--navy); font-weight: 600; }
-.admin-excel .comptes-liste tbody tr:nth-child(even) th { background: var(--paper-2); }
-.admin-excel .comptes-liste tbody tr:hover th, .admin-excel .comptes-liste tbody th:has(.ligne-compte[aria-current='true']) { background: var(--surface-hover); }
-.admin-excel .comptes-liste tbody th:has(.ligne-compte[aria-current='true']) { box-shadow: inset 3px 0 0 var(--navy); }
-.admin-excel .ligne-compte { display: inline-block; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--navy); text-align: left; cursor: pointer; }
-.admin-excel .ligne-compte .note { font-size: 12px; font-weight: 400; color: var(--muted); }
+.admin-excel .panneau-ancien > .zd { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.admin-excel .panneau-ancien .panneau-corps { flex: 1; min-height: 0; padding: 0; overflow: auto; overscroll-behavior: contain; }
+.admin-excel .comptes-liste tbody :is(th, td):not(.act) { white-space: normal; overflow-wrap: anywhere; vertical-align: middle; }
+.admin-excel .comptes-liste tbody th { font-weight: 400; }
+.admin-excel .comptes-liste tbody tr.cliquable { cursor: pointer; }
+.admin-excel .comptes-liste tbody tr.cliquable:hover > *, .admin-excel .comptes-liste tbody tr:has(:focus-visible) > * { background: var(--surface-hover); }
+.admin-excel .comptes-liste tbody tr.choisi > * { background: var(--paper-3); }
+.admin-excel .comptes-liste tbody tr.choisi > th { box-shadow: inset 3px 0 0 var(--navy), inset 0 -1px 0 var(--navy-3); }
+/* Bandeau de la fiche : même aspect que l'en-tête du tableau (table.dense). Focus posé par programme à l'ouverture : pas d'anneau. */
+.admin-excel .panneau-ancien > h3 { margin: 0; padding: 8px 16px; background: var(--navy); color: #fff; font-size: var(--fs-md); font-weight: 600; line-height: 17.5px; }
+.admin-excel .panneau-ancien > h3:focus { outline: none; }
+.admin-excel .nom-compte { font-weight: 600; color: var(--navy); }
+.admin-excel .nom-compte .note { font-size: 12px; font-weight: 400; color: var(--muted); }
 .admin-excel .comptes-liste .fonction { display: block; font-size: 12px; font-weight: 400; line-height: 16.2px; color: var(--muted); }
-.admin-excel .statuts .badge + .badge { margin-left: 6px; }
+.admin-excel .statuts .badge { margin: 2px 6px 2px 0; }
+.admin-excel .comptes-liste .act { width: 1%; padding-block: 4px; text-align: right; white-space: nowrap; }
 .admin-excel .comptes-invite, .admin-excel .comptes-vide { box-sizing: border-box; min-height: 200px; height: calc(100vh - 290px); margin: 0; padding: 16px; border: 1px dashed var(--rule-strong); font-size: 12px; line-height: 18.6px; color: var(--muted); }
 /* Fiche Utilisateurs : contenu de la maquette, disposition de l'ancien écran (styles relevés, C:/tmp/capu/styles-fiche-ancien.json) */
 .admin-excel .comptes-duo > .fiche-compte { position: sticky; top: 72px; }
 .admin-excel .fiche-compte { height: calc(100vh - 290px); min-height: 200px; border-color: var(--rule-strong); }
-.admin-excel .fiche-compte > .panneau-corps { display: flex; flex-direction: column; }
-.fiche-compte > .panneau-corps > form { flex: 1; display: flex; flex-direction: column; }
+.admin-excel .fiche-compte .panneau-corps { display: flex; flex-direction: column; }
+.fiche-compte .panneau-corps > form { flex: 1; display: flex; flex-direction: column; }
 .fiche-compte .fiche-barre:not(.fiche-barre-discrete) { margin-top: auto; }
 .fiche-compte .fiche-avis { margin: 0; border-bottom: 1px solid var(--rule); }
 .fiche-compte fieldset { min-width: 0; margin: 0; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--rule); }

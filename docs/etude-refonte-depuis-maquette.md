@@ -212,6 +212,8 @@ Besoin : la page garde la structure décidée le 17/12 (liste à gauche, fiche �
 | Permissions en gras, données visibles en normal dans la même fiche | Nielsen n°4 | graisse normale partout (comme `.case`) |
 | Couleurs écrites en dur (#1a1f3c…) | thème (`tokens.css`) | jetons, mêmes valeurs |
 
+Retours du 17/12 (après capture) : liste au modèle `ListeAdmin` (ligne entière cliquable, « Modifier » / « Voir » en bout de ligne, survol, `table.dense`), zone défilante commune (`ZoneDefilante`, sans barre visible, ombre au bord), texte qui passe à la ligne (aucun défilement horizontal) ; en-tête comme Employés / Services : « Nouveau compte » à droite du titre, recherche + « n utilisateurs » à droite (plus de bandeau « Utilisateurs » ni de bouton « Effacer la recherche »).
+
 Gardé, voulu : structure et comportements du 17/12 (barre Enregistrer seulement après une modification, « Compte actif » dans l'Identité, recherche + « Nouveau compte » sur la ligne de recherche).
 
 ## 6. Méthode de mesure

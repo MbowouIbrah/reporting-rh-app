@@ -12,6 +12,7 @@ import { erreurMdp } from '../../lib/connexion'
 import { CATALOGUE, LECTURE, MODELES, actionsDe, estAdminActif, exigeTout, peutAccorder } from '../../lib/droits'
 import Progressif from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
+import ZoneDefilante from '../../v2/ZoneDefilante'
 import Badge from '../../v2/Badge'
 import { CellStatut, Champ, EnteteAdmin, focusLigne, useGarde, useMessage, useSurligne, type Garde } from './liste'
 import './admin.css'
@@ -417,6 +418,7 @@ export default function Utilisateurs() {
       <EnteteAdmin
         titre="Utilisateurs" lecture={lecture}
         sous="Comptes de connexion : qui accède à l’application et ce que chacun voit."
+        action={<button ref={boutonNouveau} type="button" className="btn principal compact" onClick={() => ouvrir('nouveau')}>Nouveau compte</button>}
       />
       <main className="page">
         <Progressif
@@ -429,41 +431,46 @@ export default function Utilisateurs() {
         >
           {/* Tableau repris à l'identique de l'ancien écran Utilisateurs (décision 17/12) : recherche, compteur, liste à gauche, fiche à droite. */}
           <div className="admin-excel">
-            <div className="filtres" role="group" aria-label="Recherche">
-              <label>
-                Recherche
-                <input type="search" placeholder="Nom, adresse ou fonction" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
-              </label>
-              <button type="button" className="btn" disabled={!recherche} onClick={() => setRecherche('')}>Effacer la recherche</button>
-              {ecriture && <button ref={boutonNouveau} type="button" className="btn principal admin-ajout" onClick={() => ouvrir('nouveau')}>Nouveau compte</button>}
+            <div className="recherche">
+              <label className="sr-only" htmlFor="rech">Rechercher</label>
+              <input id="rech" type="search" placeholder="Nom, adresse ou fonction" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
+              <span className="compte-lignes" aria-live="polite">{`${vues.length} utilisateur${vues.length > 1 ? 's' : ''}`}</span>
             </div>
-            <p className="bandeau"><span className="val">{`${vues.length} utilisateur${vues.length > 1 ? 's' : ''}`}</span></p>
             <div className="comptes-duo">
               {vues.length === 0 ? (
                 <p className="comptes-vide">Aucun utilisateur ne correspond à la recherche</p>
               ) : (
                 <section className="panneau-ancien comptes-liste" aria-label="Utilisateurs">
-                  <h3>Utilisateurs</h3>
-                  <div className="panneau-corps">
-                    <table>
-                      <thead><tr><th scope="col">Nom</th><th scope="col">Données visibles</th><th scope="col">Statut</th></tr></thead>
-                      <tbody>
-                        {vues.map((c) => (
-                          <tr key={c.id} className={String(c.id) === nouvelle ? 'nouvelle' : undefined}>
-                            <th scope="row">
-                              <button type="button" className="ligne-compte" data-modifier={String(c.id)} aria-current={c.id === choisie?.id ? 'true' : undefined} onClick={() => ouvrir(c)}>
-                                {c.nom}
-                                {c.id === me?.id && <span className="note"> (vous)</span>}
-                              </button>
-                              {c.fonction && <span className="fonction">{c.fonction}</span>}
-                            </th>
-                            <td>{resumePortee(c.portee, perimetres.data)}</td>
-                            <td className="statuts"><CellStatut actif={c.actif} />{c.doit_changer_mdp && <Badge texte="Provisoire" genre="neutre" />}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  {/* Modèle des listes de paramétrage (ListeAdmin) : ligne entière cliquable, « Modifier » / « Voir » en bout de ligne. */}
+                  <ZoneDefilante y nom="Utilisateurs">
+                    <div className="panneau-corps">
+                      <table className="dense t-admin">
+                        <thead><tr><th scope="col">Nom</th><th scope="col">Données visibles</th><th scope="col">Statut</th><th scope="col" className="act"><span className="sr-only">Actions</span></th></tr></thead>
+                        <tbody>
+                          {vues.map((c) => {
+                            const choisi = c.id === choisie?.id
+                            const cls = ['cliquable', choisi && 'choisi', String(c.id) === nouvelle && 'nouvelle'].filter(Boolean).join(' ')
+                            return (
+                              <tr key={c.id} className={cls} aria-current={choisi ? true : undefined}
+                                onClick={(e) => { if (!(e.target as Element).closest('button, a, input')) ouvrir(c) }}>
+                                <th scope="row">
+                                  <span className="nom-compte">{c.nom}{c.id === me?.id && <span className="note"> (vous)</span>}</span>
+                                  {c.fonction && <span className="fonction">{c.fonction}</span>}
+                                </th>
+                                <td>{resumePortee(c.portee, perimetres.data)}</td>
+                                <td className="statuts"><CellStatut actif={c.actif} />{c.doit_changer_mdp && <Badge texte="Provisoire" genre="neutre" />}</td>
+                                <td className="act">
+                                  <button type="button" className="btn compact" data-modifier={String(c.id)} aria-label={`${lecture ? 'Voir' : 'Modifier'} ${c.nom}`} onClick={() => ouvrir(c)}>
+                                    {lecture ? 'Voir' : 'Modifier'}
+                                  </button>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </ZoneDefilante>
                 </section>
               )}
               {fiche || <p className="comptes-invite">Choisissez un compte dans la liste pour voir et modifier ses droits.</p>}
@@ -496,6 +503,7 @@ function FicheCompte({ titre, garde, onFermer, children }: { titre: string; gard
   return (
     <aside ref={ref} className="panneau-ancien fiche-compte" aria-labelledby="fiche-titre" onKeyDown={touche}>
       <h3 id="fiche-titre" tabIndex={-1}>{titre}</h3>
+      <ZoneDefilante y nom={titre}>
       <div className="panneau-corps">
         {children}
         <div ref={gardeRef} className="garde" role="alertdialog" aria-labelledby="garde-t" aria-describedby="garde-d" hidden={!garde.question}>
@@ -510,6 +518,7 @@ function FicheCompte({ titre, garde, onFermer, children }: { titre: string; gard
           </div>
         </div>
       </div>
+      </ZoneDefilante>
     </aside>
   )
 }
