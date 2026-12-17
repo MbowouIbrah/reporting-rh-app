@@ -339,7 +339,7 @@ export function useGarde() {
 }
 export type Garde = ReturnType<typeof useGarde>
 
-/** Fiche à droite (maquette ficheAdmin()) : titre (focus à l'ouverture), Fermer ; champs ; garde ; pied
+/** Fiche à droite (maquette ficheAdmin()) : bandeau au titre (focus à l'ouverture) ; champs ; garde ; pied
  *  « Désactiver » à gauche, « Annuler » puis « Enregistrer » / « Créer » à droite (consultation : « Fermer »). */
 export function FicheAdmin({ titre, info, note, nouveau, lecture, envoi, garde, bascule, onFermer, onEnregistrer, children }: {
   titre: string
@@ -381,10 +381,10 @@ export function FicheAdmin({ titre, info, note, nouveau, lecture, envoi, garde, 
   return (
     <aside ref={ref} className="panneau fiche fiche-admin" aria-labelledby="fiche-titre" onKeyDown={touche}
       onInput={() => !lecture && garde.setModifie(true)} onChange={() => !lecture && garde.setModifie(true)}>
-      <div className="panneau-tete">
-        <h3 id="fiche-titre" tabIndex={-1}>{titre}</h3>
-        <button type="button" className="btn compact" aria-label="Fermer la fiche" onClick={fermer}>Fermer</button>
-      </div>
+      {/* Bandeau marine comme la fiche Utilisateurs (validée 17/12) : on ferme par Annuler / Fermer du pied ou Échap. */}
+      <h3 id="fiche-titre" className="fiche-bandeau" tabIndex={-1}>{titre}</h3>
+      {/* Champs dans la zone défilante de l'appli (sans barre native, ombres aux bords) quand la fiche dépasse la liste. */}
+      <ZoneDefilante y nom={titre}>
       <form className="panneau-corps" noValidate onSubmit={(e) => { e.preventDefault(); if (!lecture) void enregistrer() }}>
         {info && <p className="avis info"><span>{info}</span></p>}
         {children}
@@ -392,6 +392,7 @@ export function FicheAdmin({ titre, info, note, nouveau, lecture, envoi, garde, 
           ? <p className="aide-champ" id="f-bloque">{bascule.bloque}</p>
           : note && <p className="aide-champ">{note}</p>}
       </form>
+      </ZoneDefilante>
       <div ref={gardeRef} className="garde" role="alertdialog" aria-labelledby="garde-t" aria-describedby="garde-d" hidden={!garde.question}>
         <strong id="garde-t">Quitter sans enregistrer ?</strong>
         <p id="garde-d">Les modifications de cette fiche seront perdues.</p>

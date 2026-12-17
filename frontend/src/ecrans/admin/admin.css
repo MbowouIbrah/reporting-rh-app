@@ -27,8 +27,9 @@
 .mobile .liens-structure li + li { border-left: 0; border-top: 1px solid var(--rule); }
 table.t-admin tr.cliquable { cursor: pointer; }
 table.t-admin tr.cliquable:hover td { background: var(--surface-hover); }
-table.t-admin tr.choisi td { background: var(--paper-3); box-shadow: inset 0 -1px 0 var(--navy-3); }
-table.t-admin tr.choisi td:first-child { box-shadow: inset 3px 0 0 var(--navy), inset 0 -1px 0 var(--navy-3); }
+/* Ligne choisie : comme Utilisateurs et la Répartition des charges (fond bleu sur toute la ligne, filet marine à gauche, pas de soulignement). */
+table.t-admin tbody tr.choisi > * { background: var(--info-soft); box-shadow: none; }
+table.t-admin tbody tr.choisi > :first-child { box-shadow: inset 3px 0 0 var(--navy); }
 table.t-admin td.act { padding-block: 4px; }
 table.t-admin .tri { font-size: 10px; }
 table.t-admin tr.groupe .grp { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px 0 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--navy); cursor: pointer; }
@@ -48,8 +49,9 @@ table.t-mois td.chev-l span { display: inline-block; font-size: var(--fs-md); co
 table.t-mois tr.cliquable:hover td.chev-l span, table.t-mois tr.cliquable:has(a:focus-visible) td.chev-l span { color: var(--navy); transform: translateX(2px); transition: transform var(--duree-moyenne) var(--courbe-ressort); }
 .code-paie { display: inline-block; margin: 1px 4px 1px 0; padding: 1px 6px; border: 1px solid var(--rule); background: var(--paper-3); font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--navy); white-space: nowrap; }
 .fiche-admin { display: flex; flex-direction: column; }
-.fiche-admin .panneau-tete h3:focus { outline: none; }
-.fiche-admin .panneau-tete h3:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+/* Bandeau de la fiche : même aspect que celui d'Utilisateurs et que l'en-tête des tableaux. Focus posé par programme : pas d'anneau. */
+.fiche-admin > .fiche-bandeau { margin: 0; padding: 8px 16px; background: var(--navy); color: #fff; font-size: var(--fs-md); font-weight: 600; line-height: 17.5px; }
+.fiche-admin > .fiche-bandeau:focus { outline: none; }
 .fiche-admin .panneau-corps { display: grid; gap: 14px; }
 .fiche-admin .avis { margin: 0; }
 .champ-f { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; min-width: 0; }
@@ -237,7 +239,8 @@ table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); 
 /* Fiche à droite : même hauteur maximale que la liste (bas alignés) ; ses champs défilent, titre, garde et pied restent visibles */
 @media (min-width: 1100px) {
   .grille-2.avec-fiche > .fiche-admin { max-height: var(--liste-h, 560px); }
-  .grille-2.avec-fiche > .fiche-admin > .panneau-corps { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: none; }
+  .grille-2.avec-fiche > .fiche-admin > .zd { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .grille-2.avec-fiche > .fiche-admin > .zd > .panneau-corps { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: none; }
 }
 .mobile .grille-2.avec-fiche > .fiche-admin { max-height: none; }
-.mobile .grille-2.avec-fiche > .fiche-admin > .panneau-corps { overflow: visible; }
+.mobile .grille-2.avec-fiche > .fiche-admin > .zd > .panneau-corps { overflow: visible; }
