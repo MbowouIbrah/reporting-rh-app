@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { auBout, elastique, etireurPage, zonesTraitees } from '../lib/elastique'
+import { auBout, elastique, zonesTraitees } from '../lib/elastique'
 
 const Fleche = ({ d }: { d: number }) => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -30,12 +30,18 @@ export default function ZoneDefilante({ children, y = false, nom = 'Tableau' }: 
     const s = zone?.firstElementChild
     if (!zone || !(s instanceof HTMLElement)) return
     const propre = s.hasAttribute('tabindex')
+    const collee = (e: Element) => getComputedStyle(e).position === 'sticky'
+    // pied collé en bas sans tableau (barre d'actions d'une fiche) : l'ombre de fin se pose au-dessus
+    const pied = () =>
+      Math.max(0, ...[...s.children, ...[...s.children].flatMap((c) => [...c.children])]
+        .filter((e): e is HTMLElement => e instanceof HTMLElement && collee(e) && getComputedStyle(e).bottom !== 'auto')
+        .map((e) => e.offsetHeight))
     const maj = () => {
       const t = s.querySelector<HTMLElement>('thead')
       const p = s.querySelector<HTMLElement>('tfoot')
       const c = s.querySelector('tbody tr > :first-child')
       zone.style.setProperty('--zd-haut', t ? t.offsetHeight + 'px' : '0px')
-      zone.style.setProperty('--zd-bas', y && p ? p.offsetHeight + 'px' : '0px')
+      zone.style.setProperty('--zd-bas', !y ? '0px' : p ? p.offsetHeight + 'px' : t ? '0px' : pied() + 'px')
       // ombre de début : après la dernière colonne figée à gauche (une ou plusieurs)
       const figees = !y && c?.parentElement
         ? [...c.parentElement.children].filter((d) => { const st = getComputedStyle(d); return st.position === 'sticky' && st.left !== 'auto' })
@@ -55,16 +61,19 @@ export default function ZoneDefilante({ children, y = false, nom = 'Tableau' }: 
     obs.observe(s)
     const tbl = s.querySelector('table')
     if (tbl) obs.observe(tbl) // le tableau s'élargit au chargement des données sans que la zone change de taille
+    // fiche : la barre d'actions apparaît à la première modification, sans que la zone change de taille
+    const mut = y && !tbl ? new MutationObserver(maj) : null
+    mut?.observe(s, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] })
     maj()
 
     // Butée : un geste commencé dans la zone s'arrête au bout et l'étire (§13) ;
-    // un nouveau geste lancé au bout (pause de 200 ms) fait défiler la page, comme les sections de l'appli.
+    // un nouveau geste lancé au bout (pause de 200 ms) fait défiler la page, comme les sections de l'appli ;
+    // si la page est elle aussi au bout, c'est la zone qui s'étire.
     const app = s.closest<HTMLElement>('.app')
     let dernier = -1e9
     let interne = false
     // Sans tableau (fiche) : blocs du contenu, sauf les éléments collés (barre d'actions, garde), jamais étirés ;
     // un bloc qui en contient un est remplacé par ses propres blocs.
-    const collee = (e: Element) => getComputedStyle(e).position === 'sticky'
     const libres = (p: Element, n: number): HTMLElement[] =>
       [...p.children].flatMap((c) => {
         if (!(c instanceof HTMLElement) || collee(c)) return []
@@ -81,7 +90,6 @@ export default function ZoneDefilante({ children, y = false, nom = 'Tableau' }: 
             }) // colonnes figées (1re, ou .fg) : jamais étirées
           : ([...s.children] as HTMLElement[]),
     )
-    const etirerPage = app ? etireurPage(app) : null
     const roue = (e: WheelEvent) => {
       if (e.ctrlKey) return
       const ax = Math.abs(e.deltaX) > Math.abs(e.deltaY)
@@ -96,13 +104,14 @@ export default function ZoneDefilante({ children, y = false, nom = 'Tableau' }: 
       if (nouveau) interne = !bout
       if (!bout) return
       e.preventDefault()
-      if (interne || !y) etirer(d)
-      else if (app && auBout(app, 'y', d)) etirerPage?.(d)
-      else app?.scrollBy(0, e.deltaMode === 1 ? d * 16 : d) // l'enchaînement natif est coupé (overscroll none) : la page est défilée ici
+      // page au bout elle aussi : la zone s'étire, pas la page (étirer la page décalait l'en-tête collé de la zone)
+      if (interne || !y || !app || auBout(app, 'y', d)) etirer(d)
+      else app.scrollBy(0, e.deltaMode === 1 ? d * 16 : d) // l'enchaînement natif est coupé (overscroll none) : la page est défilée ici
     }
     s.addEventListener('wheel', roue, { passive: false })
     return () => {
       obs.disconnect()
+      mut?.disconnect()
       s.removeEventListener('wheel', roue)
     }
   }, [y, nom])
