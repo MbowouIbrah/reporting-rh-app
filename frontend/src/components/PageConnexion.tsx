@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import '../styles/connexion.css'
 
 /** Page des écrans hors session (connexion, réinitialisation) : aplat navy à motif discret (R1), barre du haut, carte en verre. */
 export default function PageConnexion({ children }: { children: ReactNode }) {
