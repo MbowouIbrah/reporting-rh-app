@@ -324,6 +324,11 @@
     .zd-y .zd-ombre { left: 0; right: 0; height: 16px; }
     .zd-y .debut { top: var(--zd-haut, 0px); background: linear-gradient(to bottom, var(--zd-teinte), transparent); animation-name: zd-debut; }
     .zd-y .fin { bottom: var(--zd-bas, 0px); background: linear-gradient(to top, var(--zd-teinte), transparent); animation-name: zd-fin; }
+    .zd-xy { timeline-scope: --zd, --zdy; }
+    .zd-xy > :first-child { scroll-timeline: --zd inline, --zdy block; }
+    .zd-xy .zd-ombre.yd, .zd-xy .zd-ombre.yf { left: 0; right: 0; width: auto; height: 16px; animation-timeline: --zdy; }
+    .zd-xy .zd-ombre.yd { top: var(--zd-haut, 0px); bottom: auto; background: linear-gradient(to bottom, var(--zd-teinte), transparent); animation-name: zd-debut; }
+    .zd-xy .zd-ombre.yf { top: auto; bottom: 0; background: linear-gradient(to top, var(--zd-teinte), transparent); animation-name: zd-fin; }
   }
   @keyframes zd-debut { 0% { opacity: 0; visibility: hidden; } 3%, 100% { opacity: 1; visibility: visible; } }
   @keyframes zd-fin { 0%, 97% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
@@ -820,14 +825,17 @@
   .t-feuille tbody tr:hover td.fg { background: var(--surface-hover); }
   .t-feuille .fg1 { left: var(--g1, 0); }
   .t-feuille .fg2 { left: var(--g2, 0); }
-  .t-feuille .fg3 { left: var(--g3, 0); }
-  .t-feuille .fg4 { left: var(--g4, 0); max-width: 180px; overflow: hidden; text-overflow: ellipsis; box-shadow: inset -1px 0 0 var(--rule-strong); }
-  .t-feuille thead th.fg4 { box-shadow: inset -1px 0 0 var(--navy-2); }
+  .t-feuille tbody td.fg2 { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+  .t-feuille .fg2, .t-feuille tr.groupe td.fg1 { box-shadow: inset -1px 0 0 var(--rule-strong); }
+  .t-feuille thead th.fg2 { box-shadow: inset -1px 0 0 var(--navy-2); }
+  .t-feuille tr.groupe td { white-space: nowrap; }
+  .t-feuille td.vide-feuille { padding: 24px 12px; color: var(--muted); }
+  .recherche .legende-hach, .recherche .info-unite { margin-left: 12px; font-size: var(--fs-sm); color: var(--muted); }
   .mobile .defile.feuille { max-height: calc(100vh - 160px); }
-  .mobile .t-feuille .fg1, .mobile .t-feuille .fg2, .mobile .t-feuille .fg3 { position: static; box-shadow: none; }
+  .mobile .t-feuille .fg1 { position: static; box-shadow: none; }
   .mobile .t-feuille th:first-child, .mobile .t-feuille td:first-child { position: static; }
-  .mobile .t-feuille thead th.fg1, .mobile .t-feuille thead th.fg2, .mobile .t-feuille thead th.fg3 { position: sticky; top: 0; left: auto; }
-  .mobile .t-feuille .fg4 { left: 0; max-width: 120px; }
+  .mobile .t-feuille thead th.fg1 { position: sticky; top: 0; left: auto; }
+  .mobile .t-feuille .fg2 { left: 0; max-width: 120px; }
   .toast-maquette { position: fixed; left: 50%; bottom: 24px; z-index: 60; max-width: min(560px, calc(100vw - 32px)); transform: translateX(-50%); padding: 10px 14px; background: var(--navy); color: #fff; font-size: var(--fs-sm); box-shadow: 0 6px 18px rgba(14,17,38,.25); animation: toast-entre var(--duree-moyenne) var(--courbe-entree); }
   @keyframes toast-entre { from { opacity: 0; transform: translate(-50%, 8px); } }
   .toast-maquette.sort { opacity: 0; transform: translate(-50%, 8px); transition: opacity var(--duree-courte) var(--courbe-sortie), transform var(--duree-courte) var(--courbe-sortie); }
@@ -857,6 +865,7 @@
   @media (prefers-reduced-motion: reduce) { .toast-maquette, .liens-structure a, .liens-structure a .chev, .btn.lien .chev, .fiche-admin .garde, details.volet-fichiers::details-content, .btn, .frise button, .onglets [role=tab], .segments button, table.t-admin tbody td { animation: none; transition: none; } }
   table.dense td.hach { background: repeating-linear-gradient(135deg, var(--paper) 0 6px, var(--paper-3) 6px 8px); color: var(--muted); }
   table.dense thead th.hach { background: repeating-linear-gradient(135deg, var(--navy) 0 6px, var(--navy-2) 6px 8px); }
+  table.dense tr.groupe td.hach { background: repeating-linear-gradient(135deg, var(--paper-3) 0 6px, var(--rule) 6px 8px); }
   .mobile table.t-admin tbody tr:not(.groupe) > :first-child, .mobile table.t-admin thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); box-shadow: inset -1px 0 0 var(--rule); }
   .mobile table.t-admin thead th:first-child { z-index: 3; background: var(--navy); }
   .mobile table.dense tr.groupe > td[colspan] { position: static; } /* ligne de groupe pleine largeur : pas figée (sinon l'ombre de défilement part au bout du tableau) */
@@ -2456,7 +2465,9 @@ E.budgets = () => {
   return enteteAdmin({ nom: `Budgets : ${MOIS_A[m]} 2026`, parent: ['saisie', 'Renseigner des données', 'titre-saisie'], sous: 'Budget du mois par type de charge, par service et par site.' }) + `<main class="page">` + contenu(S.verif && !lecture() ? verif : saisie, 8) + `</main>`
 }
 
-/* Données : composant Filtres validé (sans « Comparer à »), feuille avec colonnes hachurées (exclues du total). */
+/* Données : composant Filtres validé (sans « Comparer à »), feuille groupée par mois (décision du 17/12) : une ligne de
+   groupe par mois « Octobre 2026 (n) » avec les totaux du mois, le dernier mois ouvert, les autres fermés ; recherche
+   nom ou matricule (ouvre les mois qui ont un résultat) ; Matricule et Nom figés à gauche ; colonnes hachurées : exclues du total. */
 E.donnees = () => {
   const f = [['Service', 'Tous', 0, 0], ['Site', 'Tous', 0, 0], ['Employé', 'Tous', 0, 0]]
   const txt = ([l, val]) => `${l} : ${val}`
@@ -2467,14 +2478,26 @@ E.donnees = () => {
     ['M0219', 'Abena Rose', 'Vendeuse', 'Stage', 'Front office', 'Douala', 'Commerce VN', 150000, 0, 0],
     ['M0231', 'Fotso Michel', 'Magasinier', 'CDI', 'Back office', 'Garoua', 'Commerce pièces', 398000, 76900, 60000],
     ['M0112', 'Nana Aïcha', 'Vendeuse', 'Intérim', 'Front office', 'Ngaoundéré', 'Commerce pièces', 310000, 59800, 45000]]
-  /* Fictif : 6 employés × janvier à octobre, pour éprouver l'en-tête et les colonnes figés */
-  const L = MOIS_A.slice(0, 10).flatMap((m, k) => EMP.map((e, n) => ['2026', m[0].toUpperCase() + m.slice(1), e[0], e[1], e[2], e[3], e[4], e[5], e[6], (k + n) % 4 === 0 ? 1 : 0, e[7] + ((k * 7 + n * 3) % 5) * 4300, e[8] + ((k + n) % 3) * 900, e[9]]))
+  /* Fictif : 6 employés × janvier à octobre ; ligne = [matricule, nom, poste, contrat, activité, site, service, absences, brut, charges, logement] */
+  const mois = MOIS_A.slice(0, 10).map((m, k) => [m[0].toUpperCase() + m.slice(1) + ' 2026', EMP.map((e, n) => [...e.slice(0, 7), (k + n) % 4 === 0 ? 1 : 0, e[7] + ((k * 7 + n * 3) % 5) * 4300, e[8] + ((k + n) % 3) * 900, e[9]])]).reverse()
+  const tous = mois.reduce((t, g) => t + g[1].length, 0)
+  const q = S.cherche.trim().toLowerCase()
+  const groupes = mois.map(([nom, l]) => [nom, q ? l.filter((x) => `${x[0]} ${x[1]}`.toLowerCase().includes(q)) : l]).filter((g) => g[1].length)
+  const vus = groupes.reduce((t, g) => t + g[1].length, 0)
   const fmt = (x) => x.toLocaleString('fr-FR')
-  const fg = (j) => (j < 4 ? ` class="fg fg${j + 1}"` : '')
-  const corps = L.map((l) => `<tr>${l.slice(0, 9).map((x, j) => `<td${fg(j)}>${x}</td>`).join('')}<td class="n hach">${l[9]}</td><td class="n">${fmt(l[10])}</td><td class="n">${fmt(l[11])}</td><td class="n">${fmt(l[12])}</td><td class="n"><b>${fmt(l[10] + l[11] + l[12])}</b></td><td class="n hach">${l[9]}</td></tr>`).join('')
+  const somme = (l, i) => l.reduce((t, x) => t + x[i], 0)
+  const tot = (x) => x[8] + x[9] + x[10]
+  const fg = (j) => (j < 2 ? ` class="fg fg${j + 1}"` : '')
+  const cellules = (v, b = (x) => x) => `<td class="n hach">${v[0]}</td><td class="n">${fmt(v[1])}</td><td class="n">${fmt(v[2])}</td><td class="n">${fmt(v[3])}</td><td class="n">${b(fmt(v[4]))}</td><td class="n hach">${v[0]}</td>`
+  const corps = groupes.map(([nom, l], i) => {
+    const cle = `donnees:${nom}`, ouvert = q ? true : (i === 0) !== S.fermes.includes(cle) // dernier mois ouvert par défaut
+    const tete = `<tr class="groupe"><td colspan="2" class="fg fg1"><button type="button" class="grp" data-grp="${cle}" aria-expanded="${ouvert}"><span class="chev-g" aria-hidden="true"></span>${nom} (${l.length})</button></td><td colspan="5"></td>${cellules([somme(l, 7), somme(l, 8), somme(l, 9), somme(l, 10), l.reduce((t, x) => t + tot(x), 0)])}</tr>`
+    return tete + (ouvert ? l.map((x) => `<tr>${x.slice(0, 7).map((c, j) => `<td${fg(j)}>${c}</td>`).join('')}${cellules([x[7], x[8], x[9], x[10], tot(x)], (v) => `<b>${v}</b>`)}</tr>`).join('') : '')
+  }).join('') || `<tr><td colspan="13" class="vide-feuille">Aucun employé ne correspond à « ${S.cherche} ».</td></tr>`
+  const compte = q ? `${vus} sur ${fmt(tous)} lignes` : `${fmt(tous)} lignes`
   return enteteAdmin({ nom: 'Données', sous: 'Importer, saisir et corriger les chiffres de chaque mois.', action: '<button type="button" class="btn principal compact" data-aller="saisie">Renseigner des données</button>', bas: filtresHtml(f, txt, { lib: '2026, tous les mois', cmp: null }) }) + `<main class="page">` + contenu(`
-    <div class="info-feuille"><b>${L.length} lignes</b><span class="legende-hach"><i aria-hidden="true"></i>Colonnes hachurées : exclues du total</span><span>Montants en FCFA.</span></div>
-    <div class="defile feuille"><table class="dense t-admin t-feuille"><thead><tr>${['Année', 'Mois', 'Matricule', 'Nom', 'Poste', 'Contrat', 'Activité', 'Site', 'Service'].map((x, j) => `<th${fg(j)}${j === 0 ? ' aria-sort="ascending"' : ''}>${x}${j === 0 ? ' <span class="tri" aria-hidden="true">▲</span>' : ''}</th>`).join('')}${rubs.map(([l, h]) => `<th class="n${h ? ' hach' : ''}">${l}</th>`).join('')}</tr></thead>
+    <div class="recherche"><label class="sr" for="cherche">Chercher un employé (nom ou matricule)</label><input type="search" id="cherche" name="cherche" placeholder="Nom ou matricule" autocomplete="off" value="${S.cherche}"><span class="legende-hach"><i aria-hidden="true"></i>Colonnes hachurées : exclues du total</span><span class="info-unite">Montants en FCFA.</span><span class="compte-lignes">${compte}</span></div>
+    <div class="defile feuille"><table class="dense t-admin t-feuille"><thead><tr>${['Matricule', 'Nom', 'Poste', 'Contrat', 'Activité', 'Site', 'Service'].map((x, j) => `<th${fg(j)}${j === 1 ? ' aria-sort="ascending"' : ''}>${x}${j === 1 ? ' <span class="tri" aria-hidden="true">▲</span>' : ''}</th>`).join('')}${rubs.map(([l, h]) => `<th class="n${h ? ' hach' : ''}">${l}</th>`).join('')}</tr></thead>
     <tbody>${corps}</tbody></table></div>`, 6) + `</main>`
 }
 
@@ -2997,8 +3020,10 @@ function equiperDefilement() { // zone défilante (§11) : enveloppe, ombres, fl
     if (s.parentElement.classList.contains('zd')) return
     const y = s.classList.contains('limite')
     const z = document.createElement('div')
-    z.className = 'zd ' + (y ? 'zd-y' : 'zd-x')
+    const xy = s.classList.contains('feuille') // feuille Données : défile dans les deux sens, ombres sur les quatre bords
+    z.className = 'zd ' + (y ? 'zd-y' : 'zd-x') + (xy ? ' zd-xy' : '')
     s.before(z); z.append(s)
+    if (xy) z.insertAdjacentHTML('beforeend', '<span class="zd-ombre yd" aria-hidden="true"></span><span class="zd-ombre yf" aria-hidden="true"></span>')
     ;[-1, 1].forEach((d) => z.insertAdjacentHTML('beforeend', `<span class="zd-ombre ${d < 0 ? 'debut' : 'fin'}" aria-hidden="true">${y ? '' : `<button type="button" class="zd-fl" tabindex="-1" data-defiler="${d}">${FL(d)}</button>`}</span>`))
     const propre = s.hasAttribute('tabindex'), t = s.querySelector('thead'), p = s.querySelector('tfoot'), c = s.querySelector('tbody td:first-child')
     const nom = (z.previousElementSibling?.textContent || 'Tableau').split(/ ·|\n/)[0].trim()
@@ -3063,7 +3088,7 @@ document.addEventListener('click', (e) => { // « Haut de page » : retour en ha
 function figerFeuille() { // feuille Données : chaque colonne figée se cale sur la largeur réelle de celles qui la précèdent
   const t = document.querySelector('#app .t-feuille'); if (!t) return
   const th = [...t.querySelectorAll('thead th.fg')]; let g = 0
-  th.forEach((c, i) => { const fixe = getComputedStyle(c).position === 'sticky' && !(document.querySelector('#ecran.mobile') && i < 3); t.style.setProperty(`--g${i + 1}`, (fixe ? g : 0) + 'px'); if (fixe) g += c.getBoundingClientRect().width })
+  th.forEach((c, i) => { const fixe = getComputedStyle(c).position === 'sticky' && !(document.querySelector('#ecran.mobile') && i < 1); t.style.setProperty(`--g${i + 1}`, (fixe ? g : 0) + 'px'); if (fixe) g += c.getBoundingClientRect().width })
 }
 $('#app').addEventListener('scroll', (e) => e.currentTarget.classList.toggle('defile', e.currentTarget.scrollTop > 0), { passive: true }) // barre proposée : ombre au défilement
 function rendre() {
@@ -3233,7 +3258,8 @@ document.addEventListener('input', (e) => {
   const pos = e.target.selectionStart
   S.cherche = e.target.value; S.page = 0; rendreCalme()
   const i = document.querySelector('#app input[name=cherche]'); if (i) { i.focus({ preventScroll: true }); i.setSelectionRange(pos, pos) }
-  const b = document.querySelector('#app .liste-titre strong'); $('#annonce').textContent = S.cherche ? `${document.querySelectorAll('#app tr.pers .pers-mat').length} personne(s) affichée(s)` : (b ? b.textContent : '')
+  const b = document.querySelector('#app .liste-titre strong'), c = document.querySelector('#app .compte-lignes')
+  $('#annonce').textContent = c ? c.textContent : S.cherche ? `${document.querySelectorAll('#app tr.pers .pers-mat').length} personne(s) affichée(s)` : (b ? b.textContent : '')
 })
 /* ---------- Guide utilisateur (docs/etude-guide-utilisateur.md) ----------
    Accueil à la 1re connexion, visite par profil, tutoriels courts, menu Aide. Contenu dans VISITES et TUTOS ; le moteur ne connaît aucun écran.

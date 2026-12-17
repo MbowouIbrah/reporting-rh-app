@@ -476,6 +476,7 @@ Contrôle de la paie et Aperçu avant intégration : présentation refaite à pa
   - **sur mobile** : seul le Nom reste figé (la clé complète prendrait toute la largeur) ;
   - pas de colonne figée à droite ni de ligne de total : « Total charges » est une colonne de calcul, et un total de la feuille n'a pas de sens quand elle mélange plusieurs mois ;
   - les décalages des colonnes figées se calent sur leur largeur réelle, et l'ombre de défilement se place après la dernière colonne figée.
+  - **17/12, remplace les points ci-dessus sur les colonnes figées** : feuille groupée par mois (dernier mois ouvert, totaux du mois sur la ligne de groupe), recherche nom ou matricule, Matricule et Nom seuls figés, ombres sur les quatre bords (voir DECISIONS.md).
 
 ### 18 ter. Contrôle de conformité au registre §5 bis (13/12)
 Mesure des styles réels (Playwright, 1440 px) des 12 écrans d'administration contre les 6 écrans validés ; écarts corrigés :
