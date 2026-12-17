@@ -172,7 +172,7 @@ export function Champ({ id, lib, req, aide, erreur, lecture, info, valeur, child
 
 /** Cases à cocher ou boutons radio d'une fiche (maquette champ() types « cases » / « radios ») : groupe nommé par sa
  *  légende ; en consultation, libellés cochés en texte. */
-export function Cases({ id, lib, type, options, choisis, onChange, req, aide, erreur, lecture, grises }: {
+export function Cases({ id, lib, type, options, choisis, onChange, req, aide, erreur, lecture, grises, disposition }: {
   id: string
   lib: string
   type: 'radio' | 'checkbox'
@@ -186,6 +186,8 @@ export function Cases({ id, lib, type, options, choisis, onChange, req, aide, er
   lecture?: boolean
   /** Valeurs grisées (maquette : case « gris » désactivée). */
   grises?: string[]
+  /** Disposition compacte de l'appli : « ligne » = choix côte à côte, « grille » = cases en colonnes. */
+  disposition?: 'ligne' | 'grille'
 }) {
   if (lecture) {
     const vu = options.filter(([v]) => choisis.includes(v)).map(([, l]) => l).join(', ')
@@ -198,7 +200,7 @@ export function Cases({ id, lib, type, options, choisis, onChange, req, aide, er
   }
   const dec = [aide && `${id}-a`, erreur && `${id}-e`].filter(Boolean).join(' ') || undefined
   return (
-    <fieldset className="champ-f" aria-describedby={dec}>
+    <fieldset className={disposition ? `champ-f cases-${disposition}` : 'champ-f'} aria-describedby={dec}>
       <legend>{lib}{req && <> <span className="req" aria-hidden="true">*</span></>}</legend>
       {options.map(([v, l]) => (
         <label key={v} className={grises?.includes(v) ? 'case gris' : 'case'}>

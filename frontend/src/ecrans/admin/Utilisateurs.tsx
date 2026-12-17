@@ -327,7 +327,7 @@ export default function Utilisateurs() {
       onFermer={() => fermer()} onEnregistrer={valider}
     >
       <Cases
-        id="f-modele" lib="Partir d’un modèle" type="radio" lecture={ficheLecture}
+        id="f-modele" lib="Partir d’un modèle" type="radio" disposition="ligne" lecture={ficheLecture}
         options={MODELES_FICHE.map((m) => [m.code, m.fonction])} choisis={modeleActuel ? [modeleActuel.code] : []}
         grises={soi || dernierAdmin ? MODELES_FICHE.map((m) => m.code) : modelesGrises} onChange={(v) => appliquerModele(v)}
       />
@@ -342,7 +342,7 @@ export default function Utilisateurs() {
       </Champ>
       {!choisie && champMotDePasse('Mot de passe provisoire')}
       <Cases
-        id="f-visibles" lib="Données visibles" type="checkbox" lecture={ficheLecture}
+        id="f-visibles" lib="Données visibles" type="checkbox" disposition="grille" lecture={ficheLecture}
         options={optionsVisibles} choisis={visiblesChoisies} onChange={changerVisible}
         grises={soi || dernierAdmin ? optionsVisibles.map(([v]) => v) : undefined} aide={aideVisibles}
       />

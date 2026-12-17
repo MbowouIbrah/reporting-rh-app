@@ -58,6 +58,11 @@ table.t-mois tr.cliquable:hover td.chev-l span, table.t-mois tr.cliquable:has(a:
 .champ-f .case { display: flex; align-items: flex-start; gap: 8px; min-height: 28px; padding: 4px 0; font-weight: 400; color: var(--navy); }
 .champ-f .case input { margin-top: 3px; }
 .champ-f .case.gris { color: var(--muted); }
+/* Disposition compacte reprise de l'appli (fiche compte : modèles sur une ligne, cases en colonnes). */
+.champ-f.cases-ligne { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.champ-f.cases-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); column-gap: 12px; }
+.champ-f:is(.cases-ligne, .cases-grille) > :is(.aide-champ, .err-champ) { flex-basis: 100%; grid-column: 1 / -1; }
+.champ-f:is(.cases-ligne, .cases-grille) .case { min-height: 24px; padding: 2px 0; }
 .val-f { color: var(--navy); }
 .req { color: var(--red); }
 .aide-champ { font-size: var(--fs-xs); color: var(--muted); }
