@@ -20,6 +20,7 @@ import Utilisateurs from './ecrans/admin/Utilisateurs'
 import Employes from './ecrans/admin/Employes'
 import Services from './ecrans/admin/Services'
 import Sites from './ecrans/admin/Sites'
+import Donnees from './ecrans/admin/Donnees'
 import Graphes from './ecrans/graphes/Graphes'
 import Individuel from './ecrans/individuel/Individuel'
 import Coque from './v2/Coque'
@@ -43,7 +44,7 @@ const ADMIN: [string, string][] = [
   ['utilisateurs', 'users:read'],
 ]
 /** Sous-pages d'Administration déjà refaites (les autres mènent à la page « pas encore faite »). */
-const FAITES = ['employes', 'sites', 'services', 'postes', 'rubriques', 'correspondance', 'utilisateurs']
+const FAITES = ['donnees', 'employes', 'sites', 'services', 'postes', 'rubriques', 'correspondance', 'utilisateurs']
 
 export default function App() {
   return (
@@ -69,6 +70,7 @@ export default function App() {
         <Route path="/profil" element={<PagePasFaite />} />
         <Route path="/preferences" element={<PagePasFaite />} />
         <Route path="/admin" element={<Reserve perm={DROITS_ADMIN}><Admin /></Reserve>} />
+        <Route path="/admin/donnees" element={<Reserve perm="saisie:read"><Donnees /></Reserve>} />
         <Route path="/admin/employes" element={<Reserve perm="saisie:read"><Employes /></Reserve>} />
         <Route path="/admin/sites" element={<Reserve perm="referentiel:read"><Sites /></Reserve>} />
         <Route path="/admin/services" element={<Reserve perm="referentiel:read"><Services /></Reserve>} />
