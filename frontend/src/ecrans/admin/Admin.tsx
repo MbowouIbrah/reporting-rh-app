@@ -4,7 +4,7 @@ import { useSynthese, type EtatCase, type EtatMois, type GroupeSynthese, type Mo
 import { useColonnesATraiter, useRubriques } from '../../api/parametrage'
 import { usePeut } from '../../auth/AuthContext'
 import { naviguerDoux } from '../../lib/doux'
-import { MOIS } from '../../lib/format'
+import { dateCourte, MOIS, moisMin } from '../../lib/format'
 import Badge, { TexteStatut, type GenreStatut } from '../../v2/Badge'
 import CarteKpi, { type Kpi } from '../../v2/CarteKpi'
 import EnteteEcran from '../../v2/EnteteEcran'
@@ -38,8 +38,6 @@ const ETAT: Record<EtatMois, [string, GenreStatut?]> = {
 const LIB_GROUPE: Record<GroupeSynthese, string> = {
   financier: 'Résultats financiers', activite: 'Résultats d’activité', objectifs: 'Objectifs',
 }
-const dateFr = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
-const nomMois = (m: number) => MOIS[m - 1]
 const ok = (t: string) => <span className="t-ok">{t}</span>
 const att = (t: ReactNode) => <span className="t-att">{t}</span>
 /** Les 12 mois pendant l'attente : le cadre du tableau s'affiche tout de suite (décision du 16/12). */
@@ -94,12 +92,12 @@ function Mois({ annee, colonnes, don }: { annee: number; colonnes: GroupeSynthes
                   return (
                     <tr key={m.mois} className="cliquable"
                       onClick={(e) => { if (!(e.target as Element).closest('a')) ouvrir(m.mois) }}>
-                      <td><LienDoux sens="vt-aller" to={lienMois(annee, m.mois)}>{nomMois(m.mois)}</LienDoux></td>
+                      <td><LienDoux sens="vt-aller" to={lienMois(annee, m.mois)}>{MOIS[m.mois - 1]}</LienDoux></td>
                       {cel(m.paie, 'paie', true)}
                       {colonnes.map((g) => cel(m[g], g))}
                       {cel(m.budgets, 'budgets')}
                       <td><Val ms={ms}><Badge texte={te} genre={ge} /></Val></td>
-                      <td className={m.valide_le ? undefined : 't-neutre'}><Val ms={ms}>{m.valide_le ? dateFr(m.valide_le) : '—'}</Val></td>
+                      <td className={m.valide_le ? undefined : 't-neutre'}><Val ms={ms}>{m.valide_le ? dateCourte(m.valide_le) : '—'}</Val></td>
                       <td className="chev-l" aria-hidden="true"><span>›</span></td>
                     </tr>
                   )
@@ -167,7 +165,7 @@ export default function Admin() {
       g: 'Mois incomplets', d: incomplets ? att(incomplets) : ok('Aucun'),
       pied: !don || don.aucune_paie || !dernier
         ? [don ? 'Première paie' : <Val>Paie</Val>, att('À importer')]
-        : [<Val>{`Paie de ${nomMois(dernier.mois).toLowerCase()}`}</Val>, <TexteStatut texte={tp} genre={gp} />],
+        : [<Val>{`Paie de ${moisMin(dernier.mois)}`}</Val>, <TexteStatut texte={tp} genre={gp} />],
     }
   }
   const carteEmployes = (): Kpi => ({
@@ -175,7 +173,7 @@ export default function Admin() {
     g: 'Sans service', d: emp?.sans_service ? att(emp.sans_service) : ok('Aucun'),
     pied: !emp || emp.mois === null
       ? [emp ? 'Première paie' : <Val>Mois</Val>, 'pas encore reçue']
-      : [<Val>{`${nomMois(emp.mois)} ${emp.annee}`}</Val>, `${pl(emp.arrivees, 'arrivée', 'arrivées')} · ${pl(emp.departs, 'départ', 'départs')}`],
+      : [<Val>{`${MOIS[emp.mois - 1]} ${emp.annee}`}</Val>, `${pl(emp.arrivees, 'arrivée', 'arrivées')} · ${pl(emp.departs, 'départ', 'départs')}`],
   })
   const carteComptes = (): Kpi => ({
     id: 'utilisateurs', l: 'Utilisateurs', val: ut?.actifs ?? 0, unite: 'actifs',

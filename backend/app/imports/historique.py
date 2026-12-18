@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.imports import paie
+from app.imports.service import nb_modifications
 from app.models.auth import Utilisateur
 from app.models.imports import FichierSource, LotImport
 
@@ -36,18 +37,25 @@ def _statut(statut: str, stats: dict | None) -> str:
 
 def lister(db: Session) -> list[dict]:
     """Une ligne par lecture d'un fichier de paie (lot), plus les fichiers du dossier pas encore lus ; le plus
-    récent d'abord. Statut : integre, remplace (un fichier intégré plus tard pour le même mois l'a remplacé),
-    en_attente (en contrôle), a_regler (fichier non lu, décision attendue), annule, non_lu."""
+    récent d'abord. Statut : integre, remplace (un fichier intégré plus tard pour le même mois l'a remplacé, d'après
+    la date d'intégration), en_attente (en contrôle, avec ses modifications déjà faites), a_regler (fichier non lu,
+    décision attendue), annule, non_lu."""
     sources = {s.sha256: s for s in db.execute(select(
         FichierSource.id, FichierSource.sha256, FichierSource.nom, FichierSource.origine, FichierSource.recu_le))}
     lots = db.execute(select(
         LotImport.id, LotImport.sha256, LotImport.fichier_nom, LotImport.statut, LotImport.origine,
         LotImport.cree_par, LotImport.cree_le, LotImport.nb_lignes, LotImport.nb_bloquants, LotImport.nb_avert,
-        LotImport.stats).where(LotImport.sha256.in_(list(sources))).order_by(LotImport.id.desc())).all()
+        LotImport.stats, LotImport.valide_le).where(LotImport.sha256.in_(list(sources))).order_by(LotImport.id.desc())).all()
     auteurs = sorted({x.cree_par for x in lots if x.cree_par is not None})
     noms = {i: n for i, n in db.execute(select(Utilisateur.id, Utilisateur.nom).where(Utilisateur.id.in_(auteurs)))}
     sortie: list[dict] = []
-    integres: set[Mois] = set()  # mois déjà vus intégrés par un lot plus récent (parcours du plus récent)
+    # Par mois, le dernier lot intégré (date d'intégration, pas ordre d'envoi) : les autres intégrés sont remplacés.
+    dernier: dict[Mois, tuple[float, int]] = {}
+    for x in lots:
+        m = _mois_du_lot(x.stats, x.fichier_nom)
+        cle = (x.valide_le.timestamp() if x.valide_le else 0.0, x.id)
+        if x.statut == "valide" and m is not None and (m not in dernier or cle > dernier[m]):
+            dernier[m] = cle
     lus: set[str] = set()
     for x in lots:
         s = sources[x.sha256]
@@ -56,9 +64,8 @@ def lister(db: Session) -> list[dict]:
         lus.add(x.sha256)
         periode = _mois_du_lot(x.stats, x.fichier_nom)
         statut = _statut(x.statut, x.stats)
-        if statut == "integre" and periode is not None:
-            statut = "remplace" if periode in integres else statut
-            integres.add(periode)
+        if statut == "integre" and periode is not None and dernier[periode][1] != x.id:
+            statut = "remplace"
         manuel = x.origine == "manuel"
         recu = x.cree_le if manuel else s.recu_le
         sortie.append({
@@ -68,6 +75,7 @@ def lister(db: Session) -> list[dict]:
             "recu_le": recu.isoformat() if recu else None,
             "annee": periode[0] if periode else None, "mois": periode[1] if periode else None,
             "statut": statut, "nb_lignes": x.nb_lignes, "nb_bloquants": x.nb_bloquants, "nb_avert": x.nb_avert,
+            "nb_modifications": nb_modifications(db, x.id) if statut == "en_attente" else 0,
             "probleme": (x.stats or {}).get("fichier")})
     for s in sources.values():
         if s.sha256 in lus or s.origine != "dossier" or not paie.est_csv(s.nom):
@@ -77,6 +85,7 @@ def lister(db: Session) -> list[dict]:
             "source_id": s.id, "lot_id": None, "fichier": s.nom, "nom_origine": s.nom, "origine": "dossier",
             "auteur_id": None, "auteur": None, "recu_le": s.recu_le.isoformat(),
             "annee": periode[0] if periode else None, "mois": periode[1] if periode else None,
-            "statut": "non_lu", "nb_lignes": 0, "nb_bloquants": 0, "nb_avert": 0, "probleme": None})
+            "statut": "non_lu", "nb_lignes": 0, "nb_bloquants": 0, "nb_avert": 0,
+            "nb_modifications": 0, "probleme": None})
     sortie.sort(key=lambda r: (r["recu_le"] or "", r["lot_id"] or 0), reverse=True)
     return sortie

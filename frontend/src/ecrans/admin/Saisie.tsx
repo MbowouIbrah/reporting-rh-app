@@ -4,13 +4,16 @@ import { useSynthese, type EtatCase, type EtatMois, type MoisSynthese } from '..
 import { useStructure } from '../../api/donnees'
 import { useSaisies, type Groupe } from '../../api/pilotage'
 import { useFichiersDossier, useHistoriquePaie, type FichierHistorique } from '../../api/saisie'
-import { usePeut } from '../../auth/AuthContext'
-import { MOIS, MOIS_COURTS } from '../../lib/format'
+import { useMonId, usePeut } from '../../auth/AuthContext'
+import { dateCourte, MOIS, MOIS_COURTS, moisMin } from '../../lib/format'
 import Badge, { TexteStatut, type GenreStatut } from '../../v2/Badge'
 import LienDoux from '../../v2/LienDoux'
+import Puce from '../../v2/filtres/Puce'
 import Progressif, { Val } from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
-import { aRegler, dateFr, de, EtatDossier, fichierCourant, HistoriquePaie, useDepot, useImportPaie, type Import, type Periode } from './importPaie'
+import {
+  aRegler, auteurDe, de, doublon, EtatDossier, fichierCourant, HistoriquePaie, useDepot, useImportPaie, type Import, type Periode,
+} from './importPaie'
 import { EnteteAdmin } from './liste'
 import './admin.css'
 
@@ -28,7 +31,6 @@ const ETAT: Record<EtatMois, Statut> = {
 const A_VENIR: Statut = ['À venir']
 const A_REGLER: Statut = ['À régler']
 const EN_ATTENTE: Statut = ['En attente']
-const nomMois = (m: number) => MOIS[m - 1].toLowerCase()
 /** Paie reçue (intégrée ou en cours de contrôle) : le mois n'est plus « à venir ». */
 const PAIE_RECUE: EtatCase[] = ['ok', 'enc', 'ko', 'conf']
 
@@ -74,6 +76,8 @@ interface ContexteImport {
   occupe: boolean
   historique: FichierHistorique[]
   ip: ReturnType<typeof useImportPaie>
+  /** Compte connecté : « importé par vous ». */
+  moi: number | undefined
 }
 
 const B = (lib: string, onClick: () => void, principal = false, disabled = false) => (
@@ -91,7 +95,8 @@ function lignePaie(e: EtatCase, venir: boolean, p: Periode, c: ContexteImport): 
   const remplacerFichier = B('Remplacer le fichier', () => ip.choisir(p), false, occupe)
   const courant = fichierCourant(c.historique, p)
   const integre = c.historique.find((f) => f.annee === p.annee && f.mois === p.mois && f.statut === 'integre')
-  const recu = (f: FichierHistorique) => (f.recu_le ? ` le ${dateFr(f.recu_le)}` : '')
+  const recu = (f: FichierHistorique) => (f.recu_le ? ` le ${dateCourte(f.recu_le)}` : '')
+  const provenance = (f: FichierHistorique) => (f.origine === 'manuel' ? `importé par ${auteurDe(f, c.moi)}` : 'reçu par le dossier de paie')
 
   if (imp?.etape === 'lecture') {
     return { ...base, statut: ['En attente'], detail: `Lecture de « ${imp.nom} »…`, boutons: B('Lecture du fichier…', () => {}, false, true), aFaire: false }
@@ -103,7 +108,7 @@ function lignePaie(e: EtatCase, venir: boolean, p: Periode, c: ContexteImport): 
     const autres = lire.filter((o) => o.annee !== p.annee || o.mois !== p.mois)
     const lu = autres.length === 1 && lire.length === 2 ? autres[0] : null
     const phrase = lu
-      ? `Le nom du fichier indique ${nomMois(lu.mois!)} ${lu.annee}. Est-ce la paie ${de(nomMois(p.mois))} ou ${de(nomMois(lu.mois!))} ?`
+      ? `Le nom du fichier indique ${moisMin(lu.mois!)} ${lu.annee}. Est-ce la paie ${de(moisMin(p.mois))} ou ${de(moisMin(lu.mois!))} ?`
       : imp.probleme.phrase
     return {
       ...base, statut: ['À régler'], detail: `« ${imp.fichier.name} » : mois à confirmer.`, aFaire: true,
@@ -113,7 +118,7 @@ function lignePaie(e: EtatCase, venir: boolean, p: Periode, c: ContexteImport): 
           <>
             {lire.map((o, i) => (
               <Fragment key={`${o.annee}-${o.mois}`}>
-                {B(`Paie ${de(MOIS[o.mois! - 1].toLowerCase())}${o.annee !== p.annee ? ` ${o.annee}` : ''}`, () => ip.lireComme(o), i === 0)}
+                {B(`Paie ${de(moisMin(o.mois!))}${o.annee !== p.annee ? ` ${o.annee}` : ''}`, () => ip.lireComme(o), i === 0)}
               </Fragment>
             ))}
             {B('Annuler', ip.fermer)}
@@ -122,17 +127,24 @@ function lignePaie(e: EtatCase, venir: boolean, p: Periode, c: ContexteImport): 
       },
     }
   }
-  if (imp?.etape === 'remplacer') {
-    const nouveau = c.historique.find((f) => f.lot_id === imp.lotId)
-    const a = imp.ancien
-    const actuel = a.statut === 'integre' ? `${a.fichier}, intégré` : `${a.fichier}, reçu${recu(a)}, pas encore contrôlé`
-    const suite = a.statut === 'integre' ? 'L’actuel reste publié jusqu’au contrôle du nouveau.' : 'L’actuel, pas encore contrôlé, sera abandonné.'
+  // Remplacement : question locale (mois intégré) ou deux fichiers en contrôle lus dans l'historique.
+  const rq = imp?.etape === 'remplacer' ? imp : imp ? undefined : doublon(c.historique, p)
+  if (rq) {
+    const nouveau = c.historique.find((f) => f.lot_id === rq.lotId)
+    const a = rq.ancien
+    const publie = a.statut === 'integre'
+    const actuel = `${a.fichier}, ${provenance(a)}${recu(a)}, ${publie ? 'intégré' : 'pas encore contrôlé'}`
+    // Décision du 18/12 : un fichier encore en contrôle est abandonné au remplacement ; rien de publié ne change.
+    const perdues = publie ? 0 : a.nb_modifications
+    const suite = publie ? 'L’actuel reste publié jusqu’au contrôle du nouveau.'
+      : `L’actuel, pas encore contrôlé, sera abandonné${perdues ? ` avec ${perdues > 1 ? 'ses' : 'sa'} ${pluriel(perdues, 'modification')}` : ''} ; rien de publié ne change avant le contrôle du nouveau.`
+    const libRemplacer = perdues ? `Remplacer (${perdues > 1 ? `${perdues} modifications perdues` : 'modification perdue'})` : 'Remplacer'
     return {
       ...base, statut: ['À régler'], aFaire: true,
-      detail: <>« {imp.nom} » lu{nouveau && <> · {resume(nouveau)}</>}.</>,
+      detail: <>« {rq.nom} » lu{nouveau && <> · {resume(nouveau)}</>}.</>,
       question: {
-        texte: `${Maj(nomMois(p.mois))} a déjà un fichier : ${actuel}. Remplacer par le nouveau ? ${suite}`,
-        boutons: <>{B('Remplacer', ip.remplacer, true, occupe)}{B('Garder l’actuel', ip.garder, false, occupe)}</>,
+        texte: `${Maj(moisMin(p.mois))} a déjà un fichier : ${actuel}. Remplacer par le nouveau ? ${suite}`,
+        boutons: <>{B(libRemplacer, () => ip.remplacer(rq), true, occupe)}{B('Garder l’actuel', () => ip.garder(rq), false, occupe)}</>,
       },
     }
   }
@@ -161,8 +173,7 @@ function lignePaie(e: EtatCase, venir: boolean, p: Periode, c: ContexteImport): 
     return { ...base, statut: ['En attente'], detail: `${courant.fichier} reçu par le dossier de paie${recu(courant)}, pas encore lu.`, boutons: remplacerFichier, aFaire: false }
   }
   if (courant?.statut === 'integre') {
-    const par = courant.origine === 'manuel' ? `importé par ${courant.auteur ?? 'un administrateur'}` : 'reçu par le dossier de paie'
-    return { ...base, statut: ['Intégrée'], detail: `${courant.fichier}, ${par}${recu(courant)}.`, boutons: remplacerFichier }
+    return { ...base, statut: ['Intégrée'], detail: `${courant.fichier}, ${provenance(courant)}${recu(courant)}.`, boutons: remplacerFichier }
   }
   // Aucun fichier de paie dans l'historique : état du mois d'après la synthèse.
   if (venir) {
@@ -218,11 +229,16 @@ export default function Saisie() {
   const [params, setParams] = useSearchParams()
   const ecrire = usePeut('saisie:write')
   const importer = usePeut('import:write')
+  const moi = useMonId()
+  // Fichiers de paie (noms des salariés) : droit d'import, ou consultation avec les noms (serveur, `_autoriser_originaux`).
+  const voirDossier = usePeut('import:read')
+  const voirNoms = usePeut('nominatif:read')
+  const voirFichiers = importer || (voirDossier && voirNoms)
   const anneeUrl = Number(params.get('annee')) || undefined
   const q = useSynthese(anneeUrl, true)
   const structure = useStructure()
-  const fichiers = useFichiersDossier()
-  const hist = useHistoriquePaie()
+  const fichiers = useFichiersDossier(voirDossier)
+  const hist = useHistoriquePaie(voirFichiers)
   const historique = hist.data ?? []
   const annee = q.data?.annee ?? anneeUrl ?? new Date().getFullYear()
   const don = q.data?.donnees
@@ -237,10 +253,11 @@ export default function Saisie() {
 
   const choisirPeriode = (p: Periode) => setParams({ annee: String(p.annee), mois: String(p.mois) }, { replace: true })
   const choisirMois = (m: number) => choisirPeriode({ annee, mois: m })
-  const ip = useImportPaie(historique, choisirPeriode)
+  const ip = useImportPaie(choisirPeriode)
   // Lecture ou question en cours : elle reste attachée à son mois.
   const impDe = (p: Periode) => (ip.imp && ip.imp.periode.annee === p.annee && ip.imp.periode.mois === p.mois ? ip.imp : null)
-  const depot = useDepot(importer, periode, (f) => void ip.envoyer(f, periode))
+  // Lecture, question (locale ou lue dans l'historique) ou action en cours : un fichier glissé est ignoré.
+  const depot = useDepot(importer, !!ip.imp || ip.occupe || aRegler(historique, periode), periode, (f) => void ip.envoyer(f, periode))
 
   const pilotage = [
     useLignePilotage(PILOTAGE[0], annee, mois, venir),
@@ -248,7 +265,7 @@ export default function Saisie() {
     useLignePilotage(PILOTAGE[2], annee, mois, venir),
     useLignePilotage(PILOTAGE[3], annee, mois, venir),
   ]
-  const paie = lignePaie(msyn?.paie ?? 'vide', venir, periode, { imp: impDe(periode), occupe: ip.occupe, historique, ip })
+  const paie = lignePaie(msyn?.paie ?? 'vide', venir, periode, { imp: impDe(periode), occupe: ip.occupe, historique, ip, moi })
   const lignes: [string, Ligne[]][] = [
     ['Paie', [paie]],
     ['Pilotage', pilotage.map((p) => p.ligne)],
@@ -284,17 +301,31 @@ export default function Saisie() {
   return (
     <>
       <EnteteAdmin titre="Renseigner des données" lecture={!ecrire}
-        sous="Choisissez un mois pour voir où en sont ses données et renseigner ce qui manque." />
+        sous="Choisissez un mois pour voir où en sont ses données et renseigner ce qui manque."
+        bas={(
+          // Même barre de filtres que les autres pages (puce et menu de FiltresV2) ; un seul filtre ici : l'année.
+          <div className="fz entete-bas" role="group" aria-label="Filtres">
+            <div className="fz-tete">
+              <span className="lib">Filtres :</span>
+              <Puce libelle="Année" valeur={String(annee)}>
+                {(fermer) => (
+                  <div className="fm-liste">
+                    {annees.map((a) => (
+                      <label key={a}>
+                        <input type="radio" name="annee-saisie" checked={a === annee} onChange={() => { choisirAnnee(a); fermer() }} />
+                        {a}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </Puce>
+            </div>
+          </div>
+        )} />
       <main className="page">
         <Progressif chargement={chargement} erreur={q.isError} onReessayer={() => void q.refetch()}>
           <div ref={zone}>
             <div className="barre-saisie">
-              <label className="champ choix-annee">
-                <span>Année :</span>
-                <select value={annee} onChange={(e) => choisirAnnee(Number(e.target.value))} aria-label="Année">
-                  {annees.map((a) => <option key={a} value={a}>{a}</option>)}
-                </select>
-              </label>
               <EtatDossier dossier={fichiers.data} importer={importer} />
             </div>
             <div className="frise" role="list" aria-label={`Mois de ${annee}`} onKeyDown={clavier}>
@@ -304,7 +335,7 @@ export default function Saisie() {
                 const x = impDe(p)
                 // Maquette mot() : question en cours → « À régler » ; fichier lu qui attend son contrôle → « En attente ».
                 const [t, g] = (x && x.etape !== 'lecture') || aRegler(historique, p) ? A_REGLER
-                  : fichierCourant(historique, p)?.statut === 'en_attente' ? EN_ATTENTE
+                  : ['en_attente', 'non_lu'].includes(fichierCourant(historique, p)?.statut ?? '') ? EN_ATTENTE
                     : venirDe(m, i + 1) ? A_VENIR : ETAT[m?.etat ?? 'aucune']
                 return (
                   <div role="listitem" key={court}>
@@ -317,7 +348,7 @@ export default function Saisie() {
               })}
             </div>
             <h2 className="section">
-              Données du mois : {nomMois(mois)} {annee} <small><Val>{`${toutes.filter(fait).length} sur ${toutes.length} renseignées`}</Val></small>
+              Données du mois : {moisMin(mois)} {annee} <small><Val>{`${toutes.filter(fait).length} sur ${toutes.length} renseignées`}</Val></small>
             </h2>
             {avis && (
               <p className={`avis avis-paie${avis.info ? ' info' : ''}`} role={avis.info ? 'status' : 'alert'}>
@@ -368,7 +399,7 @@ export default function Saisie() {
               </table>
             </div>
             {importer && ip.champ}
-            <HistoriquePaie fichiers={historique} dossierActif={!!fichiers.data?.actif} />
+            {voirFichiers && <HistoriquePaie fichiers={historique} dossierActif={!!fichiers.data?.actif} />}
           </div>
         </Progressif>
         {depot}

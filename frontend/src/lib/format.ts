@@ -23,8 +23,12 @@ export const paieDe = (mois: string | null | undefined) =>
 /** Même texte en début de phrase : « La paie d’août 2026 ». */
 export const PaieDe = (mois: string | null | undefined) => `L${paieDe(mois).slice(1)}`
 
+/** Nom du mois en minuscules, dans une phrase (« de novembre »). */
+export const moisMin = (m: number) => MOIS[m - 1].toLowerCase()
+/** Date courte « 4 déc. 2026 » ; une date seule (AAAA-MM-JJ) est lue en heure locale. */
+export const dateCourte = (iso: string) =>
+  new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
 /** Mois abrégés, partout où la place compte (calendrier, filtres, en-têtes, axes). */
-
 export const MOIS_COURTS = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.']
 
 /** Montant en FCFA. null (absent) et 'n/a' (non calculable) -> « — ». Number() sert à l'affichage seulement. */

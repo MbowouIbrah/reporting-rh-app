@@ -20,7 +20,7 @@ from app.imports.regles import BLOQUANT
 from app.models.donnees import Salarie
 from app.models.imports import FichierSource, ImportAnomalie, LotImport, StagingLigne
 from app.security.deps import current_principal
-from app.security.policy import Principal, authorize
+from app.security.policy import Principal, authorize, is_allowed, masquer_noms
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -74,10 +74,17 @@ def imports_a_traiter(p: Principal = Depends(current_principal), db: Session = D
     return service.a_traiter(db)
 
 
+def _autoriser_originaux(p: Principal) -> None:
+    """Fichiers de paie (noms des salariés) : droit d'import, ou consultation avec les noms."""
+    if not is_allowed(p, "import:write"):
+        authorize(p, "import:read")
+        authorize(p, "nominatif:read")
+
+
 @router.get("/historique")
 def historique_paie(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Historique complet des fichiers de paie (imports manuels et dossier de paie)."""
-    authorize(p, "import:read")
+    _autoriser_originaux(p)
     return historique.lister(db)
 
 
@@ -95,7 +102,7 @@ def original_source(source_id: int, p: Principal = Depends(current_principal),
                     db: Session = Depends(get_db)):
     """Fichier tel qu'il a été reçu (coffre), sous son nom d'origine ; refusé si l'empreinte ne
     correspond plus."""
-    authorize(p, "import:read")
+    _autoriser_originaux(p)
     s = db.get(FichierSource, source_id)
     if s is None:
         raise HTTPException(404, "Fichier introuvable")
@@ -190,19 +197,21 @@ def anomalies(
             return enregistres[a.colonne.casefold()]
         return qui.get(a.num_ligne, personne)
 
-    return [
+    lignes = [
         {"ligne": a.num_ligne, "colonne": a.colonne, "code": a.code, "gravite": a.gravite,
          "valeur": a.valeur, "message": a.message, **employe(a),
          "proposition": prop.get(a.id)}
         for a in anos
     ]
+    # Noms des salariés : droit d'import, ou consultation avec les noms (comme les originaux).
+    return lignes if is_allowed(p, "import:write") else masquer_noms(p, lignes)
 
 
 @router.get("/{lot_id}/lignes/{num}")
 def ligne(lot_id: int, num: int, p: Principal = Depends(current_principal),
           db: Session = Depends(get_db)):
     """Contenu lu d'une ligne du fichier, pour la montrer depuis une erreur."""
-    authorize(p, "import:read")
+    _autoriser_originaux(p)
     _lot(db, lot_id)
     return service.ligne_du_lot(db, lot_id, num)
 
@@ -290,7 +299,8 @@ def annuler_modification(lot_id: int, ordre: int, p: Principal = Depends(current
 
 @router.get("/{lot_id}/rapport.xlsx")
 def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    authorize(p, "import:read")
+    # Le rapport contient la feuille lue (noms des salariés) : mêmes droits que les originaux.
+    _autoriser_originaux(p)
     lot = _lot(db, lot_id)
     anos = list(db.scalars(select(ImportAnomalie).where(ImportAnomalie.lot_id == lot_id)
                            .order_by(ImportAnomalie.gravite, ImportAnomalie.num_ligne)))
@@ -340,7 +350,7 @@ def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session 
 @router.get("/{lot_id}/original")
 def original(lot_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Copie conforme du fichier reçu, lue au coffre ; refusée si l'empreinte ne correspond plus."""
-    authorize(p, "import:read")
+    _autoriser_originaux(p)
     lot = _lot(db, lot_id)
     if coffre.trouver(db, lot.sha256) is None:
         raise HTTPException(404, "Original introuvable")
@@ -411,6 +421,10 @@ def valider(lot_id: int, corps: ValidationIn | None = None,
 
 
 @router.post("/{lot_id}/annuler")
-def annuler(lot_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+def annuler(lot_id: int, si: str | None = Query(None, pattern="^en_controle$"),
+            p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """`si=en_controle` : seulement s'il est encore en contrôle (jamais dépublier un fichier intégré
+    entre-temps)."""
     authorize(p, "import:write")
-    return service.lot_dict(service.annuler_lot(db, p.user_id, lot_id))
+    lot = service.annuler_lot(db, p.user_id, lot_id, en_controle=si == "en_controle")
+    return service.lot_dict(lot)

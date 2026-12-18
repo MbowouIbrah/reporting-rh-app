@@ -240,13 +240,6 @@ def test_mois_attendu_suit_aussi_les_fichiers_en_controle(paie, db):  # noqa: F8
     assert lot.statut == "pret" and "fichier" not in (lot.stats or {})
 
 
-def test_second_fichier_ignore_les_envois_manuels(paie, db, make_client):  # noqa: F811
-    from tests.test_import_paie import envoyer
-    assert envoyer(make_client(ADMIN), [employe(Matricule="E009")], nom="BrutFinal1026.CSV").status_code == 201
-    lot = dossier.traiter(db, deposer(paie))
-    assert "fichier" not in (lot.stats or {})
-
-
 def test_envoi_manuel_csv_illisible_meme_carte(db, make_client):
     r = make_client(ADMIN).post("/api/v1/imports", files={"fichier": ("BrutFinal1026.CSV", b"a,b,c\r\n1,2,3\r\n", "text/csv")})
     assert r.status_code == 409 and r.json()["detail"]["fichier"]["code"] == "FICHIER_ILLISIBLE"

@@ -204,13 +204,13 @@ def _journal(db: Session, lot: LotImport) -> list[ImportModification]:
                            .order_by(ImportModification.ordre)))
 
 
-def _nb_modifications(db: Session, lot: LotImport) -> int:
+def nb_modifications(db: Session, lot_id: int) -> int:
     """Choix enregistrés et non annulés (corrections, lignes retirées, points ignorés, valeurs ajoutées)."""
-    annulees = select(ImportModification.annule).where(ImportModification.lot_id == lot.id,
+    annulees = select(ImportModification.annule).where(ImportModification.lot_id == lot_id,
                                                        ImportModification.type == "annulation",
                                                        ImportModification.annule.is_not(None))
     return db.scalar(select(func.count()).select_from(ImportModification).where(
-        ImportModification.lot_id == lot.id, ImportModification.type.in_(journal.ANNULABLES),
+        ImportModification.lot_id == lot_id, ImportModification.type.in_(journal.ANNULABLES),
         ImportModification.ordre.not_in(annulees))) or 0
 
 
@@ -279,10 +279,10 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
     if valide is not None:
         raise HTTPException(409, {"message": "Fichier déjà importé", "lot_id": valide.id})
     en_cours = [x for x in lots if x.statut in ("pret", "rejete")]
-    repris = next((x for x in en_cours if x.feuille and _nb_modifications(db, x)), None)
+    repris = next((x for x in en_cours if x.feuille and nb_modifications(db, x.id)), None)
     if repris is not None and reprise not in ("reprendre", "recommencer"):
         raise HTTPException(409, {"message": "Vérification en cours pour ce fichier", "lot_id": repris.id,
-                                  "reprise": True, "modifications": _nb_modifications(db, repris)})
+                                  "reprise": True, "modifications": nb_modifications(db, repris.id)})
     if reprise != "reprendre":
         repris = None
     for x in en_cours:
@@ -321,7 +321,7 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
             if probleme is None and du_dossier and not second_ok:
                 autre = _autre_lot_du_mois(db, periode, sha)
                 if autre is not None:
-                    probleme = fichier.second_fichier(nom, periode, autre, _nb_modifications(db, autre))
+                    probleme = fichier.second_fichier(nom, periode, autre, nb_modifications(db, autre.id))
         else:
             feuille = lire(contenu, entetes_reconnus(refs))
     except FichierIllisible as e:
@@ -347,12 +347,12 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
 
 
 def _autre_lot_du_mois(db: Session, periode: tuple[int, int], sha: str) -> LotImport | None:
-    """Autre fichier en contrôle pour le même mois, même s'il porte le même nom : les choix faits à l'écran ne
-    sont enregistrés qu'à l'intégration, le serveur ne peut pas savoir si un travail est en cours. L'admin
-    choisit toujours (« Remplacer » reprend les valeurs ajoutées aux listes)."""
+    """Autre fichier en contrôle pour le même mois, arrivé par le dossier ou importé à la main, même s'il porte
+    le même nom : les choix faits à l'écran ne sont enregistrés qu'à l'intégration, le serveur ne peut pas savoir
+    si un travail est en cours. L'admin choisit toujours (« Remplacer » reprend les valeurs ajoutées aux listes)."""
     lot_id = db.scalar(
         select(LotImport.id).join(StagingLigne, StagingLigne.lot_id == LotImport.id)
-        .where(LotImport.origine == "dossier", LotImport.statut.in_(("pret", "rejete")), LotImport.sha256 != sha,
+        .where(LotImport.statut.in_(("pret", "rejete")), LotImport.sha256 != sha,
                StagingLigne.annee == periode[0], StagingLigne.mois == periode[1])
         .order_by(LotImport.id.desc()).limit(1))
     return db.get(LotImport, lot_id) if lot_id else None
@@ -872,7 +872,7 @@ def modifications(db: Session, lot_id: int) -> list[dict]:
                 "detail": "".join(t for t, _ in mx), "morceaux": [list(x) for x in mx],
                 "annule": m.annule, "annulee": m.ordre in par, "annulee_par": par.get(m.ordre),
                 "annulable": modifiable and m.type in journal.ANNULABLES and m.ordre not in par,
-                # compte dans la version (« fichier lu + N modifications »), même règle que _nb_modifications
+                # compte dans la version (« fichier lu + N modifications »), même règle que nb_modifications
                 "active": m.type in journal.ANNULABLES and m.ordre not in par,
                 "auteur": m.auteur,
                 "auteur_nom": "Réception auto" if m.auteur is None else noms.get(m.auteur, f"Utilisateur n° {m.auteur}"),
@@ -1828,11 +1828,15 @@ def valider_lot(db: Session, user_id: int | None, lot_id: int, garder: set[Cle] 
     return lot
 
 
-def annuler_lot(db: Session, user_id: int, lot_id: int) -> LotImport:
+def annuler_lot(db: Session, user_id: int, lot_id: int, en_controle: bool = False) -> LotImport:
+    """`en_controle` : refus (409) si le lot n'est plus en contrôle (intégré entre-temps), vérifié sous verrou."""
     lot = _get_lot(db, lot_id, verrou=True)
     avant = lot.statut
     if lot.statut == "annule":
         raise HTTPException(409, "Lot déjà annulé")
+    if en_controle and lot.statut == "valide":
+        raise HTTPException(409, "Ce fichier a été intégré entre-temps : il n'est plus annulable ici. "
+                                 "Actualisez la page.")
     if lot.statut == "valide":
         pids = (set(db.scalars(select(SituationMensuelle.periode_id)
                                .where(SituationMensuelle.lot_import_id == lot.id)))

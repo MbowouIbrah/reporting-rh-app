@@ -1,11 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '../../api/client'
+import { useMonId } from '../../auth/AuthContext'
 import {
-  annulerLot, deciderFichier, envoyerFichier, telechargerSource,
+  annulerLot, CLE_HISTORIQUE, deciderFichier, envoyerFichier, telechargerSource,
   type DossierPaie, type FichierHistorique, type OptionFichier, type ProblemeFichier, type StatutHistorique,
 } from '../../api/saisie'
-import { MOIS } from '../../lib/format'
+import { dateCourte, MOIS, moisMin } from '../../lib/format'
 import Badge from '../../v2/Badge'
 
 /* Import de la paie sur « Renseigner des données » (maquette v2, E.saisie et « Import de la paie v2 ») :
@@ -14,18 +15,20 @@ import Badge from '../../v2/Badge'
 
 export interface Periode { annee: number; mois: number }
 
-const nomMois = (m: number) => MOIS[m - 1].toLowerCase()
 /** Élision : « d’avril », « de mars ». */
 export const de = (mot: string) => (/^[aeiouéèh]/i.test(mot) ? 'd’' : 'de ') + mot
-export const dateFr = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
 const estCsv = (nom: string) => /\.csv$/i.test(nom)
 const memeMois = (f: { annee: number | null; mois: number | null }, p: Periode) => f.annee === p.annee && f.mois === p.mois
 
-/** Lecture en cours, ou question posée après la lecture (le mois passe « À régler » dans la frise). */
+/** Question « Remplacer / Garder l'actuel » : le fichier lu (lot `lotId`) et le fichier qui compte déjà pour le mois. */
+export interface Remplacement { nom: string; lotId: number; ancien: FichierHistorique; periode: Periode }
+
+/** Lecture en cours, ou question posée après la lecture (le mois passe « À régler » dans la frise).
+    « remplacer » n'est local que pour un mois déjà intégré ; deux fichiers en contrôle se lisent dans l'historique. */
 export type Import =
   | { etape: 'lecture'; nom: string; periode: Periode }
   | { etape: 'mois'; fichier: File; probleme: ProblemeFichier; periode: Periode }
-  | { etape: 'remplacer'; nom: string; lotId: number; ancien: FichierHistorique; periode: Periode }
+  | ({ etape: 'remplacer' } & Remplacement)
 
 export interface Avis {
   periode: Periode
@@ -40,10 +43,18 @@ export interface Avis {
 export const fichierCourant = (historique: FichierHistorique[], p: Periode) =>
   historique.find((f) => memeMois(f, p) && f.statut !== 'annule' && f.statut !== 'remplace')
 
-/** Mois dont le fichier attend une décision (frise « À régler »). */
-export const aRegler = (historique: FichierHistorique[], p: Periode) => fichierCourant(historique, p)?.statut === 'a_regler'
+/** Deux fichiers en contrôle pour le mois (historique, donc encore là après actualisation) : le plus récent attend
+    « Remplacer » ou « Garder l'actuel ». */
+export function doublon(historique: FichierHistorique[], p: Periode): Remplacement | undefined {
+  const [nouveau, ancien] = historique.filter((f) => memeMois(f, p) && f.statut === 'en_attente' && f.lot_id)
+  return nouveau && ancien ? { nom: nouveau.nom_origine, lotId: nouveau.lot_id!, ancien, periode: p } : undefined
+}
 
-export function useImportPaie(historique: FichierHistorique[], choisirMois: (p: Periode) => void) {
+/** Mois dont le fichier attend une décision (frise « À régler »). */
+export const aRegler = (historique: FichierHistorique[], p: Periode) =>
+  fichierCourant(historique, p)?.statut === 'a_regler' || !!doublon(historique, p)
+
+export function useImportPaie(choisirMois: (p: Periode) => void) {
   const qc = useQueryClient()
   const [imp, setImp] = useState<Import | null>(null)
   const [avis, setAvis] = useState<Avis | null>(null)
@@ -65,12 +76,17 @@ export function useImportPaie(historique: FichierHistorique[], choisirMois: (p: 
       setAvis({ periode, texte: `« ${fichier.name} » n’est pas un export de paie : seul le fichier .csv du logiciel de paie est accepté. Rien n’a été enregistré.` })
       return
     }
-    const ancien = fichierCourant(historique, periode)
     setImp({ etape: 'lecture', nom: fichier.name, periode })
     try {
       const lot = await envoyerFichier(fichier, options.reprise, { ...periode, confirme: options.confirme })
       await relire()
-      const remplace = ancien && (ancien.statut === 'integre' || ancien.statut === 'en_attente') && ancien.lot_id !== lot.id
+      // Historique relu après l'envoi : le serveur a pu abandonner l'ancien envoi du même fichier (« Recommencer »,
+      // même fichier renvoyé). Un ancien encore en contrôle : question lue dans l'historique (doublon) ; un mois
+      // intégré : question posée ici.
+      const apres = qc.getQueryData<FichierHistorique[]>(CLE_HISTORIQUE) ?? []
+      const ancien = apres.find((f) => memeMois(f, periode) && f.statut === 'integre')
+      const nouveau = apres.find((f) => f.lot_id === lot.id)
+      const remplace = ancien && nouveau?.statut === 'en_attente' && options.reprise !== 'reprendre' && !doublon(apres, periode)
       setImp(remplace ? { etape: 'remplacer', nom: fichier.name, lotId: lot.id, ancien, periode } : null)
     } catch (e) {
       setImp(null)
@@ -99,6 +115,8 @@ export function useImportPaie(historique: FichierHistorique[], choisirMois: (p: 
       await relire()
       apres?.()
     } catch (e) {
+      // Refus (fichier intégré entre-temps…) : les données sont relues, la question ne garde pas des boutons périmés.
+      await relire().catch(() => undefined)
       refus(periode, e)
     } finally {
       setOccupe(false)
@@ -113,19 +131,20 @@ export function useImportPaie(historique: FichierHistorique[], choisirMois: (p: 
     void envoyer(imp.fichier, p, { confirme: true })
   }
 
-  /** Question « remplacer » : un fichier en contrôle est abandonné ; un fichier intégré reste publié jusqu'au contrôle du nouveau. */
-  function remplacer() {
-    if (imp?.etape !== 'remplacer') return
-    const { ancien, periode } = imp
-    void agir(periode, () => (ancien.statut === 'en_attente' && ancien.lot_id ? annulerLot(ancien.lot_id) : Promise.resolve()), () => setImp(null))
+  /** « Remplacer » : un fichier encore en contrôle est abandonné (décision du 18/12) ; un fichier intégré reste
+      publié jusqu'au contrôle du nouveau. */
+  function remplacer(q: Remplacement) {
+    const { ancien, periode } = q
+    const id = ancien.statut === 'en_attente' ? ancien.lot_id : null
+    void agir(periode, () => (id ? annulerLot(id, true) : Promise.resolve()), () => setImp(null))
   }
 
-  function garder() {
-    if (imp?.etape !== 'remplacer') return
-    const { nom, lotId, periode } = imp
-    void agir(periode, () => annulerLot(lotId), () => {
+  /** « Garder l'actuel » : le fichier lu est abandonné, seulement s'il est encore en contrôle. */
+  function garder(q: Remplacement) {
+    const { nom, lotId, periode } = q
+    void agir(periode, () => annulerLot(lotId, true), () => {
       setImp(null)
-      setAvis({ periode, info: true, texte: `« ${nom} » n’a pas été retenu : le fichier actuel ${de(nomMois(periode.mois))} est gardé.` })
+      setAvis({ periode, info: true, texte: `« ${nom} » n’a pas été retenu : le fichier actuel ${de(moisMin(periode.mois))} est gardé.` })
     })
   }
 
@@ -133,8 +152,8 @@ export function useImportPaie(historique: FichierHistorique[], choisirMois: (p: 
   function annulerImport(f: FichierHistorique, periode: Periode) {
     if (!f.lot_id) return
     const id = f.lot_id
-    void agir(periode, () => annulerLot(id), () =>
-      setAvis({ periode, info: true, texte: `Import de « ${f.nom_origine} » annulé : rien n’a changé pour ${nomMois(periode.mois)}.` }))
+    void agir(periode, () => annulerLot(id, true), () =>
+      setAvis({ periode, info: true, texte: `Import de « ${f.nom_origine} » annulé : rien n’a changé pour ${moisMin(periode.mois)}.` }))
   }
 
   /** Choix sur un fichier du dossier non lu (mois, second fichier, format). */
@@ -157,22 +176,25 @@ export function useImportPaie(historique: FichierHistorique[], choisirMois: (p: 
   return { imp, avis, occupe, champ, envoyer, choisir, lireComme, remplacer, garder, annulerImport, decider, fermer }
 }
 
-/** Fichier glissé n'importe où sur la page : voile d'indication, puis envoi pour le mois affiché. */
-export function useDepot(actif: boolean, periode: Periode, recevoir: (f: File) => void): ReactNode {
+/** Fichier glissé n'importe où sur la page : voile d'indication, puis envoi pour le mois affiché. `occupe` (lecture,
+    question ou action en cours) : le fichier déposé est ignoré, sans voile, et le navigateur ne l'ouvre pas. */
+export function useDepot(actif: boolean, occupe: boolean, periode: Periode, recevoir: (f: File) => void): ReactNode {
   const [survol, setSurvol] = useState(false)
   const recu = useRef(recevoir)
   recu.current = recevoir
+  const pris = useRef(occupe)
+  pris.current = occupe
   useEffect(() => {
     if (!actif) return
     const fichiers = (e: DragEvent) => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')
-    const dessus = (e: DragEvent) => { if (!fichiers(e)) return; e.preventDefault(); setSurvol(true) }
+    const dessus = (e: DragEvent) => { if (!fichiers(e)) return; e.preventDefault(); setSurvol(!pris.current) }
     const sortie = (e: DragEvent) => { if (!e.relatedTarget) setSurvol(false) }
     const depot = (e: DragEvent) => {
       if (!fichiers(e)) return
       e.preventDefault()
       setSurvol(false)
       const f = e.dataTransfer?.files[0]
-      if (f) recu.current(f)
+      if (f && !pris.current) recu.current(f)
     }
     document.addEventListener('dragover', dessus)
     document.addEventListener('dragleave', sortie)
@@ -183,10 +205,10 @@ export function useDepot(actif: boolean, periode: Periode, recevoir: (f: File) =
       document.removeEventListener('drop', depot)
     }
   }, [actif])
-  if (!actif || !survol) return null
+  if (!actif || !survol || occupe) return null
   return (
     <div className="voile-depot" aria-hidden="true">
-      Déposez le fichier de paie : il sera lu pour {nomMois(periode.mois)} {periode.annee}, ou pour le mois indiqué par son nom.
+      Déposez le fichier de paie : il sera lu pour {moisMin(periode.mois)} {periode.annee}, ou pour le mois indiqué par son nom.
     </div>
   )
 }
@@ -201,18 +223,24 @@ export function EtatDossier({ dossier, importer }: { dossier: DossierPaie | unde
   const dernier = [...dossier.fichiers].sort((a, b) => b.recu_le.localeCompare(a.recu_le))[0]
   return (
     <span className="note">
-      Dossier de paie relié · {dernier ? `dernier fichier reçu le ${dateFr(dernier.recu_le)} (${dernier.nom})` : 'aucun fichier reçu pour l’instant'}{glisser}
+      Dossier de paie relié · {dernier ? `dernier fichier reçu le ${dateCourte(dernier.recu_le)} (${dernier.nom})` : 'aucun fichier reçu pour l’instant'}{glisser}
     </span>
   )
 }
 
 const STATUT: Record<StatutHistorique, string> = {
-  integre: 'Intégrée', remplace: 'Remplacé', en_attente: 'En attente', a_regler: 'À régler', annule: 'Annulé', non_lu: 'Non lu',
+  // Fichier du dossier pas encore lu : « En attente », comme la ligne Paie et la frise.
+  integre: 'Intégrée', remplace: 'Remplacé', en_attente: 'En attente', a_regler: 'À régler', annule: 'Annulé', non_lu: 'En attente',
 }
+
+/** Auteur d'un import manuel : « vous » pour le compte connecté. */
+export const auteurDe = (f: FichierHistorique, moi: number | undefined) =>
+  f.auteur_id != null && f.auteur_id === moi ? 'vous' : f.auteur ?? 'un administrateur'
 
 /** Volet « Historique des fichiers de paie » : chaque original reste téléchargeable, tel qu'il a été reçu. */
 export function HistoriquePaie({ fichiers, dossierActif }: { fichiers: FichierHistorique[]; dossierActif: boolean }) {
   const [erreur, setErreur] = useState<string | null>(null)
+  const moi = useMonId()
   const telecharger = (f: FichierHistorique) => {
     setErreur(null)
     telechargerSource(f.source_id, f.nom_origine).catch((e: unknown) => setErreur(e instanceof Error ? e.message : 'Téléchargement impossible.'))
@@ -237,8 +265,8 @@ export function HistoriquePaie({ fichiers, dossierActif }: { fichiers: FichierHi
                       </button>
                     </td>
                     <td className="t-neutre">{f.nom_origine === f.fichier ? '—' : f.nom_origine}</td>
-                    <td>{f.origine === 'dossier' ? 'Dossier de paie' : `Import par ${f.auteur ?? 'un administrateur'}`}</td>
-                    <td>{f.recu_le ? dateFr(f.recu_le) : '—'}</td>
+                    <td>{f.origine === 'dossier' ? 'Dossier de paie' : `Import par ${auteurDe(f, moi)}`}</td>
+                    <td>{f.recu_le ? dateCourte(f.recu_le) : '—'}</td>
                     <td>{f.annee && f.mois ? `${MOIS[f.mois - 1]} ${f.annee}` : <span className="t-neutre">Non lu</span>}</td>
                     <td><Badge texte={STATUT[f.statut]} /></td>
                   </tr>

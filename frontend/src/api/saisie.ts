@@ -225,10 +225,11 @@ export const useImportsATraiter = (actif: boolean, intervalle = 60_000) =>
     retry: false,
   })
 
-export const useFichiersDossier = () =>
+export const useFichiersDossier = (enabled = true) =>
   useQuery({
     queryKey: ['saisie', 'dossier'],
     queryFn: () => api<DossierPaie>('/imports/dossier'),
+    enabled,
     refetchOnMount: 'always',
     retry: queryRetry,
   })
@@ -253,15 +254,20 @@ export interface FichierHistorique {
   nb_lignes: number
   nb_bloquants: number
   nb_avert: number
+  /** Choix déjà faits sur un fichier en contrôle (perdus s'il est remplacé). */
+  nb_modifications: number
   /** Problème du fichier entier (statut `a_regler`) : question posée à l'admin. */
   probleme: ProblemeFichier | null
 }
 
 /** Historique complet des fichiers de paie, le plus récent d'abord ; relu chaque minute (fichier arrivé par le dossier). */
-export const useHistoriquePaie = () =>
+export const CLE_HISTORIQUE = ['saisie', 'historique']
+/** `enabled` : droit d'import, ou consultation avec les noms (serveur, `_autoriser_originaux`). */
+export const useHistoriquePaie = (enabled = true) =>
   useQuery({
-    queryKey: ['saisie', 'historique'],
+    queryKey: CLE_HISTORIQUE,
     queryFn: () => api<FichierHistorique[]>('/imports/historique'),
+    enabled,
     refetchOnMount: 'always',
     refetchInterval: 60_000,
     retry: queryRetry,
@@ -310,7 +316,9 @@ export const usePublicationAuto = (enabled: boolean) =>
   useQuery({ queryKey: ['saisie', 'publication-auto'], queryFn: () => api<{ actif: boolean }>('/imports/publication-auto'), enabled, retry: queryRetry })
 export const reglerPublicationAuto = (actif: boolean) =>
   api<{ actif: boolean }>('/imports/publication-auto', { ...json({ actif }), method: 'PUT' })
-export const annulerLot = (id: number) => api<Lot>(`/imports/${id}/annuler`, { method: 'POST' })
+/** `enControle` : refusé (409) si le lot a été intégré entre-temps, jamais dépublié par erreur. */
+export const annulerLot = (id: number, enControle = false) =>
+  api<Lot>(`/imports/${id}/annuler${enControle ? '?si=en_controle' : ''}`, { method: 'POST' })
 
 /** Une ligne du journal du lot : n° 0 = fichier lu, puis chaque choix (annulations comprises). */
 export interface Modification {
