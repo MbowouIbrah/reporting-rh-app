@@ -214,7 +214,7 @@ export default function Graphes() {
       titre, sous, unite: d.unite, mois: lignes.map((m) => m.mois as string), moisL: lignes.map((m) => m.moisL as string),
       n: col(d.cle), n1: col(`${d.cle}1`), obj: d.obj ? col(d.obj) : lignes.map(() => null),
     }
-    // Comparaison A/B (provisoire, en attendant le tracé du banc) : barres jumelles ou courbes ; ni objectif ni piles.
+    // Comparaison A/B (décision du 14/12) : barres jumelles ou courbes ; ni objectif ni piles.
     if (sel) {
       return { ...base, forme: d.unite === 'ratio' || id === 'effectif' ? 'a3' : 'a1', an: `A : ${nomSel(sel.a)}`, anN1: `B : ${nomSel(sel.b)}`, obj: base.obj.map(() => null), ab: true }
     }
