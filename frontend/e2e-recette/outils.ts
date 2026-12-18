@@ -37,6 +37,8 @@ export const courriel = (nom: string) => `${nom}@exemple.invalid`
 export const motDePasse = () => 't-' + randomBytes(12).toString('hex')
 
 export async function connecter(page: Page, email: string, mdp = mdpDe(email)) {
+  // Bulle « Bienvenue » de la visite guidée : son voile couvre la page, on la remet à plus tard dès qu'elle gêne
+  await page.addLocatorHandler(page.getByRole('button', { name: 'Plus tard', exact: true }), (b) => b.click())
   await page.goto('login')
   await page.getByRole('group', { name: 'Connexion' }).getByLabel('Adresse e-mail').fill(email)
   await page.getByRole('group', { name: 'Connexion' }).getByLabel('Mot de passe', { exact: true }).fill(mdp)
