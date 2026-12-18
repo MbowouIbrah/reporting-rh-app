@@ -233,6 +233,43 @@ export const useFichiersDossier = () =>
     retry: queryRetry,
   })
 
+/** Statut d'un fichier de paie dans l'historique (serveur, `imports/historique.py`). */
+export type StatutHistorique = 'integre' | 'remplace' | 'en_attente' | 'a_regler' | 'annule' | 'non_lu'
+
+/** Une lecture d'un fichier de paie (lot), ou un fichier du dossier pas encore lu (`lot_id` vide). */
+export interface FichierHistorique {
+  source_id: number
+  lot_id: number | null
+  /** Nom enregistré (BrutFinalMMAA.csv pour un import manuel). */
+  fichier: string
+  nom_origine: string
+  origine: 'manuel' | 'dossier'
+  auteur_id: number | null
+  auteur: string | null
+  recu_le: string | null
+  annee: number | null
+  mois: number | null
+  statut: StatutHistorique
+  nb_lignes: number
+  nb_bloquants: number
+  nb_avert: number
+  /** Problème du fichier entier (statut `a_regler`) : question posée à l'admin. */
+  probleme: ProblemeFichier | null
+}
+
+/** Historique complet des fichiers de paie, le plus récent d'abord ; relu chaque minute (fichier arrivé par le dossier). */
+export const useHistoriquePaie = () =>
+  useQuery({
+    queryKey: ['saisie', 'historique'],
+    queryFn: () => api<FichierHistorique[]>('/imports/historique'),
+    refetchOnMount: 'always',
+    refetchInterval: 60_000,
+    retry: queryRetry,
+  })
+
+/** Fichier tel qu'il a été reçu, sous son nom d'origine. */
+export const telechargerSource = (id: number, nom: string) => telecharger(`/imports/sources/${id}/original`, {}, nom)
+
 /** Analyse maintenant un fichier reçu par le dossier ; `periode` : mois choisi quand le nom du fichier n'en donne pas. */
 export const analyserFichierDossier = (id: number, periode?: { annee: number; mois: number }) =>
   api<Lot>(`/imports/recus/${id}${periode ? qs({ ...periode }) : ''}`, { method: 'POST' })

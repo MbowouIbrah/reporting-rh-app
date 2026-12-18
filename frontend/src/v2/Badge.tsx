@@ -1,8 +1,8 @@
 /** Statuts (maquette l.2131, §18.4 règle 7) : même mot = même couleur, partout. */
 const STATUTS = {
   ok: ['Actif', 'Validé', 'Intégrée', 'Renseigné', 'Additionnée', 'Présent'],
-  att: ['Incomplet', 'En partie', 'À renseigner', 'À classer', 'À traiter', 'Jamais remplie'],
-  neutre: ['En attente', 'Ignorée', 'À venir', 'Pas encore payé', 'Parti'],
+  att: ['Manquante', 'À régler', 'Incomplet', 'En partie', 'À renseigner', 'À classer', 'À traiter', 'Jamais remplie'],
+  neutre: ['Remplacé', 'Annulé', 'En attente', 'Ignorée', 'À venir', 'Pas encore payé', 'Parti'],
   err: ['Inactif', 'À corriger', 'Non lu'],
 } as const
 

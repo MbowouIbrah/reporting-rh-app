@@ -23,7 +23,7 @@ export const erreurApi = (status: number, detail: string) => new Response(JSON.s
 export function monter(ui: ReactNode, perms: string[], repondre: (a: Appel) => unknown, chemin = '/admin') {
   const appels: Appel[] = []
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (u, init) => {
-    const appel: Appel = { url: String(u), method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined }
+    const appel: Appel = { url: String(u), method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined }
     if (appel.url.includes('/auth/me')) {
       return new Response(JSON.stringify({ id: 1, email: courriel('admin'), fonction: '', permissions: avecLecture(perms) }))
     }

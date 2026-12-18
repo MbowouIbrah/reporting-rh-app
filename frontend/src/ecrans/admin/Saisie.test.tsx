@@ -1,6 +1,7 @@
-import { fireEvent, screen, within } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { MoisSynthese, Synthese } from '../../api/admin'
+import type { FichierHistorique } from '../../api/saisie'
 import Saisie from './Saisie'
 import { monter, type Appel } from './testSupport'
 
@@ -13,7 +14,8 @@ const synthese: Synthese = {
     mois_urgent: 11, mois_ecoules: 11, aucune_paie: false,
     mois: [
       mois(1, { paie: 'ok', budgets: 'ok', etat: 'valide' }),
-      ...Array.from({ length: 9 }, (_, i) => mois(i + 2, { paie: 'ok', etat: 'incomplet' })),
+      ...Array.from({ length: 8 }, (_, i) => mois(i + 2, { paie: 'ok', etat: 'incomplet' })),
+      mois(10),
       mois(11, { paie: 'enc', etat: 'en_cours' }),
       mois(12, { paie: 'att', etat: 'incomplet' }),
     ],
@@ -26,7 +28,18 @@ const vue = (groupe: string) => {
   const t = groupe === 'ca_marge' ? totaux([[5, 5], [2, 5]]) : groupe === 'activite' ? totaux([[5, 5], [5, 5], [5, 5]]) : totaux([[0, 5], [0, 5]])
   return { indicateurs: Object.keys(t), totaux: t }
 }
+const entree = (e: Partial<FichierHistorique>): FichierHistorique => ({
+  source_id: 1, lot_id: 3, fichier: 'BrutFinal1126.csv', nom_origine: 'BrutFinal1126.csv', origine: 'dossier', auteur_id: null, auteur: null,
+  recu_le: '2026-12-04T10:00:00', annee: 2026, mois: 11, statut: 'en_attente', nb_lignes: 412, nb_bloquants: 2, nb_avert: 5, probleme: null, ...e,
+})
+let historique: FichierHistorique[] = []
+const HISTORIQUE = [
+  entree({}),
+  entree({ source_id: 2, lot_id: 2, fichier: 'BrutFinal0126.csv', nom_origine: 'paie janvier.csv', origine: 'manuel', auteur_id: 4, auteur: 'A. Ndiaye', recu_le: '2026-02-05T09:00:00', mois: 1, statut: 'integre', nb_bloquants: 0, nb_avert: 0 }),
+]
+beforeEach(() => { historique = HISTORIQUE })
 const servir = (a: Appel) => {
+  if (a.url.includes('/imports/historique')) return historique
   if (a.url.includes('/admin/synthese')) return synthese
   if (a.url.includes('/donnees/structure')) return { colonnes: [], exclues: [], filtres: { annees: [2025, 2026], services: [], sites: [], salaries: [] } }
   if (a.url.includes('/imports/dossier')) {
@@ -39,8 +52,8 @@ const servir = (a: Appel) => {
 
 afterEach(() => vi.restoreAllMocks())
 
-test('mois urgent par défaut : paie en attente avec le bouton principal, pilotage compté, fichiers reçus', async () => {
-  monter(<Saisie />, ['saisie:write'], servir, '/admin/saisie')
+test('mois urgent par défaut : paie en attente avec le bouton principal, pilotage compté, historique', async () => {
+  monter(<Saisie />, ['saisie:write', 'import:write'], servir, '/admin/saisie')
   expect(await screen.findByText(/Données du mois : novembre 2026/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Novembre 2026 : En attente' })).toHaveAttribute('aria-current', 'date')
   expect(screen.getByRole('button', { name: 'Décembre 2026 : À venir' })).toBeInTheDocument()
@@ -48,20 +61,27 @@ test('mois urgent par défaut : paie en attente avec le bouton principal, pilota
   const controler = await screen.findByRole('link', { name: 'Contrôler la paie' })
   expect(controler).toHaveClass('principal')
   expect(controler).toHaveAttribute('href', '/admin/saisie/paie?annee=2026&mois=11')
-  expect(screen.getByText('Fichier reçu le 4 déc. 2026, pas encore contrôlé.')).toBeInTheDocument()
+  const paie = screen.getByText('Paie du mois').closest('tr')!
+  expect(paie).toHaveTextContent('BrutFinal1126.csv reçu par le dossier de paie le 4 déc. 2026 · 412 salariés · 2 anomalies à corriger · 5 points à vérifier.')
+  expect(within(paie).getByRole('button', { name: 'Remplacer le fichier' })).not.toHaveClass('principal')
+  expect(screen.getByText(/Dossier de paie relié · dernier fichier reçu le 4 déc\. 2026 \(paie_2026-11\.xlsx\) · vous pouvez aussi glisser/)).toBeInTheDocument()
   const fin = (await screen.findByText('Résultats financiers')).closest('tr')!
   expect(within(fin).getByText('En partie')).toBeInTheDocument()
   expect(within(fin).getByText('1 valeur sur 2')).toBeInTheDocument()
   expect(within(screen.getByText('Résultats d’activité').closest('tr')!).getByText('Renseigné')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Saisir les résultats financiers' })).not.toHaveClass('principal')
-  expect(screen.getByText('Tous les fichiers reçus par le dossier de paie (1)')).toBeInTheDocument()
-  expect(screen.getByText('paie_2026-11.xlsx')).toBeInTheDocument()
+  expect(screen.getByText('Historique des fichiers de paie (2)')).toBeInTheDocument()
+  const janvier = screen.getByText('BrutFinal0126.csv').closest('tr')!
+  expect(janvier).toHaveTextContent('paie janvier.csv')
+  expect(janvier).toHaveTextContent('Import par A. Ndiaye')
+  expect(within(janvier).getByText('Intégrée')).toBeInTheDocument()
 })
 
 test('choisir un mois validé : rien de principal sur la paie, le premier manque porte le bouton principal', async () => {
-  monter(<Saisie />, ['saisie:write'], servir, '/admin/saisie?annee=2026&mois=1')
+  monter(<Saisie />, ['saisie:write', 'import:write'], servir, '/admin/saisie?annee=2026&mois=1')
   expect(await screen.findByText(/Données du mois : janvier 2026/)).toBeInTheDocument()
-  expect(await screen.findByRole('link', { name: 'Remplacer le fichier' })).not.toHaveClass('principal')
+  expect(await screen.findByRole('button', { name: 'Remplacer le fichier' })).not.toHaveClass('principal')
+  expect(screen.getByText('BrutFinal0126.csv, importé par A. Ndiaye le 5 févr. 2026.')).toBeInTheDocument()
   expect(await screen.findByRole('link', { name: 'Saisir les résultats financiers' })).toHaveClass('principal')
   expect(screen.getByRole('link', { name: 'Modifier les budgets' })).toHaveAttribute('href', '/admin/saisie/budgets?annee=2026&mois=1')
   // Flèches du clavier : mois suivant, puis Fin
@@ -78,4 +98,94 @@ test('consultation seule : badge, aucune action', async () => {
   expect(await screen.findByText('Consultation seule')).toBeInTheDocument()
   await screen.findByText('1 valeur sur 2')
   expect(screen.queryByRole('link', { name: /Contrôler|Saisir|Modifier/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Remplacer|Importer/ })).not.toBeInTheDocument()
+})
+
+const csv = (nom: string) => new File(['a;b'], nom, { type: 'text/csv' })
+const choisirFichier = (f: File) => fireEvent.change(screen.getByTestId('fichier-paie'), { target: { files: [f] } })
+const refus409 = (detail: unknown) => new Response(JSON.stringify({ detail }), { status: 409 })
+
+test('import manuel : format refusé, lecture puis résumé dans la ligne, annulation', async () => {
+  historique = []
+  const appels = monter(<Saisie />, ['saisie:write', 'import:write'], (a) => {
+    if (a.method === 'POST' && a.url.includes('/imports?')) {
+      historique = [entree({ lot_id: 9, origine: 'manuel', mois: 10, fichier: 'BrutFinal1026.csv', nom_origine: 'paie oct.csv', auteur: 'B. Diop', nb_bloquants: 3 })]
+      return { id: 9 }
+    }
+    if (a.url.includes('/imports/9/annuler')) { historique = [{ ...historique[0], statut: 'annule' }]; return { id: 9 } }
+    return servir(a)
+  }, '/admin/saisie?annee=2026&mois=10')
+  const importer = await screen.findByRole('button', { name: 'Importer le fichier de paie' })
+  expect(importer).toHaveClass('principal')
+  expect(screen.getByText('Manquante')).toBeInTheDocument()
+  fireEvent.click(importer)
+  choisirFichier(new File(['x'], 'paie.pdf'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('« paie.pdf » n’est pas un export de paie')
+  expect(screen.getByRole('button', { name: 'Choisir un autre fichier' })).toHaveFocus()
+  choisirFichier(csv('paie oct.csv'))
+  const ligne = () => screen.getByText('Paie du mois').closest('tr')!
+  await waitFor(() => expect(ligne()).toHaveTextContent('BrutFinal1026.csv (importé : « paie oct.csv ») · 412 salariés · 3 anomalies à corriger · 5 points à vérifier.'))
+  expect(appels.find((a) => a.method === 'POST')!.url).toContain('/imports?annee=2026&mois=10')
+  fireEvent.click(within(ligne()).getByRole('button', { name: 'Annuler cet import' }))
+  expect(await screen.findByText('Import de « paie oct.csv » annulé : rien n’a changé pour octobre.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Importer le fichier de paie' })).toBeInTheDocument()
+})
+
+test('mois du nom différent : question sous la ligne Paie, mois « À régler », envoi confirmé', async () => {
+  historique = []
+  const probleme = {
+    code: 'MOIS_DIFFERENT', titre: 'Mois du fichier différent du mois choisi', phrase: 'Vous intégrez la paie d’octobre, mais le nom du fichier indique novembre 2026.',
+    indices: [], proposition: null, conseil: null, annee: 2026, mois: 10,
+    options: [
+      { action: 'lire', libelle: 'Lire…', annee: 2026, mois: 11 }, { action: 'lire', libelle: 'Lire…', annee: 2026, mois: 10 },
+      { action: 'autre_mois', libelle: 'Autre' }, { action: 'ecarter', libelle: 'Écarter' },
+    ],
+  }
+  const appels = monter(<Saisie />, ['saisie:write', 'import:write'], (a) => {
+    if (a.method === 'POST' && a.url.includes('confirme=true')) return { id: 9 }
+    if (a.method === 'POST' && a.url.includes('/imports?')) return refus409({ message: probleme.phrase, fichier: probleme })
+    return servir(a)
+  }, '/admin/saisie?annee=2026&mois=10')
+  fireEvent.click(await screen.findByRole('button', { name: 'Importer le fichier de paie' }))
+  choisirFichier(csv('BrutFinal1126.csv'))
+  const question = await screen.findByText(/Rien n’est enregistré avant votre réponse/)
+  expect(question).toHaveTextContent('Vous intégrez la paie d’octobre, mais le nom du fichier indique novembre 2026.')
+  expect(screen.getByRole('button', { name: 'Octobre 2026 : À régler' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Paie de novembre' })).toHaveClass('principal')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Paie de novembre' })).toHaveFocus())
+  fireEvent.click(screen.getByRole('button', { name: 'Paie d’octobre' }))
+  await waitFor(() => expect(appels.some((a) => a.url.includes('/imports?annee=2026&mois=10&confirme=true'))).toBe(true))
+})
+
+test('mois déjà intégré : remplacer ou garder l’actuel', async () => {
+  const appels = monter(<Saisie />, ['saisie:write', 'import:write'], (a) => {
+    if (a.method === 'POST' && a.url.includes('/imports?')) {
+      historique = [entree({ lot_id: 9, origine: 'manuel', mois: 1, nom_origine: 'janvier bis.csv', fichier: 'BrutFinal0126.csv' }), ...HISTORIQUE]
+      return { id: 9 }
+    }
+    if (a.url.includes('/imports/9/annuler')) { historique = HISTORIQUE; return { id: 9 } }
+    return servir(a)
+  }, '/admin/saisie?annee=2026&mois=1')
+  fireEvent.click(await screen.findByRole('button', { name: 'Remplacer le fichier' }))
+  choisirFichier(csv('janvier bis.csv'))
+  expect(await screen.findByText(/Janvier a déjà un fichier : BrutFinal0126\.csv, intégré\. Remplacer par le nouveau \? L’actuel reste publié/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Remplacer' })).toHaveClass('principal')
+  fireEvent.click(screen.getByRole('button', { name: 'Garder l’actuel' }))
+  expect(await screen.findByText('« janvier bis.csv » n’a pas été retenu : le fichier actuel de janvier est gardé.')).toBeInTheDocument()
+  expect(appels.some((a) => a.url.includes('/imports/9/annuler'))).toBe(true)
+})
+
+test('fichier du dossier à régler : question du serveur, choix envoyé', async () => {
+  historique = [entree({
+    lot_id: 7, statut: 'a_regler', nb_lignes: 0,
+    probleme: {
+      code: 'SECOND_FICHIER', titre: 'Second fichier pour novembre 2026', phrase: 'Un autre fichier de novembre est en contrôle.', indices: [], proposition: null, conseil: null,
+      annee: 2026, mois: 11, options: [{ action: 'garder', libelle: 'Garder le fichier en cours' }, { action: 'remplacer', libelle: 'Remplacer par le nouveau' }],
+    },
+  })]
+  const appels = monter(<Saisie />, ['saisie:write', 'import:write'], servir, '/admin/saisie?annee=2026&mois=11')
+  expect(await screen.findByText('Un autre fichier de novembre est en contrôle.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Novembre 2026 : À régler' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Remplacer par le nouveau' }))
+  await waitFor(() => expect(appels.find((a) => a.url.includes('/imports/7/fichier'))?.body).toEqual({ action: 'remplacer' }))
 })
