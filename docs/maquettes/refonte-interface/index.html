@@ -1282,6 +1282,11 @@
     <label><input type="radio" name="dossier" value="oui" checked>Relié</label>
     <label><input type="radio" name="dossier" value="non">Non relié</label>
   </fieldset>
+  <fieldset><legend>Import de la paie (résultat)</legend>
+    <label><input type="radio" name="issueImport" value="ok" checked>Fichier accepté</label>
+    <label><input type="radio" name="issueImport" value="format">Format refusé</label>
+    <label><input type="radio" name="issueImport" value="mois">Mois différent du nom</label>
+  </fieldset>
   <fieldset><legend>Employé (individuel)</legend>
     <label><input type="radio" name="employe" value="tous" checked>Tous</label>
     <label><input type="radio" name="employe" value="un">Un salarié</label>
@@ -1348,7 +1353,7 @@
 
 <script src="rc/graphes.js"></script>
 <script>
-const S = { groupe: 'ensemble', pop: null, ecran: 'budget', largeur: 'bureau', fond: 'uni', barre: 'proposee', onglets: 'charge', etat: 'donnees', menu: false, filtres: false, replie: true, onglet: 'ms', choisi: null, nb: '8', nbF: '9', manque: 'non', periode: 'mois', paie: 'mars', nbRep: '4', lignesRep: 'normal', axe: 'site', ouvert: [], page: 0, parPage: '10', cherche: '', nominatif: 'oui', employe: 'tous', mode: 'montants', brut: false, hors: true, droitOrdre: 'oui', marge: 'oui', ordreRub: null, horsRub: null, exporte: false, choix: [], donneesG: [], comparer: 'non', lecture: 'non', mois: 2, songlet: 'resultats', niveau: 'site', verif: false, fermes: [], moisDonnees: null, dossier: 'oui', pre: null, profil: 'admin' }
+const S = { groupe: 'ensemble', pop: null, ecran: 'budget', largeur: 'bureau', fond: 'uni', barre: 'proposee', onglets: 'charge', etat: 'donnees', menu: false, filtres: false, replie: true, onglet: 'ms', choisi: null, nb: '8', nbF: '9', manque: 'non', periode: 'mois', paie: 'mars', nbRep: '4', lignesRep: 'normal', axe: 'site', ouvert: [], page: 0, parPage: '10', cherche: '', nominatif: 'oui', employe: 'tous', mode: 'montants', brut: false, hors: true, droitOrdre: 'oui', marge: 'oui', ordreRub: null, horsRub: null, exporte: false, choix: [], donneesG: [], comparer: 'non', lecture: 'non', mois: 2, songlet: 'resultats', niveau: 'site', verif: false, fermes: [], moisDonnees: null, dossier: 'oui', issueImport: 'ok', importPaie: null, pre: null, profil: 'admin' }
 const $ = (s, r = document) => r.querySelector(s)
 
 const NAV = [
@@ -2411,25 +2416,45 @@ E.saisie = () => {
   const m = S.mois, e = ETAT_MOIS[m], nomM = `${MOIS_A[m]} 2026`
   const frise = `<div class="frise" role="list" aria-label="Mois de 2026">${ETAT_MOIS.map((x, i) => `<div role="listitem"><button type="button" data-mois="${i}"${i === m ? ' aria-current="date"' : ''}><b>${MOIS_C[i]}</b>${txtStatut(etatDuMois(x))}</button></div>`).join('')}</div>`
   // une ligne par donnée : [libellé, état, détail, bouton, aller]
-  const paie = { r: ['Intégrée', 'Paie enregistrée (envoi manuel).', 'Remplacer le fichier'], a: ['En attente', 'Fichier reçu le 4 déc. 2026, pas encore contrôlé.', 'Contrôler la paie'], v: ['À venir', 'La paie de décembre arrive début janvier.', 'Envoyer le fichier'] }[e[0]]
+  // Import de la paie (9a-1b) : le fichier choisi est enregistré pour le mois affiché, renommé BrutFinalMMAA.csv.
+  const mm = String(m + 1).padStart(2, '0'), norme = `BrutFinal${mm}26.csv`, choisi = S.issueImport === 'mois' ? `BrutFinal${String(m || 12).padStart(2, '0')}26.csv` : 'paie ' + MOIS_A[m] + ' final.csv'
+  const imp = S.importPaie
+  const paie = imp === 'reussi' ? ['En attente', `Importé par vous le 18 déc. 2026 (« ${choisi} », enregistré sous ${norme}), pas encore contrôlé.`, 'Contrôler la paie']
+    : { r: ['Intégrée', `Paie enregistrée (${norme}, importé par A. Ndiaye le 5 du mois suivant).`, 'Remplacer le fichier'], a: ['En attente', `Fichier ${norme} reçu par le dossier de paie le 4 déc. 2026, pas encore contrôlé.`, 'Contrôler la paie'], v: ['À venir', `La paie de ${MOIS_A[m]} arrive par le dossier de paie, ou importez-la.`, 'Importer le fichier de paie'] }[e[0]]
+  const paieAttente = e[0] === 'a' || imp === 'reussi'
+  const actionPaie = lecture() ? '' : imp === 'analyse' ? '<button type="button" class="btn compact" disabled>Lecture du fichier…</button>'
+    : paieAttente ? `<button type="button" class="btn compact principal" data-maquette="Dans l’appli : écran « Contrôler la paie » (étape 9a-3) : anomalies détectées, corrections, intégration.">Contrôler la paie</button>`
+    : `<button type="button" class="btn compact" data-importer="1">${paie[2]}</button>`
+  const avisImport = imp === 'analyse' ? `<p class="avis info" role="status"><span>Lecture de « ${choisi} » pour ${nomM}… Le fichier sera enregistré sous ${norme}.</span></p>`
+    : imp === 'reussi' ? `<p class="avis info" role="status"><span>Fichier importé pour ${nomM} et enregistré sous ${norme}. Les contrôles automatiques sont lancés : rien n’est publié avant « Contrôler la paie ».</span></p>`
+    : imp === 'format' ? `<p class="avis" role="alert"><span>« paie ${MOIS_A[m]}.pdf » n’est pas un export de paie : seul le fichier .csv du logiciel de paie est accepté. Rien n’a été enregistré.</span><button type="button" class="btn compact" data-importer="1">Choisir un autre fichier</button></p>`
+    : imp === 'mois' ? `<p class="avis" role="alert"><span>Vous importez pour ${nomM}, mais le nom du fichier « ${choisi} » indique ${MOIS_A[(m + 11) % 12]} 2026. Rien n’est enregistré tant que vous n’avez pas choisi.</span><button type="button" class="btn compact principal" data-importer="confirmer">Importer pour ${nomM}</button><button type="button" class="btn compact" data-importer="annuler">Annuler</button></p>` : ''
   const det = (c, n) => (c === 'p' ? `1 valeur sur ${n}` : c === 'r' ? `${n} valeurs sur ${n}` : '')
   const pil = [['Résultats financiers', e[1], det(e[1], 2), 'Saisir les résultats financiers', 'resultats'], ['Résultats d’activité', e[2], det(e[2], 3), 'Saisir les résultats d’activité', 'resultats'],
     ['Objectifs financiers', e[3], det(e[3], 2), 'Saisir les objectifs financiers', 'objectifs'], ['Objectifs d’activité', e[4], det(e[4], 3), 'Saisir les objectifs d’activité', 'objectifs']]
   const fait = [e[0], e[1], e[2], e[3], e[4], e[5]].filter((x) => x === 'r').length
-  const premier = e[0] === 'a' ? 'paie' : pil.find((p) => p[1] !== 'r' && p[1] !== 'v') ? pil.find((p) => p[1] !== 'r' && p[1] !== 'v')[0] : e[5] !== 'r' && e[5] !== 'v' ? 'Budgets' : null
+  const premier = paieAttente ? 'paie' : pil.find((p) => p[1] !== 'r' && p[1] !== 'v') ? pil.find((p) => p[1] !== 'r' && p[1] !== 'v')[0] : e[5] !== 'r' && e[5] !== 'v' ? 'Budgets' : null
   const bouton = (lib, cle, attrs) => (lecture() ? '' : `<button type="button" class="btn compact${premier === cle ? ' principal' : ''}"${attrs}>${lib}</button>`)
   const tr = (lib, st, d, act) => `<tr><td>${lib}</td><td>${badge(st)}</td><td class="t-neutre">${d}</td><td class="act">${act}</td></tr>`
-  const lignes = `<tr class="groupe"><td colspan="4">Paie</td></tr>${tr('Paie du mois', paie[0], paie[1], bouton(paie[2], 'paie', e[0] === 'a' ? '' : ' data-maquette="Dans l’appli : choix du fichier de paie (.xlsx), puis vérification ligne par ligne avant intégration."'))}
+  const lignes = `<tr class="groupe"><td colspan="4">Paie</td></tr>${tr('Paie du mois', paie[0], paie[1], actionPaie)}
     <tr class="groupe"><td colspan="4">Pilotage</td></tr>${pil.map(([l, c, d, b, o]) => tr(l, etatMot(c), d, c === 'v' ? '' : bouton(b, l, ` data-aller="saisieDonnees" data-songlet="${o}"`))).join('')}
     <tr class="groupe"><td colspan="4">Budgets</td></tr>${tr('Budgets du mois', etatMot(e[5]), e[5] === 'r' ? 'Budgets enregistrés le 3 du mois.' : '', e[5] === 'v' ? '' : bouton(e[5] === 'r' ? 'Modifier les budgets' : 'Saisir les budgets', 'Budgets', ' data-aller="budgets"'))}`
-  const fichiers = [['paie_2026-11.xlsx', '4 déc. 2026', 'Novembre 2026', 'En attente'], ['paie_2026-10.xlsx', '5 nov. 2026', 'Octobre 2026', 'Intégrée'], ['paie_2026-10_v1.xlsx', '3 nov. 2026', 'Octobre 2026', 'À corriger'], ['paie_2026-09.xlsx', '6 oct. 2026', 'Septembre 2026', 'Intégrée']]
-  const volet = `<details class="volet-fichiers"${S.volet ? ' open' : ''}><summary>Tous les fichiers reçus par le dossier de paie (${S.dossier === 'non' ? 0 : fichiers.length})</summary><div>
-    ${S.dossier === 'non' ? '<p class="avis info"><span>Le dossier de paie n’est pas encore relié : utilisez l’envoi manuel.</span></p>'
-    : `<div class="defile"><table class="dense t-admin"><thead><tr><th>Fichier</th><th>Reçu le</th><th>Mois de paie</th><th>Statut</th></tr></thead><tbody>${fichiers.map(([f, r, mm, s]) => `<tr><td>${CODE(f)}</td><td>${r}</td><td>${mm}</td><td>${badge(s)}</td></tr>`).join('')}</tbody></table></div>`}</div></details>`
+  // Historique : fichiers du dossier de paie et imports manuels ; nom enregistré (norme), nom d'origine, arrivée.
+  const parDossier = S.dossier !== 'non'
+  const fichiers = [
+    ...(imp === 'reussi' ? [[norme, choisi, 'Import par vous', '18 déc. 2026', nomM[0].toUpperCase() + nomM.slice(1), 'En attente']] : []),
+    ...(parDossier ? [['BrutFinal1126.csv', 'BrutFinal1126.csv', 'Dossier de paie', '4 déc. 2026', 'Novembre 2026', 'En attente']] : []),
+    ['BrutFinal1026.csv', 'paie octobre corrigée.csv', 'Import par A. Ndiaye', '5 nov. 2026', 'Octobre 2026', 'Intégrée'],
+    ...(parDossier ? [['BrutFinal1026.csv', 'BrutFinal1026.csv', 'Dossier de paie', '3 nov. 2026', 'Octobre 2026', 'À corriger'], ['BrutFinal0926.csv', 'BrutFinal0926.csv', 'Dossier de paie', '6 oct. 2026', 'Septembre 2026', 'Intégrée']] : [])]
+  const volet = `<details class="volet-fichiers"${S.volet ? ' open' : ''}><summary>Historique des fichiers de paie (${fichiers.length})</summary><div>
+    ${parDossier ? '' : '<p class="avis info"><span>Le dossier de paie n’est pas encore relié : importez les fichiers avec le bouton de la ligne Paie.</span></p>'}
+    <div class="defile"><table class="dense t-admin"><thead><tr><th>Fichier enregistré</th><th>Nom d’origine</th><th>Arrivé par</th><th>Reçu le</th><th>Mois de paie</th><th>Statut</th></tr></thead><tbody>${fichiers.map(([f, o, par, r, mp, s]) => `<tr><td>${CODE(f)}</td><td class="t-neutre">${o === f ? '—' : o}</td><td>${par}</td><td>${r}</td><td>${mp}</td><td>${badge(s)}</td></tr>`).join('')}</tbody></table></div>
+    ${parDossier ? '<p class="note-bas">Un fichier déposé dans le dossier de paie est lu puis retiré du dossier : il est gardé, tel quel, dans l’application.</p>' : ''}</div></details>`
   return enteteAdmin({ nom: 'Renseigner des données', vt: 'titre-saisie', sous: 'Choisissez un mois pour voir où en sont ses données et renseigner ce qui manque.' }) + `<main class="page">` + contenu(`
     <div class="barre-saisie"><button type="button" class="champ" data-maquette="Dans l’appli : liste des années (2025, 2026) ; la frise montre les mois de l’année choisie."><span>Année :</span><b>2026</b></button></div>
     ${frise}
     <h2 class="section">Données du mois : ${nomM} <small>${fait} sur 6 renseignées</small></h2>
+    ${avisImport}
     <div class="defile"><table class="dense t-admin t-donnees-mois"><thead><tr><th>Données</th><th>État</th><th>Détail</th><th class="act"><span class="sr">Action</span></th></tr></thead><tbody>${lignes}</tbody></table></div>
     ${volet}`, 9) + `</main>`
 }
@@ -2936,7 +2961,7 @@ const NOTES = {
   individuel: ['individuel', ['Même en-tête et mêmes filtres que les autres pages (avec le filtre Employé) ; titre en casse de phrase. Un salarié choisi : fiche reprise de l’écran actuel, en carte à filet marine sous la phrase de contexte (nom, puis matricule, poste, site, contrat, ancienneté, libellé au-dessus de la valeur), avec « Consultation enregistrée » à droite.', '4 cartes au modèle validé (trois lignes fixes), sur un rang ; non cliquables (pas de page de détail), donc sans chevron. Fin du 2e modèle de tuile.', 'Tableau « Charges de personnel » au modèle du suivi mensuel : 12 mois en colonnes (mois de la période en gras, autres grisés et hors totaux, mois sans paie masqués avec une note), puis total période, total comparé, évolution. Rubriques et en-têtes figés au défilement. Bascule Montants / Effectif (en effectif : moyennes).', 'Hors total (B1) : dans le même tableau, juste avant le total, sur fond hachuré, groupe repliable ; jamais compté. Brut réel : ligne dépliable (4 composantes).', 'Ordre des rubriques (B6, droit de réordonner) : poignée au survol et boutons ↑ ↓ utilisables au clavier ; passer la limite de la zone hachurée sort la rubrique du total (ou l’y remet) après confirmation, effet sur tout l’historique. Sans le droit : aucune commande.', 'Couleurs : charges, hausse en rouge dès 20 % ; activité, hausse en vert dès 20 % ; en dessous, flèche et signe en gris. « — » partout pour une valeur absente (fin des « - »). Titre comme Répartition des charges (titre + unité), sans pastille « ? » ; l’aide utile passe dans la note courte sous le tableau.']],
   graphes: ['graphes', ['Groupes en bande de cartes compactes, la même que les axes de Répartition des charges : une carte par groupe (nom + nombre de graphes, groupes personnalisés « perso »), puis « Tous les groupes ». Remplace le menu déroulant.', '« Tous les groupes » : les groupes à la suite, un titre par groupe, défilement normal (fin des écrans aimantés et des points de navigation à droite).', 'Graphes 2 par rang (1 sous 1100 px) : les 15 graphes du banc (styles A sobre, B dense, C éditorial × 5 formes) repris à l’identique, en-tête compris ; chaque forme là où elle a un sens (montant en barres, répartition empilée, courbe pour productivité et OR, moyenne pour absences, clients et factures, écart seulement avec un objectif) ; doublons acceptés ; « Mon suivi » (4 graphes au plus) prend la productivité à la place du CA pour que les 15 servent.', 'Forme selon ce qu’on mesure : indicateur avec objectif (ventes, CA, marge, masse salariale) = écart à l’objectif (vert au-dessus, rouge en dessous) ; autres montants = barres N + barre jumelle N-1 ; effectif et rémunération globale = empilé ; ratios (productivité, OR) = courbe avec aire légère ; absences, clients, factures = barres + moyenne de l’année et pic dans le titre.', '« Voir les données » : le tableau glisse à côté du graphe, sur la colonne voisine (à droite, ou à gauche pour une carte de droite) ; un seul ouvert, Fermer ou Échap ; sous 1100 px il se place sous le graphe.', 'Exporter : une case sur chaque graphe, bandeau « n graphes choisis · Exporter · Annuler » (Échap annule).', 'Comparer deux sélections (R9) : sélection A pleine, B en barre jumelle marine clair (courbes pleines pour l’effectif et les ratios), année précédente masquée ; filtres « Période : 2026 », « Comparer à : sélection B » (3 traits au plus). Indicateur sans données : la carte reste, avec « Pas de données pour ces filtres » (bascule « Données manquantes »). Vue empilée (E14) : en attente du client, non ajoutée.']],
   admin: ['admin', ['Moyeu : 3 cartes au modèle Carte KPI (titre et chiffre, puis deux lignes, chevron, survol filet marine) et la bande Structure ; la carte Structure mène à Sites, Services, Postes, Rubriques, Correspondance.', 'Tableau « Données de 2026 » : statuts en texte coloré sans icône (fini « ⚠ Manquant » répété), badge seulement pour l’état du mois ; choisir un mois ouvre ce mois dans Renseigner des données.']],
-  saisie: ['admin_saisie', ['Puce « ‹ Administration » à la place de « ← Retour » + fil à menu.', 'Frise des 12 mois : état en texte, sans triangle ; flèches gauche/droite au clavier ; sur mobile elle défile, mois choisi centré.', 'Groupes Paie / Pilotage / Budgets ; un seul bouton principal (la prochaine chose à faire), boutons sans flèche « → ».', 'Fichiers reçus : volet repliable ; dossier non relié : « Le dossier de paie n’est pas encore relié : utilisez l’envoi manuel. »', 'Contrôle de la paie : seul le point d’entrée « Contrôler la paie » (mois en attente) ; écran refait à part.']],
+  saisie: ['admin_saisie', ['Puce « ‹ Administration » à la place de « ← Retour » + fil à menu.', 'Frise des 12 mois : état en texte, sans triangle ; flèches gauche/droite au clavier ; sur mobile elle défile, mois choisi centré.', 'Groupes Paie / Pilotage / Budgets ; un seul bouton principal (la prochaine chose à faire), boutons sans flèche « → ».', 'Import de la paie sur la ligne Paie : « Importer le fichier de paie » (à venir) ou « Remplacer le fichier » (intégrée), pour le mois affiché ; le fichier est enregistré sous BrutFinalMMAA.csv quel que soit son nom, l’auteur est inscrit ; format refusé et mois différent du nom : avis au-dessus du tableau (variante « Import de la paie »).', 'Historique des fichiers de paie (volet repliable) : dossier de paie et imports manuels, nom enregistré, nom d’origine, arrivé par ; un fichier du dossier est lu puis retiré du dossier, gardé tel quel dans l’application.', 'Contrôle de la paie : seul le point d’entrée « Contrôler la paie » (mois en attente) ; écran refait à part.']],
   saisieDonnees: [null, ['Étape d’un parcours : puce « ‹ Renseigner des données » et titre « Données : mois 2026 » (fini la barre de parcours).', 'Onglets Résultats / Objectifs ; niveau de saisie en segments ; unité dite une fois ; pied Total.', '« Répartir un objectif annuel » seulement dans Objectifs.']],
   budgets: [null, ['Même en-tête d’étape que la saisie des données.', 'Bandeau : « rien n’est enregistré avant la vérification » (le bouton dit bien « Vérifier avant d’enregistrer »).', '« Quitter sans enregistrer » au lieu de « Quitter » ; vérification : nouveaux, modifiés, effacés, totaux, contrôles, puis « Enregistrer 15 budgets ».']],
   donnees: ['admin_donnees', ['Composant Filtres validé (puces), sans « Comparer à », à la place des listes déroulantes brutes.', 'En-têtes en casse de phrase ; colonnes exclues hachurées en gris (plus de rose) ; unité dite une fois ; pas de ligne vide en bas.']],
@@ -3180,10 +3205,19 @@ document.addEventListener('click', (e) => {
   if (pop) { const k = pop.dataset.pop; doux(() => { S.pop = S.pop === k ? null : k; rendre(); const d = document.querySelector('.deroulant a, .deroulant button'); if (d && S.pop) d.focus(); else $(`[data-pop=${k}]`).focus() }); return }
   if (S.pop && !e.target.closest('.deroulant')) doux(() => { S.pop = null; rendre() })
   const sim = e.target.closest('[data-simuler]'); if (sim) { simuler(sim.dataset.simuler); return }
+  const ip = e.target.closest('[data-importer]')
+  if (ip) { // Maquette : import de la paie (choix du fichier simulé, lecture, puis résultat selon la variante)
+    e.preventDefault(); const quoi = ip.dataset.importer
+    const fin = (etat) => { S.importPaie = etat; rendre(); const b = $('#app .avis .btn, #app .t-donnees-mois .principal'); if (b) b.focus({ preventScroll: true }) }
+    if (quoi === 'annuler') { fin(null); const b = $('#app [data-importer="1"]'); if (b) b.focus({ preventScroll: true }); return }
+    const issue = quoi === 'confirmer' ? 'reussi' : { ok: 'reussi', format: 'format', mois: 'mois' }[S.issueImport]
+    if (issue === 'format') { fin('format'); return }
+    S.importPaie = 'analyse'; rendre(); setTimeout(() => { if (S.importPaie === 'analyse') fin(issue) }, 1200); return
+  }
   const ad = e.target.closest('[data-mois]:not([data-aller]),[data-grp],[data-songlet]:not([data-aller]),[data-niveau],[data-verif],[data-garde],[data-nouveau]')
   if (ad) {
     e.preventDefault(); const d = ad.dataset
-    if (d.mois) doux(() => { S.mois = +d.mois; rendre(); $(`.frise [data-mois="${S.mois}"]`).focus({ preventScroll: true }) })
+    if (d.mois) doux(() => { S.mois = +d.mois; S.importPaie = null; rendre(); $(`.frise [data-mois="${S.mois}"]`).focus({ preventScroll: true }) })
     else if (d.grp) doux(() => { S.fermes = S.fermes.includes(d.grp) ? S.fermes.filter((x) => x !== d.grp) : [...S.fermes, d.grp]; rendre(); $(`[data-grp="${d.grp}"]`).focus({ preventScroll: true }) })
     else if (d.songlet) doux(() => { S.songlet = d.songlet; rendre(); $(`[data-songlet="${S.songlet}"]`).focus({ preventScroll: true }) })
     else if (d.niveau) doux(() => { S.niveau = d.niveau; rendre(); $(`[data-niveau="${S.niveau}"]`).focus({ preventScroll: true }) })
