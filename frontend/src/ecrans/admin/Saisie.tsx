@@ -27,6 +27,7 @@ const ETAT: Record<EtatMois, Statut> = {
 }
 const A_VENIR: Statut = ['À venir']
 const A_REGLER: Statut = ['À régler']
+const EN_ATTENTE: Statut = ['En attente']
 const nomMois = (m: number) => MOIS[m - 1].toLowerCase()
 /** Paie reçue (intégrée ou en cours de contrôle) : le mois n'est plus « à venir ». */
 const PAIE_RECUE: EtatCase[] = ['ok', 'enc', 'ko', 'conf']
@@ -96,11 +97,18 @@ function lignePaie(e: EtatCase, venir: boolean, p: Periode, c: ContexteImport): 
     return { ...base, statut: ['En attente'], detail: `Lecture de « ${imp.nom} »…`, boutons: B('Lecture du fichier…', () => {}, false, true), aFaire: false }
   }
   if (imp?.etape === 'mois') {
+    // Mois affiché d'abord, en bouton principal, puis le mois lu dans le nom (maquette v2, question « mois »).
     const lire = imp.probleme.options.filter((o) => o.action === 'lire' && o.annee && o.mois)
+      .sort((a, b) => Number(b.annee === p.annee && b.mois === p.mois) - Number(a.annee === p.annee && a.mois === p.mois))
+    const autres = lire.filter((o) => o.annee !== p.annee || o.mois !== p.mois)
+    const lu = autres.length === 1 && lire.length === 2 ? autres[0] : null
+    const phrase = lu
+      ? `Le nom du fichier indique ${nomMois(lu.mois!)} ${lu.annee}. Est-ce la paie ${de(nomMois(p.mois))} ou ${de(nomMois(lu.mois!))} ?`
+      : imp.probleme.phrase
     return {
       ...base, statut: ['À régler'], detail: `« ${imp.fichier.name} » : mois à confirmer.`, aFaire: true,
       question: {
-        texte: `${imp.probleme.phrase} Rien n’est enregistré avant votre réponse.`,
+        texte: `${phrase} Rien n’est enregistré avant votre réponse.`,
         boutons: (
           <>
             {lire.map((o, i) => (
@@ -294,8 +302,10 @@ export default function Saisie() {
                 const m = don?.mois.find((x) => x.mois === i + 1)
                 const p = { annee, mois: i + 1 }
                 const x = impDe(p)
+                // Maquette mot() : question en cours → « À régler » ; fichier lu qui attend son contrôle → « En attente ».
                 const [t, g] = (x && x.etape !== 'lecture') || aRegler(historique, p) ? A_REGLER
-                  : venirDe(m, i + 1) ? A_VENIR : ETAT[m?.etat ?? 'aucune']
+                  : fichierCourant(historique, p)?.statut === 'en_attente' ? EN_ATTENTE
+                    : venirDe(m, i + 1) ? A_VENIR : ETAT[m?.etat ?? 'aucune']
                 return (
                   <div role="listitem" key={court}>
                     <button type="button" aria-current={i + 1 === mois ? 'date' : undefined} onClick={() => choisirMois(i + 1)}
