@@ -114,6 +114,10 @@ details.volet-fichiers { margin-top: 24px; border: 1px solid var(--rule); backgr
 details.volet-fichiers summary { padding: 12px 16px; font-weight: 600; color: var(--navy); cursor: pointer; }
 details.volet-fichiers summary:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
 details.volet-fichiers > div { padding: 0 16px 16px; }
+/* Choix de l'année (maquette : bouton .champ « Année : 2026 ») : liste native dans le même habillage. */
+.champ.choix-annee select { appearance: none; border: 0; padding: 0; background: transparent; font: inherit; font-weight: 600; color: var(--navy); cursor: pointer; }
+.champ.choix-annee:focus-within { outline: 2px solid var(--navy); outline-offset: 2px; }
+.champ.choix-annee select:focus { outline: none; }
 .legende-hach i { display: inline-block; width: 18px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1px solid var(--rule-strong); background: repeating-linear-gradient(135deg, var(--paper) 0 3px, var(--rule-strong) 3px 4px); }
 /* Feuille Données : défile dans son cadre ; en-tête figé en haut, identité de la ligne (année, mois, matricule, nom) figée à gauche */
 .defile.feuille { max-height: calc(100vh - 230px); overflow: auto; border-bottom: 1px solid var(--rule); }
