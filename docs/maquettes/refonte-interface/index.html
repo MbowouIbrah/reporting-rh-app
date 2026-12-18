@@ -814,6 +814,79 @@
   .mobile .budgets-3 { grid-template-columns: 1fr; }
   .synthese { max-width: 560px; }
   .synthese tbody th[scope="row"] { font-weight: 500; color: var(--navy); text-align: left; }
+  /* Contrôler la paie */
+  .bande-ctrl a { cursor: pointer; }
+  .bande-ctrl a[aria-current] { box-shadow: inset 0 -3px 0 var(--navy); }
+  .bande-ctrl .b-val { font-size: var(--fs-sm); }
+  .ctrl-aide { margin: -4px 0 12px; color: var(--muted); }
+  .ctrl-liste { list-style: none; margin: 0; padding: 0; border: 1px solid var(--rule); background: var(--paper); }
+  .ctrl-pt + .ctrl-pt { border-top: 1px solid var(--rule); }
+  .ctrl-ligne { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 14px; border: 0; background: none; color: var(--navy); font: inherit; text-align: left; cursor: pointer; }
+  .ctrl-ligne:hover { background: var(--surface-hover); }
+  .ctrl-ligne:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+  .ctrl-ligne .pastille { flex: none; width: 8px; height: 8px; }
+  .pastille.err { background: var(--error); }
+  .pastille.att { background: var(--warning); }
+  .ctrl-phrase { flex: 1; min-width: 0; }
+  .ctrl-lignes { flex: none; color: var(--muted); font-size: var(--fs-sm); }
+  .ctrl-ligne .chev { flex: none; color: var(--muted); transition: transform var(--dur-fast) var(--ease); }
+  .ctrl-ligne[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  .ctrl-pt.ouvert .ctrl-ligne { font-weight: 600; }
+  .ctrl-detail { padding: 4px 14px 14px 34px; }
+  .ctrl-detail > .btn.lien { margin: 4px 0 0; }
+  .t-extrait td.cause { outline: 2px solid var(--error); outline-offset: -2px; }
+  .t-extrait td.cause.vide { outline-style: dashed; }
+  .ctrl-hors { margin: 0 0 8px; }
+  .ctrl-detail .pied-actions { margin-top: 8px; }
+  .ctrl-pt.fait { background: var(--success-soft); }
+  .ctrl-fait { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 14px; color: var(--success); }
+  .ctrl-fait > span:nth-child(2) { flex: 1; }
+  .ctrl-coche { flex: none; width: 8px; font-weight: 600; }
+  .ctrl-vide { margin: 0; padding: 12px 14px; border: 1px solid var(--rule); background: var(--paper); }
+  .ctrl-suite { margin-top: 12px; }
+  /* Proposition du 18/12 : réponses en cartes de choix égales, champ dans la carte, portée en pied ; aperçu du résultat + Appliquer
+     sur une même ligne ; fin de groupe en carte « Groupe suivant » (langage de la carte KPI : filet marine, ombre, chevron). */
+  .ctrl-choix { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 12px; margin: 14px 0 0; padding: 0; border: 0; min-width: 0; }
+  .ctrl-choix legend { grid-column: 1 / -1; margin-bottom: 8px; padding: 0; color: var(--navy-2); font-size: var(--fs-sm); font-weight: 600; }
+  .choix { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px 14px; border: 1px solid var(--rule-strong); background: var(--paper); color: var(--navy); cursor: pointer; transition: border-color var(--duree-courte) var(--courbe-standard), box-shadow var(--duree-courte) var(--courbe-standard), background-color var(--duree-courte) var(--courbe-standard); }
+  .choix:hover { border-color: var(--navy-3); }
+  .choix.coche { border-color: var(--navy); background: var(--paper-2); box-shadow: inset 3px 0 0 var(--navy); }
+  .choix:has(input[type="radio"]:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .ch-tete { display: flex; align-items: flex-start; gap: 10px; font-weight: 600; line-height: 1.35; }
+  .ch-tete input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--navy); }
+  .choix { gap: 6px; padding: 10px 14px; }
+  .choix > .ch-portee { margin-left: 26px; }
+  .ch-champ { box-sizing: border-box; flex: 0 0 280px; width: 280px; min-height: 36px; padding: 0 10px; border: 1px solid var(--rule-strong); border-radius: 0; background-color: var(--paper); font: inherit; color: var(--navy); }
+  select.ch-champ { appearance: none; padding-right: 32px; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23131736' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+  .ch-champ:hover { border-color: var(--navy-3); }
+  .ch-champ:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+  .ch-champ::placeholder { color: var(--muted); }
+  .ch-portee { display: flex; align-items: center; gap: 8px; margin-top: auto; color: var(--muted); font-size: var(--fs-sm); }
+  .ch-portee::before { content: ''; flex: none; width: 6px; height: 6px; background: var(--rule-strong); }
+  .ch-portee.retenu::before { background: var(--navy); }
+  .ctrl-pied { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+  .ctrl-apercu { flex: 1 1 320px; margin: 0; color: var(--muted); }
+  .ctrl-apercu.pret { color: var(--navy); }
+  .ctrl-suivant { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 16px; border: 1px solid var(--rule); background: var(--paper); }
+  .cs-fait { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--success-soft); color: var(--success); }
+  .cs-coche { display: grid; place-items: center; flex: none; width: 28px; height: 28px; background: var(--success); color: #fff; font-weight: 600; }
+  .cs-fait b, .cs-aller .cs-nom { display: block; color: var(--navy); font-weight: 600; }
+  .cs-fait small, .cs-sur { display: block; color: var(--muted); font-size: var(--fs-sm); }
+  .cs-aller { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 12px 16px; border: 0; border-left: 1px solid var(--rule); background: var(--paper); color: var(--navy); font: inherit; text-align: left; cursor: pointer; transition: box-shadow var(--duree-courte) var(--courbe-standard), background-color var(--duree-courte) var(--courbe-standard); }
+  .cs-aller > :not(.cs-btn) { grid-column: 1; }
+  .cs-aller > .cs-btn { grid-column: 2; grid-row: 1 / span 3; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--navy); border-radius: 8px; font-weight: 600; }
+  .cs-aller .chevron { font-size: 18px; line-height: 1; transition: transform var(--duree-courte) var(--courbe-sortie); }
+  .cs-aller .cs-val { font-size: var(--fs-sm); }
+  .cs-aller:hover, .cs-aller:focus-visible { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--navy), 0 4px 12px rgba(19, 23, 54, .08); }
+  .cs-aller:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .cs-aller:hover .chevron, .cs-aller:focus-visible .chevron { transform: translateX(4px); transition: transform var(--duree-moyenne) var(--courbe-ressort); }
+  .cs-aller.fin { background: var(--red); color: #fff; }
+  .cs-aller.fin :is(.cs-nom, .cs-sur, .chevron) { color: #fff; }
+  .cs-aller.fin > .cs-btn { border-color: #fff; }
+  .cs-aller.fin:hover, .cs-aller.fin:focus-visible { background: var(--red-deep); }
+  @media (max-width: 760px) { .ctrl-choix, .ctrl-suivant { grid-template-columns: 1fr; } .cs-aller { border-left: 0; border-top: 1px solid var(--rule); } }
+  @media (prefers-reduced-motion: reduce) { .choix, .cs-aller, .cs-aller .chevron { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .ctrl-ligne .chev { transition: none; } }
   details.volet-fichiers { margin-top: 24px; border: 1px solid var(--rule); background: var(--paper); }
   details.volet-fichiers summary { padding: 12px 16px; font-weight: 600; color: var(--navy); cursor: pointer; }
   details.volet-fichiers summary:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
@@ -1205,6 +1278,7 @@
     <label><input type="radio" name="ecran" value="saisie">Renseigner des données</label>
     <label><input type="radio" name="ecran" value="saisieDonnees">Saisie des données</label>
     <label><input type="radio" name="ecran" value="budgets">Budgets</label>
+    <label><input type="radio" name="ecran" value="controle">Contrôler la paie</label>
     <label><input type="radio" name="ecran" value="donnees">Données</label>
     <label><input type="radio" name="ecran" value="employes">Employés</label>
     <label><input type="radio" name="ecran" value="sites">Sites</label>
@@ -1291,6 +1365,11 @@
     <label><input type="radio" name="paieRecue" value="aucun">Aucun fichier reçu</label>
     <label><input type="radio" name="paieRecue" value="second">Second fichier arrivé par le dossier</label>
   </fieldset>
+  <fieldset><legend>Contrôle de la paie</legend>
+    <label><input type="radio" name="ctrlPoints" value="normal" checked>Anomalies et points à vérifier</label>
+    <label><input type="radio" name="ctrlPoints" value="beaucoup">Beaucoup de points (40 valeurs inconnues)</label>
+    <label><input type="radio" name="ctrlPoints" value="aucun">Aucune anomalie</label>
+  </fieldset>
   <fieldset><legend>Import de la paie : fichier choisi</legend>
     <label><input type="radio" name="fichierSimule" value="non" checked>Vrai sélecteur de fichier</label>
     <label><input type="radio" name="fichierSimule" value="sansMois">Simulé : nom sans mois</label>
@@ -1363,7 +1442,7 @@
 
 <script src="rc/graphes.js"></script>
 <script>
-const S = { groupe: 'ensemble', pop: null, ecran: 'budget', largeur: 'bureau', fond: 'uni', barre: 'proposee', onglets: 'charge', etat: 'donnees', menu: false, filtres: false, replie: true, onglet: 'ms', choisi: null, nb: '8', nbF: '9', manque: 'non', periode: 'mois', paie: 'mars', nbRep: '4', lignesRep: 'normal', axe: 'site', ouvert: [], page: 0, parPage: '10', cherche: '', nominatif: 'oui', employe: 'tous', mode: 'montants', brut: false, hors: true, droitOrdre: 'oui', marge: 'oui', ordreRub: null, horsRub: null, exporte: false, choix: [], donneesG: [], comparer: 'non', lecture: 'non', mois: 2, songlet: 'resultats', niveau: 'site', verif: false, fermes: [], moisDonnees: null, dossier: 'oui', paieRecue: 'selon', fichierSimule: 'non', imps: {}, avisPaie: null, pre: null, profil: 'admin' }
+const S = { groupe: 'ensemble', pop: null, ecran: 'budget', largeur: 'bureau', fond: 'uni', barre: 'proposee', onglets: 'charge', etat: 'donnees', menu: false, filtres: false, replie: true, onglet: 'ms', choisi: null, nb: '8', nbF: '9', manque: 'non', periode: 'mois', paie: 'mars', nbRep: '4', lignesRep: 'normal', axe: 'site', ouvert: [], page: 0, parPage: '10', cherche: '', nominatif: 'oui', employe: 'tous', mode: 'montants', brut: false, hors: true, droitOrdre: 'oui', marge: 'oui', ordreRub: null, horsRub: null, exporte: false, choix: [], donneesG: [], comparer: 'non', lecture: 'non', mois: 2, songlet: 'resultats', niveau: 'site', verif: false, fermes: [], moisDonnees: null, dossier: 'oui', paieRecue: 'selon', fichierSimule: 'non', imps: {}, avisPaie: null, pre: null, profil: 'admin', ctrlPoints: 'normal', ctrl: null, publie: {}, pubQ: null }
 const $ = (s, r = document) => r.querySelector(s)
 
 const NAV = [
@@ -2274,7 +2353,7 @@ E.axe = () => {
 
 /* ---------- Administration (revue complète, étude §18) ---------- */
 // Écrans d'administration : sous-pages à la puce « ‹ Administration », un seul modèle de liste (listeAdmin) et de fiche (ficheAdmin).
-const ADMIN = ['admin', 'saisie', 'saisieDonnees', 'budgets', 'donnees', 'employes', 'sites', 'services', 'postes', 'rubriques', 'correspondance', 'utilisateurs']
+const ADMIN = ['admin', 'saisie', 'saisieDonnees', 'budgets', 'controle', 'donnees', 'employes', 'sites', 'services', 'postes', 'rubriques', 'correspondance', 'utilisateurs']
 const lecture = () => S.lecture === 'oui'
 const MOIS_A = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 const MOIS_C = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.']
@@ -2285,7 +2364,7 @@ const VALIDE_LE = ['12 févr. 2026', '11 mars 2026']
 // Statuts (§18.4 règle 7) : même mot = même couleur, partout.
 const STATUTS = {
   ok: ['Actif', 'Validé', 'Intégrée', 'Renseigné', 'Additionnée', 'Présent'],
-  att: ['Manquante', 'À régler', 'Incomplet', 'En partie', 'À renseigner', 'À classer', 'À traiter', 'Jamais remplie'],
+  att: ['Manquante', 'À régler', 'À publier', 'Incomplet', 'En partie', 'À renseigner', 'À classer', 'À traiter', 'Jamais remplie'],
   neutre: ['Remplacé', 'En attente', 'Ignorée', 'À venir', 'Pas encore payé', 'Parti'],
   err: ['Inactif', 'À corriger', 'Non lu'],
 }
@@ -2425,32 +2504,38 @@ E.admin = () => {
 
 /* Renseigner des données : année, frise des 12 mois, données du mois (Paie / Pilotage / Budgets), fichiers reçus. */
 E.saisie = () => {
-  const m = S.mois, e = ETAT_MOIS[m], nomM = `${MOIS_A[m]} 2026`
+  const etatM = (i) => (S.publie[i] ? 'r' + ETAT_MOIS[i].slice(1) : ETAT_MOIS[i])
+  const n = compteCtrl(), sansAno = S.ctrlPoints === 'aucun', aPublier = sansAno || !n.bloq
+  const m = S.mois, e = etatM(m), nomM = `${MOIS_A[m]} 2026`
   // Import de la paie v2 : un geste (bouton ou fichier glissé), lecture, puis une question seulement si nécessaire.
   // S.imps[mois] = { etape: lecture | mois | remplacer | lu | ecarte, nom, autre (mois lu dans le nom), remplace, dossier }
   const st = (i) => {
     const x = S.imps[i]; if (x) return x
     return S.paieRecue === 'second' && i === m && ETAT_MOIS[i][0] !== 'v' ? { etape: 'remplacer', nom: `BrutFinal${String(i + 1).padStart(2, '0')}26.csv`, dossier: true } : null
   }
-  const mot = (i) => { const x = st(i); return x && /mois|remplacer/.test(x.etape) ? 'À régler' : x && x.etape === 'lu' ? 'En attente' : etatDuMois(ETAT_MOIS[i]) }
+  const mot = (i) => { const x = st(i); return x && /mois|remplacer/.test(x.etape) ? 'À régler' : !S.publie[i] && aPublier && ((x && x.etape === 'lu') || ETAT_MOIS[i][0] === 'a') ? 'À publier' : x && x.etape === 'lu' && !S.publie[i] ? 'En attente' : etatDuMois(etatM(i)) }
   const frise = `<div class="frise" role="list" aria-label="Mois de 2026">${ETAT_MOIS.map((x, i) => `<div role="listitem"><button type="button" data-mois="${i}"${i === m ? ' aria-current="date"' : ''}><b>${MOIS_C[i]}</b>${txtStatut(mot(i))}</button></div>`).join('')}</div>`
   const mm = String(m + 1).padStart(2, '0'), norme = `BrutFinal${mm}26.csv`, x = st(m), imp = x && x.etape !== 'ecarte' ? x : null
   const absent = e[0] === 'v' || S.paieRecue === 'aucun'
   const actuel = e[0] === 'r' ? `${norme}, intégré le 5 du mois suivant` : `${norme}, reçu par le dossier de paie le 4 déc. 2026, pas encore contrôlé`
-  const resume = (nb) => `412 salariés · <span class="t-err">${nb} anomalies à corriger</span> · 5 points à vérifier`
+  const resume = () => (sansAno ? '412 salariés · aucune anomalie' : `412 salariés · ${n.bloq ? `<span class="t-err">${pl(n.bloq, 'anomalie')} à corriger</span>` : 'plus rien ne bloque'}${n.verif ? ` · ${pl(n.verif, 'point')} à vérifier` : ''}`)
   const B = (lib, attrs, principal) => `<button type="button" class="btn compact${principal ? ' principal' : ''}"${attrs}>${lib}</button>`
-  const ctrl = B('Contrôler la paie', ' data-maquette="Dans l’appli : écran « Contrôler la paie » (étape 9a-3) : anomalies, corrections, intégration."', true)
+  const ctrl = sansAno ? '' : B(aPublier ? 'Revoir le contrôle' : 'Contrôler la paie', ' data-aller="controle"', !aPublier) + ' '
+  const publier = aPublier ? B('Publier la paie', ' data-publier="demander"', true) + ' ' : ''
+  const questionPub = S.pubQ === m ? [`Publier la paie ${de(MOIS_A[m])} 2026 ? Elle devient visible par tous les utilisateurs, et un e-mail part aux 9 abonnés des notifications.`, B('Publier la paie', ' data-publier="oui"', true) + B('Pas maintenant', ' data-publier="non"')] : null
+  const etatAtt = aPublier ? 'À publier' : 'En attente', apresCtrl = aPublier && !sansAno ? ' · contrôlé' : ''
   let paie
-  if (imp && imp.etape === 'lecture') paie = ['En attente', `Lecture de « ${esc(imp.nom)} »…`, '<button type="button" class="btn compact" disabled>Lecture du fichier…</button>']
+  if (S.publie[m]) paie = ['Intégrée', `${norme}, publié par vous le 18 déc. 2026 : visible par tous.`, B('Remplacer le fichier', ' data-importer="choisir"')]
+  else if (imp && imp.etape === 'lecture') paie = ['En attente', `Lecture de « ${esc(imp.nom)} »…`, '<button type="button" class="btn compact" disabled>Lecture du fichier…</button>']
   else if (imp && imp.etape === 'mois') paie = ['À régler', `« ${esc(imp.nom)} » : mois à confirmer.`, '',
     [`Le nom du fichier indique ${MOIS_A[imp.autre]} 2026. Est-ce la paie ${de(MOIS_A[m])} ou ${de(MOIS_A[imp.autre])} ? Rien n’est enregistré avant votre réponse.`,
       B(`Paie ${de(MOIS_A[m])}`, ' data-importer="ce-mois"', true) + B(`Paie ${de(MOIS_A[imp.autre])}`, ' data-importer="autre-mois"') + B('Annuler', ' data-importer="annuler"')]]
-  else if (imp && imp.etape === 'remplacer') paie = ['À régler', `${imp.dossier ? `Second fichier reçu par le dossier le 18 déc. 2026 (« ${esc(imp.nom)} »)` : `« ${esc(imp.nom)} » lu`} · ${resume(3)}.`, '',
+  else if (imp && imp.etape === 'remplacer') paie = ['À régler', `${imp.dossier ? `Second fichier reçu par le dossier le 18 déc. 2026 (« ${esc(imp.nom)} »)` : `« ${esc(imp.nom)} » lu`} · ${resume()}.`, '',
     [`${MOIS_A[m][0].toUpperCase() + MOIS_A[m].slice(1)} a déjà un fichier : ${actuel}. Remplacer par le nouveau ? L’actuel reste ${e[0] === 'r' ? 'publié' : 'en place'} jusqu’au contrôle du nouveau.`,
       B('Remplacer', ' data-importer="remplacer"', true) + B('Garder l’actuel', ' data-importer="garder"')]]
-  else if (imp && imp.etape === 'lu') paie = ['En attente', `${norme} (importé : « ${esc(imp.nom)} ») · ${resume(3)}${imp.remplace ? '. Remplacera le fichier actuel une fois contrôlé' : ''}.`, ctrl + ' ' + B('Annuler cet import', ' data-importer="annuler"')]
+  else if (imp && imp.etape === 'lu') paie = [etatAtt, `${norme} (importé : « ${esc(imp.nom)} ») · ${resume()}${apresCtrl}${imp.remplace ? '. Remplacera le fichier actuel une fois publié' : ''}.`, publier + ctrl + B('Annuler cet import', ' data-importer="annuler"'), questionPub]
   else if (absent) paie = [e[0] === 'v' ? 'À venir' : 'Manquante', e[0] === 'v' ? 'Aucun fichier pour l’instant : il arrivera par le dossier de paie, ou importez-le vous-même.' : 'Aucun fichier reçu pour ce mois : importez-le, ou déposez-le dans le dossier de paie.', B('Importer le fichier de paie', ' data-importer="choisir"', e[0] !== 'v')]
-  else if (e[0] === 'a') paie = ['En attente', `${norme} reçu par le dossier de paie le 4 déc. 2026 · ${resume(2)}.`, ctrl + ' ' + B('Remplacer le fichier', ' data-importer="choisir"')]
+  else if (e[0] === 'a') paie = [etatAtt, `${norme} reçu par le dossier de paie le 4 déc. 2026 · ${resume()}${apresCtrl}.`, publier + ctrl + B('Remplacer le fichier', ' data-importer="choisir"'), questionPub]
   else paie = ['Intégrée', `${norme}, importé par A. Ndiaye le 5 du mois suivant.`, B('Remplacer le fichier', ' data-importer="choisir"')]
   if (lecture()) paie[2] = ''
   const paieFait = !absent || (imp && imp.etape === 'lu')
@@ -2459,7 +2544,7 @@ E.saisie = () => {
   const pil = [['Résultats financiers', e[1], det(e[1], 2), 'Saisir les résultats financiers', 'resultats'], ['Résultats d’activité', e[2], det(e[2], 3), 'Saisir les résultats d’activité', 'resultats'],
     ['Objectifs financiers', e[3], det(e[3], 2), 'Saisir les objectifs financiers', 'objectifs'], ['Objectifs d’activité', e[4], det(e[4], 3), 'Saisir les objectifs d’activité', 'objectifs']]
   const fait = [absent && !paieFait ? 'm' : e[0], e[1], e[2], e[3], e[4], e[5]].filter((y) => y === 'r').length
-  const paieAFaire = imp ? imp.etape !== 'lecture' : e[0] === 'a' || (absent && e[0] !== 'v')
+  const paieAFaire = S.publie[m] ? false : imp ? !/lecture|publie/.test(imp.etape) : e[0] === 'a' || (absent && e[0] !== 'v')
   const premier = paieAFaire ? 'paie' : pil.find((p) => p[1] !== 'r' && p[1] !== 'v') ? pil.find((p) => p[1] !== 'r' && p[1] !== 'v')[0] : e[5] !== 'r' && e[5] !== 'v' ? 'Budgets' : null
   const bouton = (lib, cle, attrs) => (lecture() ? '' : `<button type="button" class="btn compact${premier === cle ? ' principal' : ''}"${attrs}>${lib}</button>`)
   const tr = (lib, s, d, act) => `<tr><td>${lib}</td><td>${badge(s)}</td><td class="t-neutre">${d}</td><td class="act">${act}</td></tr>`
@@ -2470,8 +2555,8 @@ E.saisie = () => {
   // Historique : dossier de paie et imports manuels ; nom enregistré, nom d'origine, arrivée ; chaque original téléchargeable.
   const parDossier = S.dossier !== 'non', Maj = (s) => s[0].toUpperCase() + s.slice(1)
   const fichiers = [
-    ...Object.entries(S.imps).filter(([, y]) => y.etape === 'lu').map(([i, y]) => [`BrutFinal${String(+i + 1).padStart(2, '0')}26.csv`, y.nom, 'Import par vous', '18 déc. 2026', Maj(`${MOIS_A[i]} 2026`), 'En attente']),
-    ...(parDossier ? [['BrutFinal1126.csv', 'BrutFinal1126.csv', 'Dossier de paie', '4 déc. 2026', 'Novembre 2026', 'En attente']] : []),
+    ...Object.entries(S.imps).filter(([, y]) => /lu|publie/.test(y.etape)).map(([i, y]) => [`BrutFinal${String(+i + 1).padStart(2, '0')}26.csv`, y.nom, 'Import par vous', '18 déc. 2026', Maj(`${MOIS_A[i]} 2026`), y.etape === 'publie' ? 'Intégrée' : 'En attente']),
+    ...(parDossier ? [['BrutFinal1126.csv', 'BrutFinal1126.csv', 'Dossier de paie', '4 déc. 2026', 'Novembre 2026', S.publie[10] && !S.imps[10] ? 'Intégrée' : 'En attente']] : []),
     ['BrutFinal1026.csv', 'paie octobre corrigée.csv', 'Import par A. Ndiaye', '5 nov. 2026', 'Octobre 2026', 'Intégrée'],
     ...(parDossier ? [['BrutFinal1026.csv', 'BrutFinal1026.csv', 'Dossier de paie', '3 nov. 2026', 'Octobre 2026', 'Remplacé'], ['BrutFinal0926.csv', 'BrutFinal0926.csv', 'Dossier de paie', '6 oct. 2026', 'Septembre 2026', 'Intégrée']] : [])]
   const volet = `<details class="volet-fichiers"${S.volet ? ' open' : ''}><summary>Historique des fichiers de paie (${fichiers.length})</summary><div>
@@ -2536,6 +2621,184 @@ E.budgets = () => {
     <div class="pied-actions"><button type="button" class="btn compact" data-verif="0">Revenir à la saisie</button><button type="button" class="btn principal compact">Enregistrer 15 budgets</button></div>`
   return enteteAdmin({ nom: `Budgets : ${MOIS_A[m]} 2026`, parent: ['saisie', 'Renseigner des données', 'titre-saisie'], sous: 'Budget du mois par type de charge, par service et par site.' }) + `<main class="page">` + contenu(S.verif && !lecture() ? verif : saisie, 8) + `</main>`
 }
+
+/* Contrôler la paie (étape 9a-3) : choix B de docs/etude-controle-paie-v2.md porté dans la refonte. Bande des groupes
+   (pas de colonne latérale), un seul état de la paie en haut, une ligne par point, un seul point ouvert ; « Appliquer »
+   règle le point sur place (ligne verte + « Annuler ») et ouvre le suivant. Seules les anomalies bloquent ; les points à
+   vérifier peuvent rester. La publication se fait sur « Renseigner des données » (décision du 18/12). */
+const NOMS_P = ['Ivaha Fabrice', 'Wamba Amina', 'Zang Jules', 'Abena Inès', 'Fouda Paul', 'Ngo Bassa Ruth', 'Tchami Eric', 'Mballa Claire']
+const SITES_P = ['Douala', 'Yaoundé', 'Bertoua', 'Ngaoundéré', 'Garoua'], SERVICES_P = ['Commerce VN', 'Commerce pièces', 'SAV PL', 'Administration']
+const EMPLOIS_P = ['Commercial', 'Magasinier cariste', 'Mécanicien PL', 'Conseiller client', 'Chauffeur', 'Gestionnaire stock', 'Technicien froid', 'Agent de quai']
+const COLS_P = [['n', 'Ligne'], ['mat', 'Matricule'], ['nom', 'Nom'], ['emploi', 'Emploi'], ['act', 'Activité'], ['site', 'Site'], ['service', 'Service'], ['brut', 'Brut']]
+const RETENU = 'Retenu pour les prochains mois', CE_FICHIER = 'Pour ce fichier seulement'
+const ligneP = (n, k, champs = {}) => ({ n, mat: 'EMP0' + String(10 + k).padStart(2, '0'), nom: NOMS_P[k % NOMS_P.length], emploi: 'Vendeur', act: 'Front office',
+  site: SITES_P[k % SITES_P.length], service: SERVICES_P[k % SERVICES_P.length], brut: (420000 + k * 13750).toLocaleString('fr-FR'), ...champs })
+const RETIRER = (quoi) => ({ id: 'ret', lib: 'Retirer ces lignes de l’import', note: 'Elles ne seront pas intégrées', fait: () => `Les lignes ${quoi} seront retirées de l’import.` })
+function inconnus(n) {
+  return Array.from({ length: n }, (_, i) => {
+    const k = i >> 1, suff = (k ? ' ' + (k + 1) : ''), lignes = Array.from({ length: 1 + (i * 7) % 3 }, (_, j) => 40 + i * 3 + j)
+    if (i % 2 === 0) {
+      const e = EMPLOIS_P[k % EMPLOIS_P.length] + (k >= EMPLOIS_P.length ? ' ' + (Math.floor(k / EMPLOIS_P.length) + 1) : '')
+      return { id: 'v' + i, bloq: true, col: 'act', phrase: `L’emploi « ${e} » n’a pas d’activité.`, lignes: lignes.map((l, j) => ligneP(l, i + j, { emploi: e, act: '' })), sols: [
+        { id: 'act', lib: 'Lui donner l’activité', liste: ['Front office', 'Back office'], note: RETENU, fait: (v) => `L’emploi « ${e} » sera classé en ${v}.` },
+        { id: 'rem', lib: 'Le remplacer par l’emploi', liste: ['Vendeur', 'Magasinier', 'Mécanicien', 'Comptable'], note: CE_FICHIER, fait: (v) => `« ${e} » sera remplacé par « ${v} » dans ce fichier.` },
+        RETIRER(`de l’emploi « ${e} »`)] }
+    }
+    const s = 'Kribi' + suff
+    return { id: 'v' + i, bloq: true, col: 'site', phrase: `Le site « ${s} » n’existe pas encore dans l’application.`, lignes: lignes.map((l, j) => ligneP(l, i + j, { site: s })), sols: [
+      { id: 'cre', lib: 'Créer ce site, de type', liste: ['Agence', 'Atelier', 'Siège'], note: RETENU, fait: (v) => `Le site « ${s} » sera créé (${v.toLowerCase()}).` },
+      { id: 'rat', lib: 'C’est le même site que', liste: SITES_P, note: RETENU, fait: (v) => `« ${s} » sera lu comme le site « ${v} ».` },
+      RETIRER(`du site « ${s} »`)] }
+  })
+}
+let GRP_P = null
+function groupesCtrl() {
+  if (GRP_P && GRP_P.taille === S.ctrlPoints) return GRP_P.g
+  const aucun = S.ctrlPoints === 'aucun', corriger = (champ, lib) => ({ id: 'cor', lib, saisie: champ, note: CE_FICHIER, fait: (v) => `Le brut sera ${v} FCFA dans ce fichier.` })
+  const g = [
+    { id: 'erreurs', nom: 'Données manquantes ou illisibles', aide: 'Ces lignes ne peuvent pas être intégrées telles quelles.', points: aucun ? [] : [
+      { id: 'e1', bloq: true, col: 'brut', phrase: 'Le brut « 4l2 000 » n’est pas un nombre.', lignes: [ligneP(57, 2, { brut: '4l2 000' })], sols: [
+        corriger('Brut', 'Le corriger :'), { id: 'ret', lib: 'Retirer cette ligne de l’import', note: 'Elle ne sera pas intégrée', fait: () => 'La ligne 57 sera retirée de l’import.' }] }] },
+    { id: 'identite', nom: 'Identification des salariés', aide: 'Vérifiez les salariés que le fichier écrit autrement que le registre du personnel.', points: aucun ? [] : [
+      { id: 'i1', bloq: false, col: 'nom', phrase: '« Ngo Basa Ruth » (EMP015) s’écrit « Ngo Bassa Ruth » dans le registre du personnel.', lignes: [ligneP(88, 5, { nom: 'Ngo Basa Ruth', mat: 'EMP015' })], sols: [
+        { id: 'meme', lib: 'C’est la même personne : garder le nom du registre', note: RETENU, fait: () => '« Ngo Basa Ruth » sera lue comme Ngo Bassa Ruth (EMP015).' },
+        { id: 'autre', lib: 'C’est une autre personne : l’ajouter comme nouveau salarié', note: RETENU, fait: () => '« Ngo Basa Ruth » sera ajoutée comme nouveau salarié.' }] }] },
+    { id: 'mouvements', nom: 'Mouvements du personnel', aide: 'Vérifiez les arrivées, départs et changements depuis le mois dernier.', points: aucun ? [] : [
+      { id: 'm1', bloq: false, col: 'service', phrase: 'Abena Inès passe du service Commerce VN au service Commerce pièces.', lignes: [ligneP(11, 3, { service: 'Commerce pièces' })], sols: [
+        { id: 'ok', lib: 'Confirmer ce changement à partir de novembre 2026', note: RETENU, fait: () => 'Le changement de service d’Abena Inès est confirmé.' },
+        { id: 'non', lib: 'C’est une erreur : garder le service Commerce VN', note: CE_FICHIER, fait: () => 'Abena Inès reste au service Commerce VN dans ce fichier.' }] },
+      { id: 'm2', bloq: false, phrase: 'Fouda Paul (EMP014) était payé en octobre et n’est plus dans le fichier.', lignes: [],
+        hors: 'Aucune ligne dans ce fichier. Dernière paie : octobre 2026, Douala, Commerce VN, brut 475 000.', sols: [
+        { id: 'parti', lib: 'Il a quitté l’entreprise fin octobre 2026', note: RETENU, fait: () => 'Fouda Paul sera compté parti fin octobre 2026.' },
+        { id: 'oubli', lib: 'C’est un oubli du fichier : le signaler', note: 'Noté dans le rapport du contrôle', fait: () => 'L’oubli de Fouda Paul sera signalé dans le rapport du contrôle.' }] }] },
+    { id: 'referentiels', nom: 'Valeurs inconnues de l’application', aide: 'Dites quoi faire des emplois et des sites que l’application ne connaît pas encore.', points: aucun ? [] : inconnus(S.ctrlPoints === 'beaucoup' ? 40 : 2) },
+    { id: 'montants', nom: 'Contrôles de cohérence des montants', aide: 'Vérifiez ces montants inhabituels : ils ne bloquent pas la publication.', points: aucun ? [] : [
+      { id: 'c1', bloq: false, col: 'brut', phrase: 'Le brut de Zang Jules est 3 fois celui d’octobre (1 260 000 contre 420 000).', lignes: [ligneP(23, 2, { brut: '1 260 000' })], sols: [
+        { id: 'juste', lib: 'Le montant est juste', note: '', fait: () => 'Le brut de Zang Jules est confirmé.' }, corriger('Brut', 'Le corriger :')] },
+      { id: 'c2', bloq: false, col: 'brut', phrase: 'Le brut de Tchami Eric est à zéro alors qu’il est présent tout le mois.', lignes: [ligneP(131, 6, { brut: '0' })], sols: [
+        { id: 'juste', lib: 'Le montant est juste', note: '', fait: () => 'Le brut à zéro de Tchami Eric est confirmé.' }, corriger('Brut', 'Le corriger :')] }] },
+    { id: 'auto', nom: 'Corrections automatiques appliquées', aide: 'Rien à faire. Refusez une correction pour traiter ses cas vous-même.', auto: [
+      ['Montants écrits avec des espaces', '1 250 000 lu 1250000', 12], ['Matricules en minuscules', 'emp023 lu EMP023', 3], ['Espaces en trop dans les noms', '« Wamba  Amina » lu « Wamba Amina »', 5]], points: [] },
+  ]
+  GRP_P = { taille: S.ctrlPoints, g }
+  return g
+}
+function ctrlEtat() {
+  if (!S.ctrl || S.ctrl.taille !== S.ctrlPoints) {
+    const g = groupesCtrl(), p = g.find((x) => x.points.some((y) => y.bloq)) || g.find((x) => x.points.length) || g[0]
+    S.ctrl = { taille: S.ctrlPoints, g: p.id, ouvert: p.points[0] ? p.points[0].id : null, faits: {}, sel: {} }
+  }
+  return S.ctrl
+}
+function compteCtrl() {
+  const c = ctrlEtat(), pts = groupesCtrl().flatMap((g) => g.points), reste = pts.filter((p) => !c.faits[p.id])
+  return { bloq: reste.filter((p) => p.bloq).length, verif: reste.filter((p) => !p.bloq).length, faits: pts.length - reste.length, total: pts.length }
+}
+const pl = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`
+const libLignes = (p) => (!p.lignes.length ? 'Absent du fichier' : p.lignes.length === 1 ? `Ligne ${p.lignes[0].n}`
+  : p.lignes.length <= 3 ? `Lignes ${p.lignes.map((r) => r.n).join(', ')}` : `Lignes ${p.lignes[0].n}, ${p.lignes[1].n} et ${p.lignes.length - 2} autres`)
+const pretCtrl = (p, sel) => { const o = sel && p.sols.find((x) => x.id === sel.o); return !!o && (!(o.liste || o.saisie) || !!(sel.v && String(sel.v).trim())) }
+const apercuCtrl = (p, sel) => pretCtrl(p, sel) ? `<b>Résultat :</b> ${p.sols.find((o) => o.id === sel.o).fait(sel.v)}` : 'Choisissez une réponse : le résultat s’affiche ici avant d’appliquer.'
+function choixCtrl(p, sel) { // proposition du 18/12 : cartes de choix de même largeur, champ dans la carte, portée en pied
+  const lib = (o) => o.lib.replace(/\s*:\s*$/, '')
+  const cartes = p.sols.map((o) => {
+    const coche = sel.o === o.id, portee = o.note ? `<span class="ch-portee${o.note === RETENU ? ' retenu' : ''}">${o.note}</span>` : ''
+    return `<label class="choix${coche ? ' coche' : ''}"><span class="ch-tete"><input type="radio" name="sol-${p.id}" value="${o.id}" data-sol="${p.id}"${coche ? ' checked' : ''}><span>${lib(o)}</span></span>${portee}</label>`
+  }).join('')
+  const o = p.sols.find((x) => x.id === sel.o), val = sel.v || ''
+  const champ = !o ? '' : o.liste ? `<select class="ch-champ" data-val="${p.id}|${o.id}" aria-label="${lib(o)}"><option value="">${lib(o)}…</option>${o.liste.map((v) => `<option${v === val ? ' selected' : ''}>${v}</option>`).join('')}</select>`
+    : o.saisie ? `<input class="ch-champ" inputmode="decimal" placeholder="Nouveau montant (FCFA)" data-val="${p.id}|${o.id}" aria-label="${o.saisie}" value="${esc(val)}">` : ''
+  return `<fieldset class="ctrl-choix" style="--n: ${p.sols.length}"><legend>Que faire ?</legend>${cartes}</fieldset>
+    <div class="ctrl-pied">${champ}<p class="ctrl-apercu${pretCtrl(p, sel) ? ' pret' : ''}" data-apercu="${p.id}" aria-live="polite">${apercuCtrl(p, sel)}</p><button type="button" class="btn principal" data-appliquer="${p.id}"${pretCtrl(p, sel) ? '' : ' disabled'}>Appliquer</button></div>`
+}
+function pointCtrl(p, c) {
+  if (c.faits[p.id]) return `<li class="ctrl-pt fait"><div class="ctrl-fait"><span class="ctrl-coche" aria-hidden="true">✓</span><span>${c.faits[p.id]}</span>${lecture() ? '' : `<button type="button" class="btn lien compact" data-annuler-pt="${p.id}">Annuler</button>`}</div></li>`
+  const ouvert = c.ouvert === p.id, sel = c.sel[p.id] || {}
+  const tete = `<button type="button" class="ctrl-ligne" data-pt="${p.id}" aria-expanded="${ouvert}"><span class="pastille ${p.bloq ? 'err' : 'att'}" aria-hidden="true"></span><span class="sr-only">${p.bloq ? 'À corriger' : 'À vérifier'} : </span><span class="ctrl-phrase">${p.phrase}</span><span class="ctrl-lignes">${libLignes(p)}</span><span class="chev" aria-hidden="true">›</span></button>`
+  if (!ouvert) return `<li class="ctrl-pt">${tete}</li>`
+  const extrait = p.lignes.length ? `<div class="defile"><table class="dense t-admin t-extrait"><thead><tr>${COLS_P.map(([k, l]) => `<th${k === 'brut' ? ' class="n"' : ''}>${l}</th>`).join('')}</tr></thead>
+    <tbody>${p.lignes.map((r) => `<tr>${COLS_P.map(([k]) => `<td class="${k === 'brut' ? 'n' : ''}${k === p.col ? (r[k] === '' ? ' cause vide' : ' cause') : ''}">${r[k] === '' ? '<span class="sr-only">vide</span>' : esc(r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <button type="button" class="btn lien compact" data-maquette="Dans l’appli : la ligne du fichier avec toutes ses colonnes.">Voir toutes les colonnes</button>` : `<p class="t-neutre ctrl-hors">${p.hors}</p>`
+  return `<li class="ctrl-pt ouvert">${tete}<div class="ctrl-detail">${extrait}${lecture() ? '' : choixCtrl(p, sel)}</div></li>`
+}
+E.controle = () => {
+  const m = S.mois, c = ctrlEtat(), G = groupesCtrl(), n = compteCtrl(), g = G.find((x) => x.id === c.g) || G[0]
+  const reste = (x) => x.points.filter((p) => !c.faits[p.id])
+  const val = (x) => {
+    if (x.auto) return `<span class="t-neutre">${pl(x.auto.length, 'correction')}</span>`
+    const r = reste(x), b = r.filter((p) => p.bloq).length
+    return !x.points.length ? '<span class="t-neutre">Rien à signaler</span>' : !r.length ? '<span class="t-ok">✓ Réglé</span>'
+      : b ? `<span class="t-err">${b} à corriger</span>` : `<span class="t-att">${r.length} à vérifier</span>`
+  }
+  const bandeG = `<nav class="bande bande-ctrl" aria-label="Groupes à contrôler" style="--nb: ${G.length}">${G.map((x) => `<a href="#" data-cg="${x.id}"${x.id === g.id ? ' aria-current="page"' : ''}><span class="b-nom">${x.nom}</span><span class="b-val">${val(x)}</span></a>`).join('')}</nav>`
+  const retour = `<button type="button" class="btn principal compact" data-aller="saisie">Revenir pour publier</button>`
+  const etat = lecture() ? `<p class="avis info" role="status"><span>Consultation seule : ${n.bloq ? `${pl(n.bloq, 'anomalie')} à corriger, ` : ''}${pl(n.verif, 'point')} à vérifier.</span></p>`
+    : n.bloq ? `<p class="avis" role="status"><span><b>Paie bloquée</b> : encore ${pl(n.bloq, 'anomalie')} à corriger${n.verif ? `, et ${pl(n.verif, 'point')} à vérifier` : ''}. Rien n’est publié avant la fin du contrôle.</span></p>`
+    : `<p class="avis info" role="status"><span><b>Plus rien ne bloque</b> la paie ${de(MOIS_A[m])}${n.verif ? ` : ${pl(n.verif, 'point')} à vérifier ne ${n.verif > 1 ? 'bloquent' : 'bloque'} pas la publication` : ''}. Revenez sur « Renseigner des données » pour la publier.</span>${retour}</p>`
+  const r = reste(g), suivant = G.slice(G.indexOf(g) + 1).concat(G.slice(0, G.indexOf(g))).find((x) => reste(x).length)
+  const compte = g.auto ? '' : !g.points.length ? '' : r.length ? `<small>${r.length} à régler sur ${g.points.length}</small>` : '<small class="t-ok">✓ Tout est réglé</small>'
+  const corps = g.auto ? `<div class="defile"><table class="dense t-admin"><thead><tr><th>Correction</th><th>Exemple</th><th class="n">Lignes</th><th class="act"><span class="sr-only">Action</span></th></tr></thead>
+      <tbody>${g.auto.map(([l, ex, nb]) => `<tr><td>${l}</td><td class="t-neutre">${ex}</td><td class="n">${nb}</td><td class="act">${lecture() ? '' : '<button type="button" class="btn compact" data-maquette="Dans l’appli : la correction est retirée et ses lignes passent dans « Données manquantes ou illisibles ».">Refuser</button>'}</td></tr>`).join('')}</tbody></table></div>`
+    : !g.points.length ? '<p class="t-neutre ctrl-vide">Rien à signaler dans ce groupe.</p>'
+    : `<ul class="ctrl-liste">${g.points.map((p) => pointCtrl(p, c)).join('')}</ul>`
+  const restants = G.filter((x) => x !== g && reste(x).length).length
+  const fait = `<div class="cs-fait"><span class="cs-coche" aria-hidden="true">✓</span><span><b>Groupe réglé</b><small>${g.nom} · ${pl(g.points.length, 'point')} traité${g.points.length > 1 ? 's' : ''}</small></span></div>`
+  const finP = lecture() || g.auto || !g.points.length || r.length ? ''
+    : suivant ? `<div class="ctrl-suivant ctrl-suite">${fait}<button type="button" class="cs-aller" data-cg="${suivant.id}"><span class="cs-sur">Groupe suivant · encore ${pl(restants, 'groupe')} à régler</span><span class="cs-nom">${suivant.nom}</span><span class="cs-val">${val(suivant)}</span><span class="cs-btn">Continuer<span class="chevron" aria-hidden="true">›</span></span></button></div>`
+    : `<div class="ctrl-suivant ctrl-suite">${fait.replace('Groupe réglé', 'Contrôle terminé')}<button type="button" class="cs-aller fin" data-aller="saisie"><span class="cs-sur">Étape suivante</span><span class="cs-nom">Publier la paie ${de(MOIS_A[m])}</span><span class="cs-sur">Sur « Renseigner des données »</span><span class="cs-btn">Y aller<span class="chevron" aria-hidden="true">›</span></span></button></div>`
+  const fin = finP
+  return enteteAdmin({ nom: `Contrôler la paie : ${MOIS_A[m]} 2026`, parent: ['saisie', 'Renseigner des données', 'titre-saisie'],
+    sous: `BrutFinal${String(m + 1).padStart(2, '0')}26.csv · 412 salariés · ${n.faits} point${n.faits > 1 ? 's' : ''} réglé${n.faits > 1 ? 's' : ''} sur ${n.total}.` }) + `<main class="page">` + contenu(`
+    ${etat}
+    ${bandeG}
+    <h2 class="section">${g.nom} ${compte}</h2>
+    <p class="ctrl-aide">${g.aide}</p>
+    ${corps}
+    ${fin}`, 8) + `</main>`
+}
+function agirCtrl(t) {
+  const c = ctrlEtat(), G = groupesCtrl(), d = t.dataset
+  const premier = (g) => (g.points.find((p) => !c.faits[p.id]) || {}).id || null
+  if (d.cg) { doux(() => { c.g = d.cg; c.ouvert = premier(G.find((x) => x.id === d.cg)); rendre(); $('#app').scrollTop = 0; $(`.bande-ctrl [data-cg="${c.g}"]`).focus({ preventScroll: true }) }); return }
+  if (d.pt) { doux(() => { c.ouvert = c.ouvert === d.pt ? null : d.pt; rendre(); $(`[data-pt="${d.pt}"]`).focus({ preventScroll: true }) }); return }
+  if (d.appliquer) {
+    const p = G.flatMap((g) => g.points).find((x) => x.id === d.appliquer), sel = c.sel[p.id]
+    c.faits[p.id] = p.sols.find((o) => o.id === sel.o).fait(sel.v)
+    c.ouvert = premier(G.find((x) => x.id === c.g))
+    doux(() => { rendre(); const o = c.ouvert ? $(`[data-pt="${c.ouvert}"]`) : $('.ctrl-suite .btn, .ctrl-suite .cs-aller') || $('.avis .btn'); if (o) { o.focus({ preventScroll: true }); o.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) } })
+    return
+  }
+  if (d.annulerPt) { doux(() => { delete c.faits[d.annulerPt]; c.ouvert = d.annulerPt; rendre(); $(`[data-pt="${d.annulerPt}"]`).focus({ preventScroll: true }) }); return }
+  if (d.publier) {
+    const m = S.mois
+    if (d.publier === 'demander') S.pubQ = m
+    else if (d.publier === 'non') S.pubQ = null
+    else { S.pubQ = null; S.publie[m] = true; if (S.imps[m]) S.imps[m] = { ...S.imps[m], etape: 'publie' }
+      S.avisPaie = { mois: m, info: true, texte: `Paie ${de(MOIS_A[m])} 2026 publiée : elle est visible par tous les utilisateurs, et l’e-mail « Données disponibles » est parti aux 9 abonnés.` } }
+    doux(() => { rendre(); const b = $(d.publier === 'demander' ? '[data-publier="oui"]' : '.t-donnees-mois tbody tr:nth-child(2) .btn'); if (b) b.focus({ preventScroll: true }) })
+  }
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-cg],[data-pt],[data-appliquer],[data-annuler-pt],[data-publier]')
+  if (!t) return
+  e.preventDefault(); agirCtrl(t)
+})
+document.addEventListener('change', (e) => {
+  const t = e.target, c = S.ctrl
+  if (!c || !t.dataset) return
+  if (t.dataset.sol) { const id = t.dataset.sol, o = t.value; c.sel[id] = { o, v: c.sel[id] && c.sel[id].o === o ? c.sel[id].v : undefined }; rendre(); const f = $(`[data-val="${id}|${o}"]`) || $(`[data-sol="${id}"][value="${o}"]`); if (f) f.focus({ preventScroll: true }) }
+  else if (t.dataset.val && t.tagName === 'SELECT') { const [id, o] = t.dataset.val.split('|'); c.sel[id] = { o, v: t.value || undefined }; rendre(); $(`[data-val="${id}|${o}"]`).focus({ preventScroll: true }) }
+})
+document.addEventListener('input', (e) => { // saisie d'un montant : coche l'option et active « Appliquer » sans redessiner (le curseur reste)
+  const t = e.target, c = S.ctrl
+  if (!c || !t.dataset || !t.dataset.val || t.tagName !== 'INPUT') return
+  const [id, o] = t.dataset.val.split('|'); c.sel[id] = { o, v: t.value }
+  const r = $(`[data-sol="${id}"][value="${o}"]`); if (r) r.checked = true
+  const p = groupesCtrl().flatMap((g) => g.points).find((x) => x.id === id), b = $(`[data-appliquer="${id}"]`); if (b) b.disabled = !pretCtrl(p, c.sel[id])
+  const a = $(`[data-apercu="${id}"]`); if (a) { a.innerHTML = apercuCtrl(p, c.sel[id]); a.classList.toggle('pret', pretCtrl(p, c.sel[id])) }
+  const k = r && r.closest('.choix'); if (k) { k.parentNode.querySelectorAll('.choix').forEach((x) => x.classList.toggle('coche', x === k)) }
+})
+
 
 /* Données : composant Filtres validé (sans « Comparer à »), feuille groupée par mois (décision du 17/12) : une ligne de
    groupe par mois « Octobre 2026 (n) » avec les totaux du mois, le dernier mois ouvert, les autres fermés ; recherche
@@ -3021,7 +3284,8 @@ const NOTES = {
   individuel: ['individuel', ['Même en-tête et mêmes filtres que les autres pages (avec le filtre Employé) ; titre en casse de phrase. Un salarié choisi : fiche reprise de l’écran actuel, en carte à filet marine sous la phrase de contexte (nom, puis matricule, poste, site, contrat, ancienneté, libellé au-dessus de la valeur), avec « Consultation enregistrée » à droite.', '4 cartes au modèle validé (trois lignes fixes), sur un rang ; non cliquables (pas de page de détail), donc sans chevron. Fin du 2e modèle de tuile.', 'Tableau « Charges de personnel » au modèle du suivi mensuel : 12 mois en colonnes (mois de la période en gras, autres grisés et hors totaux, mois sans paie masqués avec une note), puis total période, total comparé, évolution. Rubriques et en-têtes figés au défilement. Bascule Montants / Effectif (en effectif : moyennes).', 'Hors total (B1) : dans le même tableau, juste avant le total, sur fond hachuré, groupe repliable ; jamais compté. Brut réel : ligne dépliable (4 composantes).', 'Ordre des rubriques (B6, droit de réordonner) : poignée au survol et boutons ↑ ↓ utilisables au clavier ; passer la limite de la zone hachurée sort la rubrique du total (ou l’y remet) après confirmation, effet sur tout l’historique. Sans le droit : aucune commande.', 'Couleurs : charges, hausse en rouge dès 20 % ; activité, hausse en vert dès 20 % ; en dessous, flèche et signe en gris. « — » partout pour une valeur absente (fin des « - »). Titre comme Répartition des charges (titre + unité), sans pastille « ? » ; l’aide utile passe dans la note courte sous le tableau.']],
   graphes: ['graphes', ['Groupes en bande de cartes compactes, la même que les axes de Répartition des charges : une carte par groupe (nom + nombre de graphes, groupes personnalisés « perso »), puis « Tous les groupes ». Remplace le menu déroulant.', '« Tous les groupes » : les groupes à la suite, un titre par groupe, défilement normal (fin des écrans aimantés et des points de navigation à droite).', 'Graphes 2 par rang (1 sous 1100 px) : les 15 graphes du banc (styles A sobre, B dense, C éditorial × 5 formes) repris à l’identique, en-tête compris ; chaque forme là où elle a un sens (montant en barres, répartition empilée, courbe pour productivité et OR, moyenne pour absences, clients et factures, écart seulement avec un objectif) ; doublons acceptés ; « Mon suivi » (4 graphes au plus) prend la productivité à la place du CA pour que les 15 servent.', 'Forme selon ce qu’on mesure : indicateur avec objectif (ventes, CA, marge, masse salariale) = écart à l’objectif (vert au-dessus, rouge en dessous) ; autres montants = barres N + barre jumelle N-1 ; effectif et rémunération globale = empilé ; ratios (productivité, OR) = courbe avec aire légère ; absences, clients, factures = barres + moyenne de l’année et pic dans le titre.', '« Voir les données » : le tableau glisse à côté du graphe, sur la colonne voisine (à droite, ou à gauche pour une carte de droite) ; un seul ouvert, Fermer ou Échap ; sous 1100 px il se place sous le graphe.', 'Exporter : une case sur chaque graphe, bandeau « n graphes choisis · Exporter · Annuler » (Échap annule).', 'Comparer deux sélections (R9) : sélection A pleine, B en barre jumelle marine clair (courbes pleines pour l’effectif et les ratios), année précédente masquée ; filtres « Période : 2026 », « Comparer à : sélection B » (3 traits au plus). Indicateur sans données : la carte reste, avec « Pas de données pour ces filtres » (bascule « Données manquantes »). Vue empilée (E14) : en attente du client, non ajoutée.']],
   admin: ['admin', ['Moyeu : 3 cartes au modèle Carte KPI (titre et chiffre, puis deux lignes, chevron, survol filet marine) et la bande Structure ; la carte Structure mène à Sites, Services, Postes, Rubriques, Correspondance.', 'Tableau « Données de 2026 » : statuts en texte coloré sans icône (fini « ⚠ Manquant » répété), badge seulement pour l’état du mois ; choisir un mois ouvre ce mois dans Renseigner des données.']],
-  saisie: ['admin_saisie', ['Puce « ‹ Administration » à la place de « ← Retour » + fil à menu.', 'Frise des 12 mois : état en texte, sans triangle ; flèches gauche/droite au clavier ; sur mobile elle défile, mois choisi centré.', 'Groupes Paie / Pilotage / Budgets ; un seul bouton principal (la prochaine chose à faire), boutons sans flèche « → ».', 'Import de la paie (v2) : un geste, bouton de la ligne Paie (« Importer le fichier de paie » sans fichier, « Remplacer le fichier » dès qu’il en existe un) ou fichier glissé sur la page ; non .csv refusé tout de suite.', 'Lecture puis résumé dans la ligne Paie (salariés, anomalies, points à vérifier) ; enregistré sous BrutFinalMMAA.csv ; rien n’est publié avant « Contrôler la paie » ; « Annuler cet import » tant qu’il n’est pas contrôlé.', 'Questions seulement si nécessaire, dans la ligne Paie du mois (mois « À régler » dans la frise) : mois du nom différent (deux boutons de mois) ; mois qui a déjà un fichier, importé ou arrivé par le dossier (« Remplacer » / « Garder l’actuel », l’ancien reste en place jusqu’au contrôle). Fusionner : plus tard.', 'Historique des fichiers de paie (volet repliable) : dossier de paie et imports manuels, nom enregistré, nom d’origine, arrivé par ; un fichier du dossier est lu puis retiré du dossier, gardé tel quel dans l’application.', 'Contrôle de la paie : seul le point d’entrée « Contrôler la paie » (mois en attente) ; écran refait à part.']],
+  saisie: ['admin_saisie', ['Puce « ‹ Administration » à la place de « ← Retour » + fil à menu.', 'Frise des 12 mois : état en texte, sans triangle ; flèches gauche/droite au clavier ; sur mobile elle défile, mois choisi centré.', 'Groupes Paie / Pilotage / Budgets ; un seul bouton principal (la prochaine chose à faire), boutons sans flèche « → ».', 'Import de la paie (v2) : un geste, bouton de la ligne Paie (« Importer le fichier de paie » sans fichier, « Remplacer le fichier » dès qu’il en existe un) ou fichier glissé sur la page ; non .csv refusé tout de suite.', 'Lecture puis résumé dans la ligne Paie (salariés, anomalies, points à vérifier) ; enregistré sous BrutFinalMMAA.csv ; rien n’est publié avant « Contrôler la paie » ; « Annuler cet import » tant qu’il n’est pas contrôlé.', 'Questions seulement si nécessaire, dans la ligne Paie du mois (mois « À régler » dans la frise) : mois du nom différent (deux boutons de mois) ; mois qui a déjà un fichier, importé ou arrivé par le dossier (« Remplacer » / « Garder l’actuel », l’ancien reste en place jusqu’au contrôle). Fusionner : plus tard.', 'Historique des fichiers de paie (volet repliable) : dossier de paie et imports manuels, nom enregistré, nom d’origine, arrivé par ; un fichier du dossier est lu puis retiré du dossier, gardé tel quel dans l’application.', '« Contrôler la paie » mène à l’écran du contrôle ; plus rien ne bloque : état « À publier » et « Publier la paie », qui demande confirmation (visible par tous, e-mail aux abonnés). Sans anomalie : « À publier » dès la lecture.']],
+  controle: [null, ['Étude controle-paie-v2 (choix B) portée dans la refonte : puce « ‹ Renseigner des données », titre « Contrôler la paie : mois 2026 ».', 'Un seul état de la paie, en haut (« Paie bloquée : encore n anomalies à corriger »). Seules les anomalies bloquent ; les points à vérifier peuvent rester.', 'Groupes en bande de cartes (comme les axes de Répartition des charges), pas de colonne latérale : nom + « n à corriger », « n à vérifier » ou « ✓ Réglé ».', 'Une ligne par point (pastille rouge : bloque, ambre : à vérifier ; phrase complète ; lignes concernées) ; un seul point ouvert : extrait réduit, cellule en cause encadrée (vide : pointillé), « Que faire ? ».', '« Appliquer » : la ligne passe au vert sur place avec « Annuler », le point suivant s’ouvre. Groupe fini : carte « Groupe suivant ».', 'Plus rien ne bloque : « Revenir pour publier » ; la publication se fait sur Renseigner des données (décision du 18/12).', 'Réponses (validé 18/12) : en cartes de choix de même largeur, côte à côte, compactes (action + portée, carré marine : retenu pour les prochains mois), aucun espace vide ; ligne du bas : liste ou montant de la réponse choisie (au thème de l’appli, angles droits, 36 px, focus direct), « Résultat : … », puis « Appliquer ».', 'Fin de groupe : carte « Groupe réglé » + « Groupe suivant » (nom, état, groupes restants, chevron, survol comme les cartes KPI) ; contrôle fini : « Étape suivante : publier la paie ».']],
   saisieDonnees: [null, ['Étape d’un parcours : puce « ‹ Renseigner des données » et titre « Données : mois 2026 » (fini la barre de parcours).', 'Onglets Résultats / Objectifs ; niveau de saisie en segments ; unité dite une fois ; pied Total.', '« Répartir un objectif annuel » seulement dans Objectifs.']],
   budgets: [null, ['Même en-tête d’étape que la saisie des données.', 'Bandeau : « rien n’est enregistré avant la vérification » (le bouton dit bien « Vérifier avant d’enregistrer »).', '« Quitter sans enregistrer » au lieu de « Quitter » ; vérification : nouveaux, modifiés, effacés, totaux, contrôles, puis « Enregistrer 15 budgets ».']],
   donnees: ['admin_donnees', ['Composant Filtres validé (puces), sans « Comparer à », à la place des listes déroulantes brutes.', 'En-têtes en casse de phrase ; colonnes exclues hachurées en gris (plus de rose) ; unité dite une fois ; pas de ligne vide en bas.']],
@@ -3038,7 +3302,7 @@ const COMMUN = ['Barre d\'application : onglet actif souligné de rouge au lieu 
 // Changement d'écran animé (page → sous-page : vt-aller, retour : vt-retour, dans la bande : vt-meme) ; sinon direct.
 // Couples : Budget réalisé → Détail d'un indicateur ; Répartition des charges → vue d'un axe.
 const SOUS_PAGE = { budget: 'detail', charges: 'axe' }
-const PARENT = { detail: 'budget', axe: 'charges', saisie: 'admin', donnees: 'admin', employes: 'admin', utilisateurs: 'admin', sites: 'admin', services: 'admin', postes: 'admin', rubriques: 'admin', correspondance: 'admin', saisieDonnees: 'saisie', budgets: 'saisie' }
+const PARENT = { detail: 'budget', axe: 'charges', saisie: 'admin', donnees: 'admin', employes: 'admin', utilisateurs: 'admin', sites: 'admin', services: 'admin', postes: 'admin', rubriques: 'admin', correspondance: 'admin', saisieDonnees: 'saisie', budgets: 'saisie', controle: 'saisie' }
 // Changement dans la page : blocs nommés (classe + rang), la fiche à part ; mouvement réduit ou API absente : direct.
 function nommerBlocs() {
   const n = {}, nommer = (el, nom, cl) => { el.style.viewTransitionName = nom; el.style.viewTransitionClass = cl; el.dataset.vt = '' }
@@ -3471,6 +3735,7 @@ const ECRAN_AIDE = {
   saisie: 'L’état des données d’un mois et ce qu’il reste à renseigner.',
   saisieDonnees: 'La saisie des résultats ou des objectifs du mois, par site ou par service.',
   budgets: 'La saisie des budgets du mois, vérifiés avant l’enregistrement.',
+  controle: 'Les anomalies et points à vérifier du fichier de paie, réglés un par un avant la publication.',
   donnees: 'Toutes les lignes importées et saisies, mois par mois.',
   employes: 'Les salariés venus de la paie et leur rattachement : site, service et poste. Ceux à classer sont signalés.',
   sites: 'Les sites de l’entreprise ; chaque ligne de paie se rattache à un site.',
@@ -3480,7 +3745,7 @@ const ECRAN_AIDE = {
   correspondance: 'La correspondance entre les codes du fichier de paie et les rubriques de l’appli.',
   utilisateurs: 'Les comptes : modèle (administrateur ou lecteur) et données visibles de chacun.',
 }
-const NOM_ECRAN = { budget: 'Budget réalisé', graphes: 'Graphes', individuel: 'Individuel', saisie: 'Renseigner des données', budgets: 'Budgets', utilisateurs: 'Utilisateurs' }
+const NOM_ECRAN = { budget: 'Budget réalisé', graphes: 'Graphes', individuel: 'Individuel', saisie: 'Renseigner des données', budgets: 'Budgets', controle: 'Contrôler la paie', utilisateurs: 'Utilisateurs' }
 
 const GUIDE_V = 1
 const cleGuide = () => `maquette-guide-${S.profil}`
