@@ -125,3 +125,35 @@ h2.section.g-sec { margin-top: 28px; } .graphes .contexte + h2.section.g-sec, .g
 .rcF .bulle b { font-size: 13px; margin-bottom: 2px; } .rcF .bulle span { display: flex; align-items: center; gap: 8px; color: #6b6f82; }
 .rcF .bulle i { width: 10px; height: 10px; border-radius: 2px; } .rcF .bulle em { margin-left: auto; font-style: normal; font-weight: 600; color: #1a1f3c; font-variant-numeric: tabular-nums; }
 .rcF .bulle small { margin-top: 4px; padding-top: 6px; border-top: 1px solid #eef0f4; color: #1a1f3c; font-weight: 500; }
+/* Fenêtre « Personnaliser » des groupes (panneau d'avant la refonte, comportements inchangés, aux jetons de l'appli) */
+.perso-groupes { margin: auto; width: min(92vw, 640px); max-height: 88vh; overflow: auto; padding: var(--sp-4); border: 1px solid var(--rule-strong); border-radius: 0; background: var(--paper); color: var(--ink); box-shadow: var(--shadow-3); }
+.perso-groupes::backdrop { background: var(--voile); }
+.perso-groupes h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-md); font-weight: 600; color: var(--navy); }
+.perso-groupes input[type="checkbox"] { accent-color: var(--navy); }
+.perso-aide { margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
+.perso-tout { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; border-bottom: 1px solid var(--rule); font-size: var(--fs-sm); font-weight: 600; }
+.perso-liste { list-style: none; margin: 0 0 var(--sp-3); padding: 0; }
+.perso-liste li { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--rule); }
+.perso-liste li.masque .perso-texte, .perso-liste li.masque .perso-actions { opacity: .55; }
+.perso-texte { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--fs-sm); }
+.perso-texte strong { font-weight: 600; }
+.perso-texte small { overflow: hidden; color: var(--muted); font-size: var(--fs-xs); line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
+.perso-actions { flex: none; display: flex; align-items: center; gap: var(--sp-2); }
+.perso-icone { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--rule-strong); border-radius: 0; background: var(--paper); color: var(--navy); cursor: pointer; }
+.perso-icone:hover:not(:disabled) { background: var(--surface-hover); }
+.perso-icone:disabled { opacity: .35; cursor: default; }
+.perso-outils { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
+.perso-erreur { margin: 0 0 var(--sp-2); padding: var(--sp-2); border: 1px solid var(--error); background: var(--error-soft); color: var(--error); font-size: var(--fs-sm); }
+.perso-pied { position: sticky; bottom: calc(-1 * var(--sp-4)); display: flex; justify-content: flex-end; gap: var(--sp-2); margin: var(--sp-3) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--rule); background: var(--paper); }
+.perso-edition { display: grid; gap: var(--sp-3); }
+.perso-edition h3, .perso-edition .perso-aide { margin: 0; }
+.perso-nom { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--navy); }
+.perso-nom input { padding: 6px 10px; border: 1px solid var(--rule-strong); border-radius: 0; font: inherit; font-weight: 400; color: var(--ink); }
+.perso-edition fieldset { margin: 0; padding: var(--sp-3) 0 0; border: 0; border-top: 1px solid var(--rule); }
+.perso-edition legend { padding: 0 var(--sp-2) 0 0; font-size: var(--fs-sm); font-weight: 600; color: var(--navy); }
+.perso-edition ul { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-4); margin: 0; padding: 0; }
+.perso-edition label:not(.perso-nom) { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); }
+.perso-edition label:has(input:disabled) { color: var(--muted); }
+.perso-graphes-fixes h4 { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
+.perso-graphes-fixes ul { display: grid; grid-template-columns: none; gap: 4px; padding-left: var(--sp-4); list-style: disc; font-size: var(--fs-sm); }
+@media (max-width: 560px) { .perso-edition ul { grid-template-columns: minmax(0, 1fr); } }

@@ -11,6 +11,7 @@ import { MOIS, MOIS_COURTS } from '../../lib/format'
 import {
   CONFIG_ORIGINE, GRAPHES, GROUPES_ORIGINE, type Groupe, groupesAffiches, groupesDuMenu, lireConfig, retablirOrigine, VUE_TOUT,
 } from '../../lib/groupesGraphes'
+import { usePeut } from '../../auth/AuthContext'
 import { useNomsGroupes } from '../../lib/nomsGroupes'
 import { libelleExercicePeriode } from '../../lib/periode'
 import { usePreference } from '../../lib/preference'
@@ -22,6 +23,7 @@ import Progressif, { Val } from '../../v2/Progressif'
 import { texteCharge, useChargement } from '../../v2/useChargement'
 import ZoneDefilante from '../../v2/ZoneDefilante'
 import CarteGraphe, { CadreAttente, fenetreOuverte, type Forme, type SpecGraphe, type Unite } from './CarteGraphe'
+import Personnaliser from './Personnaliser'
 import './graphes.css'
 
 const num = (v: string | number | null | undefined) => (v == null ? null : Number(v))
@@ -109,7 +111,10 @@ export default function Graphes() {
   const { pathname, search } = useLocation()
   const [params] = useSearchParams()
   const [config, setConfig] = usePreference('groupes.evolution', lireConfig, CONFIG_ORIGINE)
-  const [noms] = useNomsGroupes()
+  const [noms, enregistrerNoms] = useNomsGroupes()
+  // Renommer les groupes d'origine pour tous : droit referentiel:write ; sinon les noms saisis restent personnels.
+  const peutRenommer = usePeut('referentiel:write')
+  const [personnalise, setPersonnalise] = useState(false)
   // Export : null = hors sélection ; sinon les graphes choisis.
   const [coches, setCoches] = useState<string[] | null>(null)
   const [exportEtat, setExportEtat] = useState<'' | 'encours' | 'erreur'>('')
@@ -259,7 +264,7 @@ export default function Graphes() {
         titre="Graphes"
         actions={(
           <>
-            <Bouton compact disabled title="Panneau des groupes personnalisés : à venir">Personnaliser…</Bouton>
+            <Bouton compact aria-haspopup="dialog" onClick={() => setPersonnalise(true)}>Personnaliser…</Bouton>
             <button ref={boutonExport} type="button" className="btn compact" data-exporter aria-pressed={!!coches} onClick={() => (coches ? quitterExport() : (setCoches([]), setExportEtat('')))}>Exporter</button>
           </>
         )}
@@ -315,6 +320,16 @@ export default function Graphes() {
             : montres[0] && grille(montres[0])}
         </Progressif>
       </main>
+      {personnalise && (
+        <Personnaliser
+          config={config}
+          dispo={dispo}
+          noms={noms}
+          onNoms={peutRenommer ? enregistrerNoms : undefined}
+          onEnregistrer={(c) => { setConfig(c); setPersonnalise(false) }}
+          onAnnuler={() => setPersonnalise(false)}
+        />
+      )}
     </>
   )
 }
