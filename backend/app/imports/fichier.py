@@ -250,6 +250,7 @@ def controler_mois(db: Session, feuille: Feuille, rubriques: list[str], annonce:
         options.append(_lire(annonce, f"Lire le fichier comme la paie {de(annonce)}{remplace}"))
     options += [AUTRE_MOIS, ECARTER]
     return Probleme(code, titre, phrase, indices,
-                    f"Les indices désignent {libelle(propose)}. Le mois choisi est enregistré avec le fichier ; "
-                    "le fichier n'est pas renommé.",
+                    f"Les indices désignent {libelle(propose)}. Le mois choisi est enregistré avec le fichier"
+                    + (" ; le fichier n'est pas renommé." if dossier else
+                       ", qui prend le nom de ce mois (BrutFinalMMAA.csv)."),
                     options=options, annee=annonce[0], mois=annonce[1])

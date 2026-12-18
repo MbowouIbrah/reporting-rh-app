@@ -14,11 +14,11 @@ from app.api.rapports import _mensuel
 from app.core import heure
 from app.db.session import get_db
 from app.exports.formules import neutraliser
-from app.imports import coffre, dossier, garde, service
+from app.imports import coffre, dossier, garde, historique, service
 from app.imports.lecture import MAX_OCTETS
 from app.imports.regles import BLOQUANT
 from app.models.donnees import Salarie
-from app.models.imports import ImportAnomalie, LotImport, StagingLigne
+from app.models.imports import FichierSource, ImportAnomalie, LotImport, StagingLigne
 from app.security.deps import current_principal
 from app.security.policy import Principal, authorize
 
@@ -72,6 +72,38 @@ def imports_a_traiter(p: Principal = Depends(current_principal), db: Session = D
     """Fichiers reçus par le dossier de paie qui attendent l'admin (alerte en haut des pages)."""
     authorize(p, "import:read")
     return service.a_traiter(db)
+
+
+@router.get("/historique")
+def historique_paie(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Historique complet des fichiers de paie (imports manuels et dossier de paie)."""
+    authorize(p, "import:read")
+    return historique.lister(db)
+
+
+def _telechargement(octets: bytes, nom: str) -> Response:
+    """Copie conforme toujours téléchargée, jamais interprétée par le navigateur (type neutre)."""
+    ascii_ = "".join(c if c.isascii() and c.isprintable() and c not in '"\\/' else "_" for c in nom)
+    return Response(octets, media_type="application/octet-stream",
+                    headers={"Content-Disposition": f"attachment; filename=\"{ascii_}\"; "
+                                                    f"filename*=UTF-8''{quote(nom, safe='')}",
+                             "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/sources/{source_id}/original")
+def original_source(source_id: int, p: Principal = Depends(current_principal),
+                    db: Session = Depends(get_db)):
+    """Fichier tel qu'il a été reçu (coffre), sous son nom d'origine ; refusé si l'empreinte ne
+    correspond plus."""
+    authorize(p, "import:read")
+    s = db.get(FichierSource, source_id)
+    if s is None:
+        raise HTTPException(404, "Fichier introuvable")
+    octets = coffre.contenu(db, s.sha256)
+    if octets is None:
+        raise HTTPException(409, "L'original ne correspond plus à son empreinte : "
+                                 "téléchargement refusé")
+    return _telechargement(octets, s.nom)
 
 
 class DecisionFichierIn(BaseModel):
@@ -316,14 +348,8 @@ def original(lot_id: int, p: Principal = Depends(current_principal), db: Session
     if octets is None:
         raise HTTPException(409, "L'original ne correspond plus à son empreinte : "
                                  "téléchargement refusé")
-    # Nom de ce lot (le coffre garde celui de la première réception du même contenu) ; type neutre :
-    # le fichier est toujours téléchargé, jamais interprété par le navigateur.
-    nom = lot.fichier_nom or f"lot_{lot_id}"
-    ascii_ = "".join(c if c.isascii() and c.isprintable() and c not in '"\\/' else "_" for c in nom)
-    return Response(octets, media_type="application/octet-stream",
-                    headers={"Content-Disposition": f"attachment; filename=\"{ascii_}\"; "
-                                                    f"filename*=UTF-8''{quote(nom, safe='')}",
-                             "X-Content-Type-Options": "nosniff"})
+    # Nom de ce lot (le coffre garde celui de la première réception du même contenu).
+    return _telechargement(octets, lot.fichier_nom or f"lot_{lot_id}")
 
 
 @router.get("/{lot_id}/apercu")

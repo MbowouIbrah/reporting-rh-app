@@ -266,7 +266,8 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
     """Fichier déjà en vérification : avec des modifications enregistrées, `reprise` choisit de les
     reprendre (« reprendre ») ou de tout annuler (« recommencer ») ; sans modification, l'ancien lot
     est abandonné et le fichier analysé comme neuf.
-    Export de paie (.csv) : le mois est celui choisi (`annee`, `mois`), sinon celui du nom du fichier.
+    Export de paie (.csv) : le mois est celui choisi (`annee`, `mois`), sinon celui du nom du fichier. Envoi
+    manuel : le lot porte le nom normé du mois (`BrutFinalMMAA.csv`), le nom d'origine reste au coffre.
     `origine` : 'manuel' (envoi) ou 'dossier' (dossier de paie, `user_id` vide, `chemin` = nom du fichier).
     Export de paie, contrôles du fichier entier (groupe 0, `fichier.py`) : un problème crée, pour un fichier du
     dossier, un lot « problème de fichier » (sans ligne) et lève 409 pour un envoi manuel. `confirme` : mois
@@ -299,6 +300,7 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
     probleme: fichier.Probleme | None = None
     periode = None
     colonnes = None  # export de paie : colonnes de montant et leur total, pour la Correspondance de la paie
+    nom_lot = nom
     try:
         if paie.est_csv(nom):
             du_nom = paie.mois_du_nom(nom)
@@ -308,6 +310,8 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
                                          "BrutFinalMMAA (ex. BrutFinal1026.csv). Choisir le mois à importer.")
             if not (1 <= periode[1] <= 12 and 2000 <= periode[0] <= 2100):
                 raise HTTPException(422, "Mois ou année invalide")
+            if not du_dossier:
+                nom_lot = paie.nom_norme(*periode)
             rubriques = [lib for lib, _u in refs.rubriques]
             feuille = paie.lire_csv(contenu, rubriques, paie.correspondance(db), *periode)
             colonnes = {"annee": periode[0], "mois": periode[1], "colonnes": colonnes_paie.totaux(contenu)}
@@ -329,7 +333,7 @@ def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise
     if probleme is not None:
         lot = _lot_probleme(db, user_id, nom, sha, len(contenu), chemin, probleme, confirme)
     else:
-        lot = analyser_feuille(db, user_id, nom, feuille, sha, len(contenu), refs, origine, chemin, mouvements=True,
+        lot = analyser_feuille(db, user_id, nom_lot, feuille, sha, len(contenu), refs, origine, chemin, mouvements=True,
                                lu={"colonnes_paie": colonnes} if colonnes is not None else None)
         if confirme:
             noter(db, lot, user_id, "mois_confirme", {"annee": periode[0], "mois": periode[1]})

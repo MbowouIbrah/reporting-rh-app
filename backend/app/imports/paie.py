@@ -51,6 +51,11 @@ def mois_du_nom(nom_fichier: str | None) -> tuple[int, int] | None:
     return (2000 + aa, mois) if 1 <= mois <= 12 else None
 
 
+def nom_norme(annee: int, mois: int) -> str:
+    """Nom normé d'un export de paie : (2026, 11) -> « BrutFinal1126.csv »."""
+    return f"BrutFinal{mois:02d}{annee % 100:02d}.csv"
+
+
 def correspondance(db: Session) -> dict[str, str]:
     """Colonne de paie (normalisée) -> libellé de la rubrique où elle est additionnée."""
     return {c.colonne_norm: lib for c, lib in db.execute(
