@@ -98,7 +98,7 @@ function Reponses({ p, rs, sel, occupe, bloque, listesKo, listesEnCours, vers, c
   const v = sel?.v ?? ''
   const ok = pret(r, v)
   const champ = r?.champ
-  // Montant illisible signalé en quittant le champ ou au clic sur « Appliquer », pas pendant la frappe.
+  // Saisie illisible signalée en quittant le champ ou au clic sur « Appliquer », pas pendant la frappe.
   const [vu, setVu] = useState(false)
   const illisible = r && champ?.type === 'saisie' && v.trim() !== '' && !ok
   return (
@@ -123,7 +123,7 @@ function Reponses({ p, rs, sel, occupe, bloque, listesKo, listesEnCours, vers, c
           </select>
         )}
         {r && champ?.type === 'saisie' && (
-          <input className="ch-champ" inputMode="decimal" placeholder={champ.placeholder} data-val={`${p.id}|${r.id}`} aria-label={lib(r)}
+          <input className="ch-champ" inputMode={champ.texte ? 'text' : 'decimal'} maxLength={champ.texte} placeholder={champ.placeholder} data-val={`${p.id}|${r.id}`} aria-label={lib(r)}
             value={v} onChange={(e) => saisir(r, e.target.value)} onBlur={() => setVu(true)} />
         )}
         {r && champ?.type === 'liste' && !champ.options.length && (listesEnCours && !listesKo ? (
@@ -134,7 +134,8 @@ function Reponses({ p, rs, sel, occupe, bloque, listesKo, listesEnCours, vers, c
           </p>
         ))}
         {illisible && vu && (
-          <p className="t-err" role="alert">Montant illisible : chiffres seulement, signe moins devant si besoin, virgule ou point pour les décimales.</p>
+          <p className="t-err" role="alert">{champ?.type === 'saisie' && champ.texte ? `${champ.texte} caractères au plus.`
+            : 'Montant illisible : chiffres seulement, signe moins devant si besoin, virgule ou point pour les décimales.'}</p>
         )}
         <p className={`ctrl-apercu${ok ? ' pret' : ''}`} aria-live="polite">
           {ok ? <><b>Résultat :</b> {r!.fait(v)}</> : 'Choisissez une réponse : le résultat s’affiche ici avant d’appliquer.'}

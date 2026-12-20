@@ -2,7 +2,7 @@ import type { AnomalieLot, Decisions } from '../../api/saisie'
 import { montantExact } from '../../lib/format'
 import type { PointControle } from './regroupementControle'
 
-/* Réponses d'un point de « Contrôler la paie » (étude anomalies-paie §4, groupes 3 à 5 ; maquette refonte-interface
+/* Réponses d'un point de « Contrôler la paie » (étude anomalies-paie §4, groupes 1 à 5 ; maquette refonte-interface
    choixCtrl) : une carte par réponse, avec sa portée, le champ éventuel, la phrase « Résultat : … » et les décisions
    envoyées au serveur (`POST /imports/{lot}/decisions`). Une réponse vaut pour toutes les anomalies du point. */
 
@@ -18,7 +18,8 @@ export interface Reponse {
   /** Portée affichée au pied de la carte ('' : aucune). */
   portee: string
   /** Liste de valeurs (choix obligatoire) ou montant à saisir. */
-  champ?: { type: 'liste'; options: Option[]; defaut?: string } | { type: 'saisie'; placeholder: string }
+  /** `texte` : saisie libre (matricule, nom, date) d'au plus ce nombre de caractères ; sinon un montant. */
+  champ?: { type: 'liste'; options: Option[]; defaut?: string } | { type: 'saisie'; placeholder: string; texte?: number }
   /** Ce qui sera fait, en clair (« Résultat : … »), selon la valeur choisie. */
   fait: (v: string) => string
   decisions: (v: string) => Decisions
@@ -44,7 +45,8 @@ export const montantSaisiValide = (v: string) => RE_MONTANT.test(montantNet(v))
 
 /** Réponse prête à appliquer : valeur de la liste proposée, ou montant lisible, quand la carte a un champ. */
 export const pret = (r: Reponse | undefined, v: string) => !!r && (!r.champ
-  || (r.champ.type === 'liste' ? r.champ.options.some((o) => o.valeur === v) : montantSaisiValide(v)))
+  || (r.champ.type === 'liste' ? r.champ.options.some((o) => o.valeur === v)
+    : r.champ.texte ? v.trim() !== '' && v.trim().length <= r.champ.texte : montantSaisiValide(v)))
 
 const vide = (): Decisions => ({ lignes: {}, ajouts: [], retirees: [], ignores: [], alias: [] })
 const options = (vals: string[], sauf?: string) => vals.filter((v) => v !== sauf).map((v) => ({ valeur: v, lib: v }))
@@ -236,8 +238,275 @@ function montants(p: PointControle): Reponse[] | null {
   return null
 }
 
+/** Mois tels que le serveur les lit (`regles.MOIS`). */
+export const MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
+/** Longueurs maximales d'une saisie (serveur, TEXTE_TROP_LONG). */
+const MAX_MATRICULE = 30, MAX_TEXTE = 200
+
+/** Une valeur par cellule (ligne, colonne) des anomalies ; plusieurs colonnes d'une même ligne réunies. */
+function parCellule(anos: AnomalieLot[], f: (a: AnomalieLot) => string | null | undefined): Decisions['lignes'] {
+  const out: Decisions['lignes'] = {}
+  for (const x of anos) {
+    const v = f(x)
+    if (x.ligne != null && x.colonne && v != null) out[x.ligne] = { ...out[x.ligne], [x.colonne]: v }
+  }
+  return out
+}
+const surLignes = (p: PointControle) => (p.lignes.length > 1 ? `les ${p.lignes.length} lignes` : `la ligne ${p.lignes[0]}`)
+const saisieTexte = (placeholder: string, max: number) => ({ type: 'saisie' as const, placeholder, texte: max })
+/** Première lecture proposée par le serveur pour chaque anomalie ; null si l'une n'en a pas. */
+const premieres = (anos: AnomalieLot[]) =>
+  anos.every((x) => x.proposition?.corrections?.length) ? anos.map((x) => x.proposition!.corrections![0].valeur) : null
+
+/** Avertissement accepté tel quel (« laisser vide », « valeurs justes ») ; jamais pour un point bloquant. */
+function laisser(p: PointControle, lib: string, fait: string, portee = CE_FICHIER): Reponse[] {
+  return p.bloq ? [] : [{ id: 'laisser', lib, portee, fait: () => fait, decisions: () => accepter(p.anomalies), annulable: true }]
+}
+
+/** Même valeur mise dans la colonne du point, sur toutes ses lignes (année, mois, valeur choisie dans une liste). */
+function mettre(p: PointControle, col: string, lib: string, champ?: Reponse['champ'], valeur = ''): Reponse {
+  return {
+    id: champ ? 'choix' : 'mettre', lib, portee: CE_FICHIER, ...(champ ? { champ } : {}),
+    fait: (v) => `« ${(v || valeur).trim()} » sera mis dans la colonne « ${col} » sur ${surLignes(p)}.`,
+    decisions: (v) => ({ ...vide(), lignes: partout(p.lignes, { [col]: (v || valeur).trim() }) }), annulable: true,
+  }
+}
+
+/** Valeur saisie dans la cellule du point (une seule cellule). */
+function saisir(p: PointControle, lib: string, champ: NonNullable<Reponse['champ']>): Reponse[] {
+  const a = p.anomalies[0]
+  if (p.anomalies.length !== 1 || a.ligne == null || !a.colonne) return []
+  const col = a.colonne, net = (v: string) => ('texte' in champ && champ.texte ? v.trim() : montantNet(v))
+  return [{
+    id: 'cor', lib, portee: CE_FICHIER, champ,
+    fait: (v) => `La colonne « ${col} » de la ligne ${a.ligne} sera « ${net(v)} » dans ce fichier.`,
+    decisions: (v) => ({ ...vide(), lignes: { [a.ligne!]: { [col]: net(v) } } }), annulable: true,
+  }]
+}
+
+/** Lecture proposée par le serveur pour chaque cellule du point (date, civilité, montant, matricule…). */
+function lire(p: PointControle, lib1: string, libN: string): Reponse[] {
+  const vals = premieres(p.anomalies)
+  if (!vals) return []
+  const n = p.anomalies.length, a = p.anomalies[0]
+  return [{
+    id: 'prop', lib: n > 1 ? libN : lib1, portee: CE_FICHIER,
+    fait: () => (n > 1 ? `Les ${n} valeurs seront corrigées dans ce fichier.`
+      : `« ${a.valeur ?? ''} » sera remplacé par « ${vals[0]} » dans ce fichier.`),
+    decisions: () => ({ ...vide(), lignes: parCellule(p.anomalies, (x) => x.proposition!.corrections![0].valeur) }), annulable: true,
+  }]
+}
+
+const VALEURS_LISTE: Record<string, { liste: keyof Listes; nom: string }> = {
+  'Type Contrat': { liste: 'contrats', nom: 'le type de contrat' }, Site: { liste: 'sites', nom: 'le site' },
+  Service: { liste: 'services', nom: 'le service' }, Poste: { liste: 'postes', nom: 'l’emploi' },
+}
+
+/** G1 « Données manquantes ou illisibles » (étude §4). */
+function erreurs(p: PointControle, L: Listes): Reponse[] | null {
+  const anos = p.anomalies, a = anos[0], n = anos.length, col = a.colonne ?? ''
+  const prop = a.proposition, corr = prop?.corrections ?? []
+  const ret = p.lignes.length ? [retirer(p)] : []
+  switch (a.code) {
+    case 'COLONNE_EN_DOUBLE':
+      return [...laisser(p, 'Les valeurs lues sont justes', `Les valeurs lues de la colonne « ${col} » sont confirmées.`), {
+        id: 'depot', lib: 'Déposer un autre fichier', portee: 'Sur « Renseigner des données »',
+        fait: () => 'Le nouveau fichier remplacera celui-ci.', decisions: () => vide(), annulable: false, ailleurs: true,
+      }]
+    case 'LIGNES_IGNOREES': {
+      const k = prop?.integrer?.length ?? 0
+      return [...(k ? [{
+        id: 'integrer', lib: k > 1 ? `Les intégrer (${k} lignes)` : 'L’intégrer (1 ligne)', portee: CE_FICHIER,
+        fait: () => (k > 1 ? `Les ${k} lignes trouvées après les lignes vides seront intégrées.` : 'La ligne trouvée après les lignes vides sera intégrée.'),
+        decisions: () => ({ ...vide(), integrer: true }), annulable: true,
+      }] : []), {
+        // Seul point bloquant que le serveur laisse ignorer : ces lignes restent hors de l'import.
+        id: 'laisser', lib: k > 1 ? 'Les ignorer' : 'L’ignorer', portee: CE_FICHIER,
+        fait: () => 'Les lignes après les lignes vides resteront hors de l’import.', decisions: () => accepter(anos), annulable: true,
+      }]
+    }
+    case 'LIGNE_TOTAL':
+      return ret
+    case 'ANNEE_INVALIDE':
+    case 'VALEUR_MANQUANTE':
+    case 'REFERENTIEL_INCONNU':
+      if (col === 'ANNÉE' || col === 'MOIS') {
+        // Valeur des autres lignes (une : carte « Mettre … sur … », plusieurs : liste) ; mois illisible : liste des mois.
+        const lus = corr.map((c) => ({ valeur: c.valeur, lib: c.libelle }))
+        const r = corr.length === 1 && a.code !== 'REFERENTIEL_INCONNU'
+          ? mettre(p, col, `Mettre ${corr[0].valeur} sur ${surLignes(p)}`, undefined, corr[0].valeur)
+          : col === 'MOIS'
+            ? mettre(p, col, 'Mettre le mois', { type: 'liste', options: corr.length > 1 ? lus : MOIS.map((m) => ({ valeur: m, lib: m })), defaut: corr[0]?.valeur })
+            : corr.length ? mettre(p, col, 'Mettre l’année', { type: 'liste', options: lus, defaut: corr[0].valeur })
+              : mettre(p, col, 'Saisir l’année :', saisieTexte('Année (ex. 2026)', 4))
+        return [r, ...ret]
+      }
+      if (a.code !== 'VALEUR_MANQUANTE') return null
+      if (col === 'MATRICULE') {
+        const reprise: Reponse[] = !corr.length ? [] : corr.length === 1
+          ? [mettre(p, col, `Reprendre ${corr[0].libelle}`, undefined, corr[0].valeur)]
+          : [mettre(p, col, 'Reprendre le matricule de', { type: 'liste', options: corr.map((c) => ({ valeur: c.valeur, lib: c.libelle })) })]
+        return [...reprise, ...saisir(p, 'Saisir le matricule :', saisieTexte('Matricule', MAX_MATRICULE)), ...ret]
+      }
+      if (col === 'Noms') {
+        return [...lire(p, `Reprendre le nom enregistré (${corr[0]?.valeur ?? ''})`, 'Reprendre les noms enregistrés'),
+          ...laisser(p, 'Laisser le nom vide', n > 1 ? `Les ${n} noms restent vides.` : 'Le nom reste vide.')]
+      }
+      if (VALEURS_LISTE[col]) {
+        const { liste, nom } = VALEURS_LISTE[col]
+        const avant = anos.every((x) => x.proposition?.valeur)
+        const periodes = new Set(anos.map((x) => x.proposition?.periode))
+        const p0 = prop?.periode
+        const quand = periodes.size === 1 && p0 ? (/^[aeiouyéh]/i.test(p0) ? `d’${p0}` : `de ${p0}`) : 'du mois précédent'
+        const reprise: Reponse[] = !avant ? [] : [{
+          id: 'prop', lib: n > 1 ? `Reprendre la valeur ${quand} pour les ${n} lignes` : `Reprendre ${nom} ${quand} (${prop!.valeur})`, portee: CE_FICHIER,
+          fait: () => (n > 1 ? `Les ${n} cellules « ${col} » reprendront la valeur ${quand}.`
+            : `« ${prop!.valeur} » sera mis dans la colonne « ${col} » de la ligne ${a.ligne}.`),
+          decisions: () => ({ ...vide(), lignes: parCellule(anos, (x) => x.proposition!.valeur) }), annulable: true,
+        }]
+        return [...reprise, mettre(p, col, 'Choisir dans la liste', { type: 'liste', options: options(L[liste]) }),
+          ...laisser(p, 'Laisser vide', n > 1 ? `Les ${n} cellules « ${col} » restent vides.` : `La cellule « ${col} » reste vide.`), ...ret]
+      }
+      return null
+    case 'PERIODE_ISOLEE': {
+      const juste = col === 'MOIS' ? 'Le mois est juste' : 'L’année est juste'
+      return [...lire(p, `Corriger en ${corr[0]?.valeur ?? ''}, comme les autres lignes`, `Corriger en ${corr[0]?.valeur ?? ''}, comme les autres lignes`),
+        ...laisser(p, juste, `${juste} : ${surLignes(p)} ${p.lignes.length > 1 ? 'restent' : 'reste'} sur ${a.valeur ?? ''}.`)]
+    }
+    case 'MATRICULE_ESPACE':
+      return [...lire(p, `Retirer les espaces (${corr[0]?.valeur ?? ''})`, `Retirer les espaces des ${n} matricules`), ...ret]
+    case 'TEXTE_TROP_LONG': {
+      const max = col === 'MATRICULE' ? MAX_MATRICULE : MAX_TEXTE
+      return [...saisir(p, 'Le raccourcir :', saisieTexte(`${max} caractères au plus`, max)), ...ret]
+    }
+    case 'SEPARATEUR_AMBIGU': {
+      if (!anos.every((x) => x.proposition?.corrections?.length === 2)) return [...saisir(p, 'Le corriger :', { type: 'saisie', placeholder: 'Nouveau montant (FCFA)' }), ...ret]
+      // Lectures du serveur dans un ordre fixe : milliers, puis décimales (`regles.interpretations`).
+      const signe = (a.valeur ?? '').includes('.') ? 'point' : 'virgule'
+      const avant = n === 1 && prop?.avant ? ` Montant de ${prop.avant.periode} : ${montantExact(prop.avant.valeur)} FCFA.` : ''
+      const lecture = (i: number, sens: string): Reponse => ({
+        id: i ? 'dec' : 'mil', lib: n > 1 ? `Le ${signe} sépare les ${sens} (${n} montants)` : `Lire ${corr[i].libelle}`, portee: CE_FICHIER,
+        fait: () => (n > 1 ? `Les ${n} montants écrits avec un ${signe} seront lus comme des ${sens}.`
+          : `« ${a.valeur ?? ''} » sera lu ${montantExact(corr[i].valeur)} FCFA.${avant}`),
+        decisions: () => ({ ...vide(), lignes: parCellule(anos, (x) => x.proposition!.corrections![i].valeur) }), annulable: true,
+      })
+      return [lecture(0, 'milliers'), lecture(1, 'décimales')]
+    }
+    case 'NON_NUMERIQUE': {
+      const montant = { type: 'saisie' as const, placeholder: 'Nouveau montant (FCFA)' }
+      const tous: Reponse[] = n === 1 ? saisir(p, 'Le corriger :', montant) : [{
+        id: 'cor', lib: `Mettre sur les ${n} cellules :`, portee: CE_FICHIER, champ: montant,
+        fait: (v) => `Les ${n} cellules « ${a.valeur ?? ''} » seront ${montantNet(v)} FCFA dans ce fichier.`,
+        decisions: (v) => ({ ...vide(), lignes: parCellule(anos, () => montantNet(v)) }), annulable: true,
+      }]
+      return [...lire(p, `Lire ${corr[0] ? montantExact(corr[0].valeur) : ''} FCFA`, `Lire ${corr[0] ? montantExact(corr[0].valeur) : ''} FCFA sur les ${n} cellules`), ...tous, ...ret]
+    }
+    case 'MONTANT_HORS_BORNES':
+      return [...saisir(p, 'Le corriger :', { type: 'saisie', placeholder: 'Nouveau montant (FCFA)' }), ...ret]
+    case 'ABSENCES_HORS_BORNES':
+      return [...saisir(p, 'Le corriger :', { type: 'saisie', placeholder: 'Jours (0 à 31)' }), ...ret]
+    case 'CORRECTION_REFUSEE':
+      return [...saisir(p, 'Saisir la bonne valeur :', saisieTexte('Bonne valeur', col === 'MATRICULE' ? MAX_MATRICULE : MAX_TEXTE)), ...ret]
+    case 'LIAISON_EXTERNE':
+      return laisser(p, 'Les valeurs lues sont à jour', n > 1 ? `Les ${n} valeurs venues d’un autre classeur sont confirmées.` : 'La valeur venue d’un autre classeur est confirmée.')
+    case 'DATE_INVALIDE':
+      return [...lire(p, `Corriger en ${corr[0]?.valeur ?? ''}`, `Corriger en ${corr[0]?.valeur ?? ''} sur les ${n} cellules`),
+        ...laisser(p, 'Laisser la date vide', n > 1 ? `Les ${n} dates restent vides.` : 'La date reste vide.')]
+    case 'DATE_INCOHERENTE':
+      return [...saisir(p, 'La corriger :', saisieTexte('jj/mm/aaaa', 10)),
+        ...laisser(p, 'Laisser la date vide', 'La date reste vide.')]
+    case 'CIVILITE_INCONNUE':
+      return [...lire(p, `Lire « ${corr[0]?.valeur ?? ''} »`, `Lire « ${corr[0]?.valeur ?? ''} » sur les ${n} lignes`),
+        ...laisser(p, 'Laisser la civilité vide', n > 1 ? `Les ${n} civilités restent vides.` : 'La civilité reste vide.')]
+    default:
+      return null  // ENTETE_DOUBLON : choisir la colonne à garder n'a pas encore de décision côté serveur.
+  }
+}
+
+/** G2 « Identification des salariés » (étude §4). */
+function identite(p: PointControle): Reponse[] | null {
+  const anos = p.anomalies, a = anos[0], n = anos.length, prop = a.proposition
+  if (a.code === 'DOUBLON') {
+    if (prop?.identiques || anos.some((x) => x.proposition?.identiques)) {
+      const ret = anos.flatMap((x) => x.proposition?.retirer ?? [])
+      if (!ret.length) return null
+      return [{
+        id: 'garder', lib: n > 1 ? `Garder une ligne de chaque salarié (${ret.length} copies retirées)` : `Garder la ligne ${p.lignes[0]}, retirer ${ret.length > 1 ? 'les copies' : 'la copie'}`,
+        portee: CE_FICHIER,
+        fait: () => (ret.length > 1 ? `Les lignes ${ret.join(', ')}, identiques à une autre, seront retirées.` : `La ligne ${ret[0]}, identique à une autre, sera retirée.`),
+        decisions: () => ({ ...vide(), retirees: ret }), annulable: true,
+      }]
+    }
+    const lignes = prop?.lignes?.length ? prop.lignes : p.lignes
+    if (lignes.length < 2) return null
+    const garder = (k: number) => ({ ...vide(), retirees: lignes.filter((x) => x !== k) })
+    const fait = (k: number) => `La ligne ${k} est gardée ; ${lignes.length > 2 ? `les lignes ${lignes.filter((x) => x !== k).join(', ')} seront retirées` : `la ligne ${lignes.find((x) => x !== k)} sera retirée`}.`
+    if (lignes.length <= 3) {
+      return lignes.map((k) => ({
+        id: `g${k}`, lib: `Garder la ligne ${k}`, portee: CE_FICHIER, fait: () => fait(k), decisions: () => garder(k), annulable: true,
+      }))
+    }
+    return [{
+      id: 'garder', lib: 'Garder la ligne', portee: CE_FICHIER,
+      champ: { type: 'liste', options: lignes.map((k) => ({ valeur: String(k), lib: `Ligne ${k}` })) },
+      fait: (v) => fait(Number(v)), decisions: (v) => garder(Number(v)), annulable: true,
+    }]
+  }
+  const emp = prop?.employe, mat = (m: string): Decisions => ({ ...vide(), lignes: partout(p.lignes, { MATRICULE: m }) })
+  if (a.code === 'MATRICULE_DOUTEUX' || a.code === 'NOM_SIMILAIRE') {
+    const reprendre: Reponse[] = !emp ? [] : [{
+      id: 'meme', lib: `C’est ${emp.nom} (${emp.matricule}) : reprendre son matricule`, portee: CE_FICHIER,
+      fait: () => `${surLignes(p).replace(/^l/, 'L')} ${p.lignes.length > 1 ? 'prendront' : 'prendra'} le matricule ${emp.matricule} (${emp.nom}).`,
+      decisions: () => mat(emp.matricule), annulable: true,
+    }]
+    return [...reprendre, {
+      id: 'autre', lib: a.code === 'NOM_SIMILAIRE' ? 'C’est une autre personne : l’ajouter comme nouveau salarié' : 'C’est un nouveau salarié',
+      portee: RETENU, fait: () => `${qui(a)} sera ajouté comme nouveau salarié (${a.valeur ?? a.matricule ?? ''}).`,
+      decisions: () => accepter(anos), annulable: true,
+    }]
+  }
+  if (a.code === 'NOM_PROCHE' || a.code === 'NOM_INCOHERENT') {
+    const enreg = prop?.enregistre, noms = prop?.noms ?? []
+    const nomsLignes = (v: string): Decisions => ({ ...vide(), lignes: partout(p.lignes, { Noms: v }) })
+    const out: Reponse[] = []
+    if (enreg) {
+      out.push({
+        id: 'meme', lib: 'C’est la même personne : garder le nom du registre', portee: CE_FICHIER,
+        fait: () => `${surLignes(p).replace(/^l/, 'L')} ${p.lignes.length > 1 ? 'prendront' : 'prendra'} le nom « ${enreg} ».`,
+        decisions: () => nomsLignes(enreg), annulable: true,
+      })
+    }
+    // « Mettre à jour » : le nom du fichier, accepté sur chaque ligne, remplace le nom enregistré à l'intégration.
+    const maj = (v: string): Decisions => ({ ...nomsLignes(v), ignores: p.lignes.map((k) => `${k}|Noms`) })
+    const lib = enreg ? 'Mettre à jour le nom du registre' : 'Le nom juste est'
+    const faitMaj = (v: string) => (enreg ? `Le nom du registre deviendra « ${v} ».` : `${surLignes(p).replace(/^l/, 'L')} ${p.lignes.length > 1 ? 'prendront' : 'prendra'} le nom « ${v} ».`)
+    if (noms.length === 1 && enreg) {
+      out.push({ id: 'maj', lib: `${lib} : « ${noms[0]} »`, portee: RETENU, fait: () => faitMaj(noms[0]), decisions: () => maj(noms[0]), annulable: true })
+    } else if (noms.length) {
+      out.push({
+        id: 'maj', lib, portee: enreg ? RETENU : CE_FICHIER, champ: { type: 'liste', options: options(noms) },
+        fait: faitMaj, decisions: (v) => (enreg ? maj(v) : nomsLignes(v)), annulable: true,
+      })
+    }
+    if (a.code === 'NOM_INCOHERENT' && enreg && p.lignes.length === 1) {
+      out.push({
+        id: 'mat', lib: 'C’est un autre salarié : saisir son matricule :', portee: CE_FICHIER, champ: saisieTexte('Matricule', MAX_MATRICULE),
+        fait: (v) => `La ligne ${p.lignes[0]} prendra le matricule ${v.trim()}.`, decisions: (v) => mat(v.trim()), annulable: true,
+      })
+    }
+    return out.length ? out : null
+  }
+  if (a.code === 'MATRICULE_NUMERIQUE') {
+    return laisser(p, n > 1 ? `Les ${n} matricules sont justes` : 'Le matricule est juste',
+      n > 1 ? `Les ${n} matricules sont confirmés.` : `Le matricule ${a.valeur ?? ''} est confirmé.`)
+  }
+  return null
+}
+
 /** Réponses proposées pour un point ; null : pas encore de réponse à l'écran pour ce code (tranches suivantes). */
 export function reponsesDuPoint(p: PointControle, L: Listes): Reponse[] | null {
+  if (p.groupe === 'erreurs') return erreurs(p, L)
+  if (p.groupe === 'identite') return identite(p)
   if (p.groupe === 'referentiels') return inconnues(p, L)
   if (p.groupe === 'mouvements') return mouvements(p)
   if (p.groupe === 'montants') return montants(p)

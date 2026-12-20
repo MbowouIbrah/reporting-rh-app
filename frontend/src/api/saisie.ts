@@ -323,6 +323,8 @@ export interface Decisions {
   ignores: string[]
   /** Valeurs du fichier rattachées à une valeur connue de la liste (reconnues d'office ensuite). */
   alias?: { dimension: string; valeur: string; cible: string }[]
+  /** Lignes trouvées après les lignes vides ajoutées au lot (LIGNES_IGNOREES). */
+  integrer?: boolean
 }
 /** `ordres` : n° du journal créés par ces décisions, à annuler un à un (le rattachement n'y est pas). */
 export const appliquerDecisions = (id: number, d: Decisions) => api<Lot & { ordres: number[] }>(`/imports/${id}/decisions`, json(d))

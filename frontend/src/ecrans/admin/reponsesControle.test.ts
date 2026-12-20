@@ -108,8 +108,18 @@ describe('montants', () => {
   })
 })
 
-it('groupes 1, 2 et 6 : pas encore de réponse', () => {
-  expect(reponsesDuPoint(point([{ groupe: 'erreurs', code: 'NON_NUMERIQUE', ligne: 1, colonne: 'Brut Réel' }]), L)).toBeNull()
+it('groupe 6 : pas encore de réponse', () => {
+  // Les corrections automatiques forment un tableau, pas des points : groupe forcé pour vérifier qu'aucune réponse n'existe.
+  const p = point([{ groupe: 'erreurs', code: 'NORMALISE', ligne: 1, colonne: 'MATRICULE' }])
+  expect(reponsesDuPoint({ ...p, groupe: 'auto' }, L)).toBeNull()
+})
+
+it('montant illisible : lecture probable, saisie, retirer', () => {
+  const p = point([{ groupe: 'erreurs', gravite: 'bloquant', code: 'NON_NUMERIQUE', ligne: 57, colonne: 'Brut Réel', valeur: '4l2 000',
+    proposition: { corrections: [{ valeur: '412000', libelle: 'Lire 412 000' }] } }])
+  expect(reponsesDuPoint(p, L)!.map((x) => x.id)).toEqual(['prop', 'cor', 'ret'])
+  expect(rep(p, 'prop').decisions('').lignes).toEqual({ 57: { 'Brut Réel': '412000' } })
+  expect(rep(p, 'cor').decisions('412 000').lignes).toEqual({ 57: { 'Brut Réel': '412 000' } })
 })
 
 describe('cas limites', () => {
@@ -207,5 +217,110 @@ describe('cas limites', () => {
     const cor = rep(p, 'cor')
     for (const v of ['412 000', '412 000,5']) expect(pret(cor, v)).toBe(true)
     expect(cor.decisions(' 412 000 ').lignes).toEqual({ 23: { 'Brut Réel': '412 000' } })
+  })
+})
+
+describe('données manquantes ou illisibles (G1)', () => {
+  const B = { groupe: 'erreurs' as const, gravite: 'bloquant' as const }
+  it('mois vide : même valeur sur toutes les lignes, ou retirer', () => {
+    const p = point([{ ...B, code: 'VALEUR_MANQUANTE', ligne: 4, colonne: 'MOIS', proposition: { corrections: [{ valeur: 'Novembre', libelle: 'Novembre, comme les autres lignes du fichier' }] } },
+      { ...B, code: 'VALEUR_MANQUANTE', ligne: 9, colonne: 'MOIS' }])
+    const r = reponsesDuPoint(p, L)!
+    expect(r.map((x) => x.id)).toEqual(['mettre', 'ret'])
+    expect(r[0].lib).toBe('Mettre Novembre sur les 2 lignes')
+    expect(r[0].decisions('').lignes).toEqual({ 4: { MOIS: 'Novembre' }, 9: { MOIS: 'Novembre' } })
+  })
+  it('mois illisible : liste des mois, mois proche choisi d’office', () => {
+    const p = point([{ ...B, code: 'REFERENTIEL_INCONNU', ligne: 3, colonne: 'MOIS', valeur: 'Novmbre', proposition: { corrections: [{ valeur: 'Novembre', libelle: 'Novembre' }] } }])
+    const r = rep(p, 'choix')
+    expect(r.champ).toMatchObject({ type: 'liste', defaut: 'Novembre' })
+    expect(r.champ!.type === 'liste' && r.champ!.options).toHaveLength(12)
+    expect(r.decisions('Novembre').lignes).toEqual({ 3: { MOIS: 'Novembre' } })
+  })
+  it('lignes après les lignes vides : les intégrer ou les ignorer', () => {
+    const p = point([{ ...B, code: 'LIGNES_IGNOREES', ligne: 120, proposition: { integrer: [131, 132] } }])
+    expect(rep(p, 'integrer').decisions('')).toMatchObject({ integrer: true })
+    expect(rep(p, 'laisser').decisions('').ignores).toEqual(['120|'])
+  })
+  it('matricules avec espace : chaque cellule reçoit sa lecture', () => {
+    const p = point([{ ...B, code: 'MATRICULE_ESPACE', ligne: 5, colonne: 'MATRICULE', valeur: 'EMP 01', proposition: { corrections: [{ valeur: 'EMP01', libelle: '' }] } },
+      { ...B, code: 'MATRICULE_ESPACE', ligne: 8, colonne: 'MATRICULE', valeur: 'EMP 02', proposition: { corrections: [{ valeur: 'EMP02', libelle: '' }] } }])
+    expect(rep(p, 'prop').decisions('').lignes).toEqual({ 5: { MATRICULE: 'EMP01' }, 8: { MATRICULE: 'EMP02' } })
+  })
+  it('séparateur ambigu : milliers ou décimales, plusieurs colonnes d’une ligne réunies', () => {
+    const c = (v: string) => ({ corrections: [{ valeur: v + '000', libelle: 'm' }, { valeur: v, libelle: 'd' }] })
+    const p = point([{ ...B, code: 'SEPARATEUR_AMBIGU', ligne: 6, colonne: 'Brut Réel', valeur: '45.000', proposition: c('45') },
+      { ...B, code: 'SEPARATEUR_AMBIGU', ligne: 6, colonne: 'Salaire de base', valeur: '40.000', proposition: c('40') }])
+    expect(rep(p, 'mil').lib).toBe('Le point sépare les milliers (2 montants)')
+    expect(rep(p, 'mil').decisions('').lignes).toEqual({ 6: { 'Brut Réel': '45000', 'Salaire de base': '40000' } })
+    expect(rep(p, 'dec').decisions('').lignes).toEqual({ 6: { 'Brut Réel': '45', 'Salaire de base': '40' } })
+  })
+  it('matricule vide : reprise par le nom, saisie limitée à 30 caractères', () => {
+    const p = point([{ ...B, code: 'VALEUR_MANQUANTE', ligne: 11, colonne: 'MATRICULE', proposition: { corrections: [{ valeur: 'EMP07', libelle: 'EMP07 (Abena Inès)' }] } }])
+    expect(rep(p, 'mettre').decisions('').lignes).toEqual({ 11: { MATRICULE: 'EMP07' } })
+    const s = rep(p, 'cor')
+    expect(pret(s, '  ')).toBe(false)
+    expect(pret(s, 'X'.repeat(31))).toBe(false)
+    expect(pret(s, ' EMP09 ')).toBe(true)
+    expect(s.decisions(' EMP09 ').lignes).toEqual({ 11: { MATRICULE: 'EMP09' } })
+  })
+  it('valeur de liste vide (bloquant) : reprise du mois précédent ou liste, jamais « laisser vide »', () => {
+    const p = point([{ ...B, code: 'VALEUR_MANQUANTE', ligne: 2, colonne: 'Site', proposition: { valeur: 'Douala', periode: 'octobre 2026' } }])
+    const r = reponsesDuPoint(p, L)!
+    expect(r.map((x) => x.id)).toEqual(['prop', 'choix', 'ret'])
+    expect(r[0].lib).toBe('Reprendre le site d’octobre 2026 (Douala)')
+    expect(r[1].champ).toMatchObject({ options: [{ valeur: 'Douala', lib: 'Douala' }, { valeur: 'Yaoundé', lib: 'Yaoundé' }] })
+  })
+  it('date illisible (avertissement) : lecture proposée ou laisser vide', () => {
+    const p = point([{ groupe: 'erreurs', code: 'DATE_INVALIDE', ligne: 14, colonne: 'Date de naissance', valeur: '13/25/1990',
+      proposition: { corrections: [{ valeur: '25/13/1990', libelle: '' }] } }])
+    expect(reponsesDuPoint(p, L)!.map((x) => x.id)).toEqual(['prop', 'laisser'])
+    expect(rep(p, 'laisser').decisions('').ignores).toEqual(['14|Date de naissance'])
+  })
+  it('colonne en double : la carte « déposer un autre fichier » mène ailleurs', () => {
+    const p = point([{ groupe: 'erreurs', code: 'COLONNE_EN_DOUBLE', ligne: 1, colonne: 'Brut Réel' }])
+    expect(rep(p, 'depot')).toMatchObject({ ailleurs: true, annulable: false })
+  })
+  it('en-tête en double : pas encore de réponse', () => {
+    expect(reponsesDuPoint(point([{ ...B, code: 'ENTETE_DOUBLON', ligne: 1, colonne: 'Brut Réel' }]), L)).toBeNull()
+  })
+})
+
+describe('identification des salariés (G2)', () => {
+  const I = { groupe: 'identite' as const }
+  it('doublon : garder une des lignes, les autres retirées', () => {
+    const p = point([{ ...I, gravite: 'bloquant', code: 'DOUBLON', ligne: 12, colonne: 'MATRICULE', proposition: { lignes: [12, 30] } }])
+    const r = reponsesDuPoint(p, L)!
+    expect(r.map((x) => x.lib)).toEqual(['Garder la ligne 12', 'Garder la ligne 30'])
+    expect(r[1].decisions('').retirees).toEqual([12])
+    expect(r[0].fait('')).toBe('La ligne 12 est gardée ; la ligne 30 sera retirée.')
+  })
+  it('doublons identiques : toutes les copies retirées en une réponse', () => {
+    const p = point([{ ...I, gravite: 'bloquant', code: 'DOUBLON', ligne: 3, proposition: { lignes: [3, 4], identiques: true, retirer: [4] } },
+      { ...I, gravite: 'bloquant', code: 'DOUBLON', ligne: 7, proposition: { lignes: [7, 8, 9], identiques: true, retirer: [8, 9] } }])
+    const r = reponsesDuPoint(p, L)!
+    expect(r).toHaveLength(1)
+    expect(r[0].decisions('').retirees).toEqual([4, 8, 9])
+  })
+  it('matricule douteux : reprendre le matricule connu (ce fichier) ou nouveau salarié (retenu)', () => {
+    const p = point([{ ...I, code: 'MATRICULE_DOUTEUX', ligne: 20, colonne: 'MATRICULE', valeur: 'EMP2O', nom: 'Fouda Paul',
+      proposition: { lignes: [20, 21], employe: { matricule: 'EMP020', nom: 'Fouda Paul' } } }])
+    expect(rep(p, 'meme')).toMatchObject({ lib: 'C’est Fouda Paul (EMP020) : reprendre son matricule', portee: CE_FICHIER })
+    expect(rep(p, 'meme').decisions('').lignes).toEqual({ 20: { MATRICULE: 'EMP020' }, 21: { MATRICULE: 'EMP020' } })
+    expect(rep(p, 'autre')).toMatchObject({ portee: RETENU })
+    expect(rep(p, 'autre').decisions('').ignores).toEqual(['20|MATRICULE'])
+  })
+  it('nom proche : garder le nom du registre, ou le mettre à jour (chaque ligne acceptée)', () => {
+    const p = point([{ ...I, code: 'NOM_PROCHE', ligne: 88, colonne: 'Noms', valeur: 'EMP015',
+      proposition: { lignes: [88, 90], noms: ['Ngo Basa Ruth'], enregistre: 'Ngo Bassa Ruth' } }])
+    expect(rep(p, 'meme').decisions('').lignes).toEqual({ 88: { Noms: 'Ngo Bassa Ruth' }, 90: { Noms: 'Ngo Bassa Ruth' } })
+    const maj = rep(p, 'maj')
+    expect(maj).toMatchObject({ lib: 'Mettre à jour le nom du registre : « Ngo Basa Ruth »', portee: RETENU })
+    expect(maj.decisions('').ignores).toEqual(['88|Noms', '90|Noms'])
+  })
+  it('noms différents sur une seule ligne : autre salarié, matricule saisi', () => {
+    const p = point([{ ...I, code: 'NOM_INCOHERENT', ligne: 5, colonne: 'Noms', valeur: 'EMP03',
+      proposition: { lignes: [5], noms: ['Zang Jules'], enregistre: 'Abena Inès' } }])
+    expect(rep(p, 'mat').decisions(' EMP31 ').lignes).toEqual({ 5: { MATRICULE: 'EMP31' } })
   })
 })
