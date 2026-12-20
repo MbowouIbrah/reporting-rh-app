@@ -67,6 +67,10 @@ function point(cle: string, anos: AnomalieLot[]): PointControle {
   }
 }
 
+/** Ordre des points d'un groupe : bloquants d'abord, puis par première ligne. */
+export const ordrePoints = (p: PointControle, q: PointControle) =>
+  Number(q.bloq) - Number(p.bloq) || (p.lignes[0] ?? 0) - (q.lignes[0] ?? 0)
+
 /** Les six groupes, avec leurs points (bloquants d'abord, puis par première ligne) ou leurs corrections automatiques. */
 export function groupesDuControle(anomalies: AnomalieLot[]): GroupeAffiche[] {
   const parCle = new Map<string, AnomalieLot[]>()
@@ -86,8 +90,7 @@ export function groupesDuControle(anomalies: AnomalieLot[]): GroupeAffiche[] {
       }))
       return { ...g, points: [], auto }
     }
-    const points = siens.map(({ anos }) => point(anos[0].cle, anos)).sort((p, q) =>
-      Number(q.bloq) - Number(p.bloq) || (p.lignes[0] ?? 0) - (q.lignes[0] ?? 0))
+    const points = siens.map(({ anos }) => point(anos[0].cle, anos)).sort(ordrePoints)
     return { ...g, points, auto: [] }
   })
 }

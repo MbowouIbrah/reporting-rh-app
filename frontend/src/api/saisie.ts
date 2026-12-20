@@ -363,8 +363,9 @@ export interface Modification {
   auteur_nom: string
   cree_le: string | null
 }
+export const lireModifications = (id: number) => api<Modification[]>(`/imports/${id}/modifications`)
 export const useModifications = (id: number, actif: boolean) =>
-  useQuery({ queryKey: ['saisie', 'modifications', id], queryFn: () => api<Modification[]>(`/imports/${id}/modifications`), enabled: actif, retry: queryRetry })
+  useQuery({ queryKey: ['saisie', 'modifications', id], queryFn: () => lireModifications(id), enabled: actif, retry: queryRetry })
 export const annulerModification = (id: number, ordre: number) =>
   api<Lot>(`/imports/${id}/modifications/${ordre}/annuler`, { method: 'POST' })
 /** Copie conforme du fichier reçu (coffre). */
