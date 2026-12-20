@@ -1,14 +1,14 @@
 /* « Contrôler la paie » : repris tel quel de la maquette refonte-interface (CSS l.818-889), plus les points en attente. */
 .bande-ctrl a { cursor: pointer; }
 .bande-ctrl a[aria-current] { box-shadow: inset 0 -3px 0 var(--navy); }
-.bande-ctrl .b-val { font-size: var(--fs-sm); }
+.bande.bande-ctrl .b-val { font-size: var(--fs-sm); }
 .ctrl-aide { margin: -4px 0 12px; color: var(--muted); }
 .ctrl-liste { list-style: none; margin: 0; padding: 0; border: 1px solid var(--rule); background: var(--paper); }
 .ctrl-pt + .ctrl-pt { border-top: 1px solid var(--rule); }
 .ctrl-ligne { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 14px; border: 0; background: none; color: var(--navy); font: inherit; text-align: left; cursor: pointer; }
 .ctrl-ligne:hover { background: var(--surface-hover); }
 .ctrl-ligne:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
-.ctrl-ligne .pastille { flex: none; width: 8px; height: 8px; }
+.ctrl-ligne .pastille { position: static; flex: none; min-width: 0; width: 8px; height: 8px; padding: 0; box-shadow: none; } /* maquette : pastille dans la ligne (la règle socle la sortait du flux) */
 .pastille.err { background: var(--error); }
 .pastille.att { background: var(--warning); }
 .ctrl-phrase { flex: 1; min-width: 0; }

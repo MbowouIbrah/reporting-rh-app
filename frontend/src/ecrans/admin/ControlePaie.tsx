@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useAnomaliesLot, useHistoriquePaie, useLignesLot, type LigneLot } from '../../api/saisie'
 import { usePeut } from '../../auth/AuthContext'
 import { doux } from '../../lib/doux'
-import { MOIS, moisMin } from '../../lib/format'
+import { moisMin } from '../../lib/format'
 import LienDoux from '../../v2/LienDoux'
 import Progressif from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
@@ -172,7 +172,7 @@ export default function ControlePaie() {
   const sansFichier = hist.data && !lot
   return (
     <>
-      <EnteteAdmin titre={`Contrôler la paie : ${MOIS[mois - 1]} ${annee}`} lecture={lecture}
+      <EnteteAdmin titre={`Contrôler la paie : ${nomMois} ${annee}`} lecture={lecture}
         parent={{ vers: retourVers, libelle: 'Renseigner des données' }}
         sous={courant && lot ? `${courant.fichier} · ${pl(courant.nb_lignes, 'salarié')} · 0 point réglé sur ${n.total}.` : ''} />
       <main className="page">
