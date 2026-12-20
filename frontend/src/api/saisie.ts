@@ -324,7 +324,8 @@ export interface Decisions {
   /** Valeurs du fichier rattachées à une valeur connue de la liste (reconnues d'office ensuite). */
   alias?: { dimension: string; valeur: string; cible: string }[]
 }
-export const appliquerDecisions = (id: number, d: Decisions) => api<Lot>(`/imports/${id}/decisions`, json(d))
+/** `ordres` : n° du journal créés par ces décisions, à annuler un à un (le rattachement n'y est pas). */
+export const appliquerDecisions = (id: number, d: Decisions) => api<Lot & { ordres: number[] }>(`/imports/${id}/decisions`, json(d))
 /** Points qui resteraient après ces décisions, sans rien enregistrer. */
 export const simulerDecisions = (id: number, d: Decisions) =>
   api<{ anomalies: { ligne: number | null; colonne: string | null; code: string; gravite: string; valeur?: string | null }[] }>(

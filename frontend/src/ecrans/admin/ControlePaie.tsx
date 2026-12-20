@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState, type CSSProperties, type MouseEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useActivites, useReferentiel, type ValeurRef } from '../../api/admin'
 import {
-  annulerModification, appliquerDecisions, lireModifications, useAnomaliesLot, useHistoriquePaie, useLignesLot,
+  annulerModification, appliquerDecisions, useAnomaliesLot, useHistoriquePaie, useLignesLot,
   type AnomalieLot, type LigneLot,
 } from '../../api/saisie'
 import { usePeut } from '../../auth/AuthContext'
@@ -79,12 +79,16 @@ function Extrait({ lot, p }: { lot: number; p: PointControle }) {
 
 /** Réponse choisie pour un point : carte cochée et valeur du champ. */
 interface Sel { o: string; v: string }
-/** Point réglé pendant la visite : phrase du résultat, entrées du journal à annuler (null : pas d'« Annuler »). */
-interface Fait { texte: string; point: PointControle; ordres: number[] | null }
+/** Point réglé pendant la visite : phrase du résultat, lot et entrées du journal à annuler (null : pas d'« Annuler »),
+    erreur de la dernière annulation. */
+interface Fait { texte: string; point: PointControle; lot: number; ordres: number[] | null; erreur?: string }
+/** Réponse enregistrée dont le point reste affiché : entrées du journal que « Défaire » annule. */
+interface ADefaire { lot: number; ordres: number[] }
 
 /** « Que faire ? » : une carte par réponse, champ de la réponse cochée, résultat avant d'appliquer (maquette choixCtrl). */
-function Reponses({ p, rs, sel, occupe, choisir, saisir, appliquer }: {
-  p: PointControle; rs: Reponse[]; sel: Sel | undefined; occupe: boolean
+function Reponses({ p, rs, sel, occupe, bloque, listesKo, choisir, saisir, appliquer }: {
+  /** occupe : ce point s'enregistre ; bloque : une réponse ou une annulation est en cours sur l'écran. */
+  p: PointControle; rs: Reponse[]; sel: Sel | undefined; occupe: boolean; bloque: boolean; listesKo: boolean
   choisir: (r: Reponse) => void; saisir: (r: Reponse, v: string) => void; appliquer: (r: Reponse, v: string) => void
 }) {
   const lib = (r: Reponse) => r.lib.replace(/\s*:\s*$/, '')
@@ -117,10 +121,18 @@ function Reponses({ p, rs, sel, occupe, choisir, saisir, appliquer }: {
           <input className="ch-champ" inputMode="decimal" placeholder={champ.placeholder} data-val={`${p.id}|${r.id}`} aria-label={lib(r)}
             value={v} onChange={(e) => saisir(r, e.target.value)} />
         )}
+        {r && champ?.type === 'liste' && !champ.options.length && (
+          <p className="t-err" role="alert">
+            {listesKo ? 'Liste illisible pour l’instant : rechargez la page.' : 'Aucune valeur à proposer : ajoutez-la dans Paramétrage.'}
+          </p>
+        )}
+        {r && champ?.type === 'saisie' && v.trim() !== '' && !ok && (
+          <p className="t-err" role="alert">Montant illisible : chiffres seulement, virgule pour les décimales.</p>
+        )}
         <p className={`ctrl-apercu${ok ? ' pret' : ''}`} aria-live="polite">
           {ok ? <><b>Résultat :</b> {r!.fait(v)}</> : 'Choisissez une réponse : le résultat s’affiche ici avant d’appliquer.'}
         </p>
-        <button type="button" className="btn principal" data-appliquer={p.id} disabled={!ok || occupe} onClick={() => appliquer(r!, v)}>
+        <button type="button" className="btn principal" data-appliquer={p.id} disabled={!ok || bloque} onClick={() => appliquer(r!, v)}>
           {occupe ? 'Application…' : 'Appliquer'}
         </button>
       </div>
@@ -128,10 +140,12 @@ function Reponses({ p, rs, sel, occupe, choisir, saisir, appliquer }: {
   )
 }
 
-function Point({ lot, p, ouvert, basculer, reponses, erreur }: {
+function Point({ lot, p, ouvert, basculer, reponses, erreur, defaire, bloque }: {
   lot: number; p: PointControle; ouvert: boolean; basculer: (id: string) => void
   /** Réponses du point (null : consultation seule, point en attente ou réponses à venir). */
   reponses: Parameters<typeof Reponses>[0] | null; erreur: string | undefined
+  /** Réponse enregistrée mais point resté à régler : la défaire (undefined : rien à défaire). */
+  defaire: (() => void) | undefined; bloque: boolean
 }) {
   const etat = p.bloq ? 'À corriger' : 'À vérifier'
   return (
@@ -148,31 +162,55 @@ function Point({ lot, p, ouvert, basculer, reponses, erreur }: {
           <Extrait lot={lot} p={p} />
           {p.attente && <p className="ctrl-attente">{p.attente}</p>}
           {reponses && <Reponses {...reponses} />}
-          {erreur && <p className="t-err ctrl-attente" role="alert">{erreur}</p>}
+          {erreur && (
+            <p className="t-err ctrl-attente" role="alert">
+              {erreur}
+              {defaire && <> <button type="button" className="btn lien compact" data-defaire-pt={p.id} disabled={bloque} onClick={defaire}>Défaire la réponse</button></>}
+            </p>
+          )}
         </div>
       )}
     </li>
   )
 }
 
-function PointRegle({ f, lecture, occupe, annuler }: { f: Fait; lecture: boolean; occupe: boolean; annuler: () => void }) {
+function PointRegle({ f, lecture, occupe, bloque, annuler }: {
+  f: Fait; lecture: boolean; occupe: boolean; bloque: boolean; annuler: () => void
+}) {
   return (
     <li className="ctrl-pt fait">
       <div className="ctrl-fait">
         <span className="ctrl-coche" aria-hidden="true">✓</span>
         <span>{f.texte}</span>
         {lecture ? null : f.ordres ? (
-          <button type="button" className="btn lien compact" data-annuler-pt={f.point.id} disabled={occupe} onClick={annuler}>
+          <button type="button" className="btn lien compact" data-annuler-pt={f.point.id} disabled={bloque} onClick={annuler}>
             {occupe ? 'Annulation…' : 'Annuler'}
           </button>
         ) : <span className="t-neutre">Se défait dans Paramétrage</span>}
       </div>
+      {f.erreur && <p className="t-err ctrl-attente" role="alert">{f.erreur}</p>}
     </li>
   )
 }
 
 const actifs = (vals: ValeurRef[] | undefined) => (vals ?? []).filter((v) => v.actif).map((v) => v.libelle)
-const message = (e: unknown) => (e instanceof Error && e.message ? e.message : 'La réponse n’a pas pu être enregistrée.')
+const message = (e: unknown, defaut = 'La réponse n’a pas pu être enregistrée.') => (e instanceof Error && e.message ? e.message : defaut)
+const sans = <T,>(x: Record<string, T>, k: string) => Object.fromEntries(Object.entries(x).filter(([c]) => c !== k))
+
+/** Annule des entrées du journal, de la plus récente à la plus ancienne ; s'arrête à la première erreur et renvoie
+    celles qui restent à annuler. */
+async function defaireOrdres(lot: number, ordres: number[]): Promise<{ reste: number[]; erreur?: string }> {
+  const reste = [...ordres].sort((a, b) => b - a)
+  try {
+    while (reste.length) {
+      await annulerModification(lot, reste[0])
+      reste.shift()
+    }
+    return { reste }
+  } catch (e) {
+    return { reste, erreur: message(e, 'L’annulation n’a pas abouti.') }
+  }
+}
 
 /** Valeur d'un groupe dans la bande (maquette val()). */
 function ValeurGroupe({ g, regles }: { g: GroupeAffiche; regles: number }) {
@@ -198,15 +236,22 @@ export default function ControlePaie() {
   const [faitsTous, setFaits] = useState<Record<string, Fait>>({})
   const [occupe, setOccupe] = useState<string | null>(null)
   const [erreurs, setErreurs] = useState<Record<string, string>>({})
+  const [aDefaire, setADefaire] = useState<Record<string, ADefaire>>({})
   const [pour, setPour] = useState(lot)
-  if (pour !== lot) { setPour(lot); setFaits({}); setSel({}); setErreurs({}) }
+  if (pour !== lot) { setPour(lot); setFaits({}); setSel({}); setErreurs({}); setADefaire({}) }
   const sites = useReferentiel('site'), services = useReferentiel('service'), postes = useReferentiel('poste'), acts = useActivites()
   const listes: Listes = { sites: actifs(sites.data?.valeurs), services: actifs(services.data?.valeurs), postes: actifs(postes.data?.valeurs),
     activites: (acts.data?.valeurs ?? []).map((v) => v.libelle) }
+  const listesKo = sites.isError || services.isError || postes.isError || acts.isError
   const [choix, setChoix] = useState<{ g: string | null; ouvert: string | null }>({ g: null, ouvert: null })
   const g = G.find((x) => x.id === choix.g) ?? groupeInitial(G)
   // À l'arrivée, le premier point du groupe est ouvert (maquette ctrlEtat) ; un point en attente ne s'ouvre pas d'office.
   const ouvert = choix.g === null && choix.ouvert === null ? (g.points.find((p) => !p.attente) ?? null)?.id ?? null : choix.ouvert
+  // Lot affiché et groupe choisi (null : groupe d'arrivée), relus après chaque attente : une réponse revenue après un
+  // changement de mois est ignorée, et l'écran ne ramène pas sur le groupe de départ un administrateur qui en a
+  // ouvert un autre entre-temps. Le groupe d'arrivée se recalcule quand un point disparaît : on compare le choix.
+  const vue = useRef({ lot, choix: choix.g })
+  useLayoutEffect(() => { vue.current = { lot, choix: choix.g } })
   const chargement = useChargement(hist.isFetching && !hist.data || q.isFetching && !q.data, !!q.data)
 
   const pts = G.flatMap((x) => x.points)
@@ -228,49 +273,86 @@ export default function ControlePaie() {
     document.querySelector<HTMLElement>(`[data-pt="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
   }
 
-  /** Envoie la réponse, relit les points ; la ligne passe au vert et le point suivant s'ouvre (maquette agirCtrl). */
+  /** Envoie la réponse, relit les points ; la ligne passe au vert et le point suivant s'ouvre (maquette agirCtrl).
+      Une seule réponse ou annulation à la fois sur l'écran (`occupe`). */
   const appliquer = async (p: PointControle, r: Reponse, v: string) => {
-    if (!lot) return
+    if (!lot || occupe) return
+    const l = lot, gid = g.id, c0 = choix.g
     setOccupe(p.id)
     setErreurs((e) => ({ ...e, [p.id]: '' }))
+    setADefaire((x) => sans(x, p.id))
     try {
-      const avant = Math.max(0, ...(await lireModifications(lot)).map((x) => x.ordre))
-      await appliquerDecisions(lot, r.decisions(v))
-      // Entrées du journal créées par cette réponse : « Annuler » les défait de la plus récente à la plus ancienne.
-      const ordres = (await lireModifications(lot)).filter((x) => x.ordre > avant && x.annulable).map((x) => x.ordre)
-      await qc.invalidateQueries({ queryKey: ['saisie'] })
-      const apres = groupesDuControle(qc.getQueryData<AnomalieLot[]>(['saisie', 'anomalies', lot]) ?? [])
-      if (apres.some((x) => x.points.some((y) => y.id === p.id))) {
-        setErreurs((e) => ({ ...e, [p.id]: 'Réponse enregistrée, mais le point reste à régler : vérifiez les lignes concernées.' }))
+      let ordres: number[]
+      try {
+        // N° du journal créés par cette réponse seulement : « Annuler » ne touche pas aux réponses des autres.
+        ordres = (await appliquerDecisions(l, r.decisions(v))).ordres
+      } catch (e) {
+        await qc.invalidateQueries({ queryKey: ['saisie'] })  // une partie a pu changer : points et journal relus
+        if (vue.current.lot === l) setErreurs((x) => ({ ...x, [p.id]: message(e) }))
         return
       }
-      const suivant = apres.find((x) => x.id === g.id)?.points.find((x) => !x.attente)?.id ?? null
+      await qc.invalidateQueries({ queryKey: ['saisie'] })
+      if (vue.current.lot !== l) return
+      const relu = qc.getQueryState(['saisie', 'anomalies', l])?.status === 'success'
+      const apres = groupesDuControle(qc.getQueryData<AnomalieLot[]>(['saisie', 'anomalies', l]) ?? [])
+      if (!relu || apres.some((x) => x.points.some((y) => y.id === p.id))) {
+        setErreurs((e) => ({ ...e, [p.id]: relu
+          ? 'Réponse enregistrée, mais le point reste à régler : vérifiez les lignes concernées.'
+          : 'Réponse enregistrée, mais la liste des points n’a pas pu être relue : rechargez la page.' }))
+        if (r.annulable && ordres.length) setADefaire((x) => ({ ...x, [p.id]: { lot: l, ordres } }))
+        return
+      }
+      const ici = vue.current.choix === c0 || vue.current.choix === gid
+      const suivant = apres.find((x) => x.id === gid)?.points.find((x) => !x.attente)?.id ?? null
       doux(() => {
-        setFaits((f) => ({ ...f, [p.id]: { texte: r.fait(v), point: p, ordres: r.annulable ? ordres : null } }))
-        setChoix({ g: g.id, ouvert: suivant })
+        setFaits((f) => ({ ...f, [p.id]: { texte: r.fait(v), point: p, lot: l, ordres: r.annulable ? ordres : null } }))
+        if (ici) setChoix({ g: gid, ouvert: suivant })
       })
+      if (!ici) return
       const cible = document.querySelector<HTMLElement>(suivant ? `[data-pt="${CSS.escape(suivant)}"]` : '.ctrl-suite .cs-aller')
       cible?.focus({ preventScroll: true })
       cible?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    } catch (e) {
-      setErreurs((x) => ({ ...x, [p.id]: message(e) }))
     } finally {
       setOccupe(null)
     }
   }
+  /** « Annuler » d'un point réglé : ses entrées du journal sont défaites, le point redevient à régler. */
   const annuler = async (f: Fait) => {
-    if (!lot || !f.ordres) return
-    setOccupe(f.point.id)
+    if (!f.ordres || occupe) return
+    const id = f.point.id, gid = g.id, c0 = choix.g
+    setOccupe(id)
     try {
-      for (const o of [...f.ordres].sort((a, b) => b - a)) await annulerModification(lot, o)
+      const { reste, erreur } = await defaireOrdres(f.lot, f.ordres)
       await qc.invalidateQueries({ queryKey: ['saisie'] })
+      if (vue.current.lot !== f.lot) return
+      if (erreur) {
+        // Défait en partie : le point peut déjà être revenu dans la liste, l'erreur et le reste suivent sur sa ligne.
+        setFaits((x) => ({ ...x, [id]: { ...f, ordres: reste, erreur } }))
+        setErreurs((x) => ({ ...x, [id]: erreur }))
+        if (reste.length < f.ordres.length) setADefaire((x) => ({ ...x, [id]: { lot: f.lot, ordres: reste } }))
+        return
+      }
+      const ici = vue.current.choix === c0 || vue.current.choix === gid
       doux(() => {
-        setFaits((x) => Object.fromEntries(Object.entries(x).filter(([k]) => k !== f.point.id)))
-        setChoix({ g: g.id, ouvert: f.point.id })
+        setFaits((x) => sans(x, id))
+        if (ici) setChoix({ g: gid, ouvert: id })
       })
-      document.querySelector<HTMLElement>(`[data-pt="${CSS.escape(f.point.id)}"]`)?.focus({ preventScroll: true })
-    } catch (e) {
-      setErreurs((x) => ({ ...x, [f.point.id]: message(e) }))
+      if (ici) document.querySelector<HTMLElement>(`[data-pt="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
+    } finally {
+      setOccupe(null)
+    }
+  }
+  /** « Défaire la réponse » d'un point resté à régler après « Appliquer ». */
+  const defaire = async (id: string) => {
+    const d = aDefaire[id]
+    if (!d || occupe) return
+    setOccupe(id)
+    try {
+      const { reste, erreur } = await defaireOrdres(d.lot, d.ordres)
+      await qc.invalidateQueries({ queryKey: ['saisie'] })
+      if (vue.current.lot !== d.lot) return
+      setADefaire((x) => (reste.length ? { ...x, [id]: { lot: d.lot, ordres: reste } } : sans(x, id)))
+      setErreurs((x) => ({ ...x, [id]: erreur ?? '' }))
     } finally {
       setOccupe(null)
     }
@@ -283,7 +365,7 @@ export default function ControlePaie() {
   const reponses = (p: PointControle) => {
     const rs = lecture || p.attente ? null : reponsesDuPoint(p, listes)
     return rs && {
-      p, rs, sel: sel[p.id], occupe: occupe === p.id,
+      p, rs, sel: sel[p.id], occupe: occupe === p.id, bloque: occupe !== null, listesKo,
       choisir: (r: Reponse) => choisir(p, r), saisir: (r: Reponse, v: string) => saisir(p, r, v),
       appliquer: (r: Reponse, v: string) => void appliquer(p, r, v),
     }
@@ -327,8 +409,9 @@ export default function ControlePaie() {
       {[...g.points, ...regles.map((f) => f.point)].sort(ordrePoints).map((p) => {
         const f = regles.find((x) => x.point.id === p.id)
         return f
-          ? <PointRegle key={p.id} f={f} lecture={lecture} occupe={occupe === p.id} annuler={() => void annuler(f)} />
-          : <Point key={p.id} lot={lot!} p={p} ouvert={ouvert === p.id} basculer={basculer} reponses={reponses(p)} erreur={erreurs[p.id] || undefined} />
+          ? <PointRegle key={p.id} f={f} lecture={lecture} occupe={occupe === p.id} bloque={occupe !== null} annuler={() => void annuler(f)} />
+          : <Point key={p.id} lot={lot!} p={p} ouvert={ouvert === p.id} basculer={basculer} reponses={reponses(p)} erreur={erreurs[p.id] || undefined}
+              defaire={!lecture && aDefaire[p.id] ? () => void defaire(p.id) : undefined} bloque={occupe !== null} />
       })}
     </ul>
   )

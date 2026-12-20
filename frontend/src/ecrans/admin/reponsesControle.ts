@@ -2,7 +2,7 @@ import type { AnomalieLot, Decisions } from '../../api/saisie'
 import { montantExact } from '../../lib/format'
 import type { PointControle } from './regroupementControle'
 
-/* Réponses d'un point de « Contrôler la paie » (étude anomalies-paie §3, groupes 3 à 5 ; maquette refonte-interface
+/* Réponses d'un point de « Contrôler la paie » (étude anomalies-paie §4, groupes 3 à 5 ; maquette refonte-interface
    choixCtrl) : une carte par réponse, avec sa portée, le champ éventuel, la phrase « Résultat : … » et les décisions
    envoyées au serveur (`POST /imports/{lot}/decisions`). Une réponse vaut pour toutes les anomalies du point. */
 
@@ -33,8 +33,14 @@ export const TYPES_SITE: Option[] = [
   { valeur: 'agence', lib: 'Agence' }, { valeur: 'deporte', lib: 'Site déporté' }, { valeur: 'principal', lib: 'Siège / principal' },
 ]
 
-/** Réponse prête à appliquer : une valeur est choisie ou saisie quand la carte a un champ. */
-export const pret = (r: Reponse | undefined, v: string) => !!r && (!r.champ || v.trim() !== '')
+/** Montant tapé lu comme un nombre par le serveur (`regles.RE_NOMBRE`) : signe, milliers séparés par une espace,
+    virgule ou point décimal, autant de décimales que voulu. Sinon il serait rangé comme du texte. */
+const RE_MONTANT = /^-?\d{1,3}(?: ?\d{3})*(?:[.,]\d+)?$|^-?\d+(?:[.,]\d+)?$/
+export const montantSaisiValide = (v: string) => RE_MONTANT.test(v.replace(/[\u00a0\u202f]/g, ' ').trim())
+
+/** Réponse prête à appliquer : valeur de la liste proposée, ou montant lisible, quand la carte a un champ. */
+export const pret = (r: Reponse | undefined, v: string) => !!r && (!r.champ
+  || (r.champ.type === 'liste' ? r.champ.options.some((o) => o.valeur === v) : montantSaisiValide(v)))
 
 const vide = (): Decisions => ({ lignes: {}, ajouts: [], retirees: [], ignores: [], alias: [] })
 const options = (vals: string[], sauf?: string) => vals.filter((v) => v !== sauf).map((v) => ({ valeur: v, lib: v }))
@@ -73,7 +79,7 @@ function inconnues(p: PointControle, L: Listes): Reponse[] | null {
     ({ ...vide(), ajouts: [{ dimension, valeur, type_site: null, ...extra }] })
   if (a.code === 'POSTE_SANS_ACTIVITE' || a.code === 'POSTE_NOUVEAU') {
     const activite: Reponse = {
-      id: 'act', lib: a.code === 'POSTE_NOUVEAU' ? 'Créer cet emploi, activité' : 'Lui donner l’activité', portee: RETENU,
+      id: 'act', lib: a.code === 'POSTE_NOUVEAU' ? 'Créer cet emploi, dans l’activité' : 'Lui donner l’activité', portee: RETENU,
       champ: { type: 'liste', options: options(L.activites), defaut: prop?.activite?.valeur },
       fait: (v) => a.code === 'POSTE_NOUVEAU' ? `L’emploi « ${valeur} » sera créé, classé en ${v}.` : `L’emploi « ${valeur} » sera classé en ${v}.`,
       decisions: (v) => ajout('poste', { activite: v }), annulable: true,
@@ -84,7 +90,7 @@ function inconnues(p: PointControle, L: Listes): Reponse[] | null {
           id: 'rem', lib: 'Le remplacer par l’emploi', portee: CE_FICHIER,
           champ: { type: 'liste' as const, options: options(L.postes, valeur), defaut: prop?.proche },
           fait: (v: string) => `« ${valeur} » sera remplacé par « ${v} » dans ce fichier.`,
-          decisions: (v: string) => ({ ...vide(), lignes: partout(p.lignes, { Poste: v }) }), annulable: true,
+          decisions: (v: string) => ({ ...vide(), lignes: partout(p.lignes, { [a.colonne ?? 'Poste']: v }) }), annulable: true,
         }
     return [activite, autre, retirer(p)]
   }
@@ -143,7 +149,7 @@ function mouvements(p: PointControle): Reponse[] | null {
       fait: () => (n > 1 ? `Le départ des ${n} salariés sera enregistré en ${mois}.` : `Le départ de ${qui(a)} sera enregistré en ${mois}.`),
       decisions: () => accepter(anos), annulable: true,
     }, {
-      // Oubli signalé : le point devient bloquant jusqu'au fichier complet (étude §3, pas « noté dans le rapport »).
+      // Oubli signalé : le point devient bloquant jusqu'au fichier complet (étude §4, pas « noté dans le rapport »).
       id: 'oubli', lib: 'C’est un oubli du fichier : le signaler', portee: 'Bloque la publication jusqu’au fichier complet',
       fait: () => `L’oubli sera signalé : la paie restera bloquée jusqu’au dépôt du fichier complet.`,
       decisions: () => accepter(anos, '!'), annulable: true,
@@ -185,7 +191,7 @@ function montants(p: PointControle): Reponse[] | null {
   const proposee = (lib1: string, libN: string): Reponse[] => !corrigees ? [] : [{
     id: 'prop', lib: n > 1 ? libN : lib1, portee: CE_FICHIER,
     fait: () => (n > 1 ? `Les ${n} montants « ${col} » seront corrigés dans ce fichier.`
-      : `Le montant « ${col} » de ${qui(a)} sera ${montantExact(a.proposition!.corrections![0].valeur)} dans ce fichier.`),
+      : `Le montant « ${col} » de ${qui(a)} sera ${montantExact(a.proposition!.corrections![0].valeur)} FCFA dans ce fichier.`),
     decisions: () => ({ ...vide(), lignes: Object.fromEntries(anos.map((x) => [x.ligne!, { [col]: x.proposition!.corrections![0].valeur }])) }),
     annulable: true,
   }]
@@ -196,11 +202,11 @@ function montants(p: PointControle): Reponse[] | null {
   })
   const saisie: Reponse[] = n !== 1 ? [] : [{
     id: 'cor', lib: 'Le corriger :', portee: CE_FICHIER, champ: { type: 'saisie', placeholder: 'Nouveau montant (FCFA)' },
-    fait: (v) => `Le montant « ${col} » de ${qui(a)} sera ${v.trim()} dans ce fichier.`,
+    fait: (v) => `Le montant « ${col} » de ${qui(a)} sera ${v.trim()} FCFA dans ce fichier.`,
     decisions: (v) => ({ ...vide(), lignes: { [a.ligne!]: { [col]: v.trim() } } }), annulable: true,
   }]
   if (FACTEURS.includes(a.code)) {
-    const lib1 = a.proposition?.corrections?.[0] ? `Prendre ${montantExact(a.proposition.corrections[0].valeur)}` : ''
+    const lib1 = a.proposition?.corrections?.[0] ? `Prendre ${montantExact(a.proposition.corrections[0].valeur)} FCFA` : ''
     return [juste('Le montant est juste', 'Les montants sont justes'), ...proposee(lib1, 'Prendre le montant proposé sur chaque ligne'), ...saisie]
   }
   if (a.code === 'BRUT_REEL_ECART') {

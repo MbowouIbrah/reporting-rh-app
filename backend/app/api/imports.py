@@ -255,13 +255,17 @@ class DecisionsIn(BaseModel):
 @router.post("/{lot_id}/decisions")
 def decisions(lot_id: int, corps: DecisionsIn, p: Principal = Depends(current_principal),
               db: Session = Depends(get_db)):
-    """Applique les décisions de l'écran, contrôles relancés ; simulation : points restants."""
+    """Applique les décisions de l'écran, contrôles relancés, avec les n° du journal créés
+    (`ordres`, à annuler un à un) ; simulation : points restants."""
     authorize(p, "import:write")
     _lot(db, lot_id)
     r = service.appliquer_decisions(db, p.user_id, lot_id, corps.lignes, corps.ajouts,
                                     corps.retirees, corps.ignores, corps.simuler,
                                     corps.alias, corps.integrer)
-    return {"anomalies": r} if corps.simuler else service.lot_dict(service.publier_si_auto(db, r))
+    if corps.simuler:
+        return {"anomalies": r}
+    lot, ordres = r
+    return {**service.lot_dict(service.publier_si_auto(db, lot)), "ordres": ordres}
 
 
 class ReferentielIn(BaseModel):

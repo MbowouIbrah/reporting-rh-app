@@ -614,7 +614,8 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
                         alias: list[dict] | None = None, integrer: bool = False):
     """Toutes les décisions de l'écran en une fois : lignes après les lignes vides intégrées (`integrer`),
     valeurs ajoutées aux listes, lignes retirées, cellules corrigées, cellules ignorées. Simulation : renvoie
-    les points restants sans rien écrire."""
+    les points restants sans rien écrire. Sinon renvoie (lot, n° du journal annulables créés par l'appel) :
+    le rattachement (alias) n'y est pas, il se défait dans Paramétrage."""
     lot = _lot_modifiable(db, lot_id)
     feuille = _feuille_de(lot.feuille)
     if integrer:
@@ -690,8 +691,8 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
         db.rollback()
         return [{"ligne": a.ligne, "colonne": a.colonne, "code": a.code, "gravite": a.gravite, "valeur": a.valeur}
                 for a in anos]
-    for t, d in modifs:
-        noter(db, lot, user_id, t, d)
+    # n° du journal créés par cet appel, annulables un à un (« Annuler » de l'écran de contrôle)
+    ordres = [noter(db, lot, user_id, t, d).ordre for t, d in modifs]
     _relancer(db, lot, refs)
     for a in retenus:
         traces.append(("import_ajout_referentiel", None, a))
@@ -709,7 +710,7 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
     for action, avant, apres in traces:
         audit.record(db, user_id, action, "lot_import", lot.id, avant, apres)
     db.commit()
-    return lot
+    return lot, ordres
 
 
 def _departement_choisi(db: Session, libelle: str | None, nouveau: bool = False) -> tuple[str | None, bool]:

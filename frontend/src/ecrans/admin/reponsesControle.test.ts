@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AnomalieLot } from '../../api/saisie'
 import { groupesDuControle, type PointControle } from './regroupementControle'
+import { montantExact } from '../../lib/format'
 import { pret, reponsesDuPoint, RETENU, CE_FICHIER, type Listes } from './reponsesControle'
 
 const ano = (x: Partial<AnomalieLot>): AnomalieLot => ({
@@ -109,4 +110,73 @@ describe('montants', () => {
 
 it('groupes 1, 2 et 6 : pas encore de réponse', () => {
   expect(reponsesDuPoint(point([{ groupe: 'erreurs', code: 'NON_NUMERIQUE', ligne: 1, colonne: 'Brut Réel' }]), L)).toBeNull()
+})
+
+describe('cas limites', () => {
+  it('valeur par défaut absente de la liste : pas prête, une valeur de la liste l’est', () => {
+    const p = point([{ groupe: 'referentiels', code: 'POSTE_SANS_ACTIVITE', gravite: 'bloquant', ligne: 7, colonne: 'Poste', valeur: 'Caissier',
+      proposition: { proche: 'Caissière' } }])
+    const rem = rep(p, 'rem')
+    expect(rem.champ).toMatchObject({ defaut: 'Caissière' })
+    expect(pret(rem, 'Caissière')).toBe(false)
+    expect(pret(rem, 'Vendeur')).toBe(true)
+    expect(pret(rep(p, 'act'), 'Inconnue')).toBe(false)
+  })
+
+  it('emploi nouveau : créer dans une activité, ou même emploi que (retenu, se défait dans Paramétrage)', () => {
+    const p = point([{ groupe: 'referentiels', code: 'POSTE_NOUVEAU', gravite: 'bloquant', ligne: 4, colonne: 'Poste', valeur: 'Conseiller',
+      proposition: { proche: 'Comptable' } }])
+    expect(reponsesDuPoint(p, L)!.map((r) => r.id)).toEqual(['act', 'rat', 'ret'])
+    expect(rep(p, 'act').lib).toBe('Créer cet emploi, dans l’activité')
+    expect(rep(p, 'act').fait('Back Office')).toBe('L’emploi « Conseiller » sera créé, classé en Back Office.')
+    expect(rep(p, 'rat')).toMatchObject({ annulable: false, champ: { defaut: 'Comptable' } })
+  })
+
+  it('service sans département connu : créé sans champ, département vide', () => {
+    const p = point([{ groupe: 'referentiels', code: 'REFERENTIEL_INCONNU', gravite: 'bloquant', ligne: 3, colonne: 'Service', valeur: 'SAV' }])
+    const cre = rep(p, 'cre')
+    expect(cre.champ).toBeUndefined()
+    expect(pret(cre, '')).toBe(true)
+    expect(cre.fait('')).toBe('Le service « SAV » sera créé.')
+    expect(cre.decisions('').ajouts).toEqual([{ dimension: 'service', valeur: 'SAV', type_site: null, departement: null }])
+  })
+
+  it('oubli signalé : confirmer finalement le départ (clé « |matricule »)', () => {
+    const p = point([{ groupe: 'mouvements', code: 'OUBLI_SIGNALE', gravite: 'bloquant', colonne: 'EMP014', valeur: 'décembre 2026', nom: 'Fouda Paul' }])
+    expect(reponsesDuPoint(p, L)!.map((r) => [r.id, r.lib])).toEqual([['parti', 'Confirmer finalement son départ']])
+    expect(rep(p, 'parti').decisions('').ignores).toEqual(['|EMP014'])
+    expect(rep(p, 'parti').fait('')).toBe('Le départ de Fouda Paul sera enregistré en décembre 2026.')
+  })
+
+  it('mutation sans valeur d’avant lisible : confirmer seulement', () => {
+    const p = point([{ groupe: 'mouvements', code: 'MUTATION', ligne: 11, colonne: 'Service', valeur: 'Commerce pièces', message: 'Changement de service.' }])
+    expect(reponsesDuPoint(p, L)!.map((r) => r.id)).toEqual(['ok'])
+    expect(rep(p, 'ok').lib).toBe('Confirmer ce changement')
+  })
+
+  it('montant négatif : régularisation ou signe corrigé', () => {
+    const p = point([{ groupe: 'montants', code: 'MONTANT_NEGATIF', ligne: 6, colonne: 'Prime', valeur: '-15000', nom: 'Eto Marc',
+      proposition: { corrections: [{ valeur: '15000', libelle: '' }] } }])
+    expect(reponsesDuPoint(p, L)!.map((r) => [r.id, r.lib])).toEqual([['juste', 'C’est une régularisation'], ['prop', 'Corriger le signe']])
+    expect(rep(p, 'juste').decisions('').ignores).toEqual(['6|Prime'])
+    expect(rep(p, 'prop').fait('')).toBe(`Le montant « Prime » de Eto Marc sera ${montantExact('15000')} FCFA dans ce fichier.`)
+  })
+
+  it('facteur sur plusieurs lignes : juste ou proposé, sans saisie', () => {
+    const p = point([
+      { groupe: 'montants', code: 'MONTANT_DIV10', ligne: 2, colonne: 'Brut Réel', proposition: { corrections: [{ valeur: '420000', libelle: '' }] } },
+      { groupe: 'montants', code: 'MONTANT_DIV10', ligne: 5, colonne: 'Brut Réel', proposition: { corrections: [{ valeur: '380000', libelle: '' }] } },
+    ])
+    expect(reponsesDuPoint(p, L)!.map((r) => [r.id, r.lib])).toEqual([['juste', 'Les montants sont justes'], ['prop', 'Prendre le montant proposé sur chaque ligne']])
+  })
+
+  it('montant saisi : lisible comme un nombre, décimales longues gardées telles quelles, FCFA dans le résultat', () => {
+    const p = point([{ groupe: 'montants', code: 'MONTANT_X10', ligne: 23, colonne: 'Brut Réel', nom: 'Zang Jules',
+      proposition: { corrections: [{ valeur: '420000.123456789012345', libelle: '' }] } }])
+    const cor = rep(p, 'cor')
+    for (const v of ['412000', '412 000', '412 000,5', '-12,25', '1.123456789012345']) expect(pret(cor, v)).toBe(true)
+    for (const v of ['4l2 000', '412,', '1,2.3', '12 34']) expect(pret(cor, v)).toBe(false)
+    expect(cor.fait('412 000')).toBe('Le montant « Brut Réel » de Zang Jules sera 412 000 FCFA dans ce fichier.')
+    expect(rep(p, 'prop').decisions('').lignes).toEqual({ 23: { 'Brut Réel': '420000.123456789012345' } })
+  })
 })

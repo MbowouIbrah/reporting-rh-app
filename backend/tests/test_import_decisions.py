@@ -365,3 +365,31 @@ def test_rattacher_une_valeur_inconnue_a_une_valeur_connue(make_client, db):
     site = db.scalar(select(Site).where(Site.libelle == "Douala"))
     assert db.scalar(select(RefAlias.cible_id).where(RefAlias.alias_norm == "dla")) == site.id
     assert up(c, [ligne(Site="Dla", MATRICULE="E9")]).json()["statut"] == "pret"
+
+
+def test_decisions_renvoient_leurs_ordres_et_annuler_ne_defait_que_ceux_la(make_client):
+    c = make_client(ADMIN)
+    lot = up(c, [ligne(Site="Kribi"), ligne(MATRICULE="E2", Poste=None)]).json()
+    u, j = f"{API}/imports/{lot['id']}/decisions", f"{API}/imports/{lot['id']}/modifications"
+    a = c.post(u, json={"ajouts": [{"dimension": "site", "valeur": "Kribi", "type_site": "agence"}]})
+    assert a.status_code == 200, a.text
+    # réponse d'un autre point (ou d'un autre administrateur) enregistrée entre-temps
+    b = c.post(u, json={"ignores": ["3|Poste"], "lignes": {"2": {"Poste": "Chef"}}})
+    oa, ob = a.json()["ordres"], b.json()["ordres"]
+    types = {m["ordre"]: m["type"] for m in c.get(j).json()}
+    assert [types[o] for o in oa] == ["ajout"] and sorted(types[o] for o in ob) == ["correction", "ignore"]
+    assert not set(oa) & set(ob)
+    for o in sorted(oa, reverse=True):
+        assert c.post(f"{API}/imports/{lot['id']}/modifications/{o}/annuler").status_code == 200
+    actives = {m["ordre"] for m in c.get(j).json() if m["active"]}
+    assert set(ob) <= actives and not set(oa) & actives
+
+
+def test_rattachement_hors_des_ordres_annulables(make_client):
+    c = make_client(ADMIN)
+    lot = up(c, [ligne(Site="Kribi")]).json()
+    r = c.post(f"{API}/imports/{lot['id']}/decisions",
+               json={"alias": [{"dimension": "site", "valeur": "Kribi", "cible": "Douala"}], "lignes": {"2": {"Site": "Douala"}}})
+    assert r.status_code == 200, r.text
+    types = {m["ordre"]: m["type"] for m in c.get(f"{API}/imports/{lot['id']}/modifications").json()}
+    assert [types[o] for o in r.json()["ordres"]] == ["correction"] and "rattachement" in types.values()
