@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '../../api/client'
 import { useMonId } from '../../auth/AuthContext'
 import {
-  annulerLot, CLE_HISTORIQUE, deciderFichier, envoyerFichier, telechargerSource,
+  annulerLot, CLE_HISTORIQUE, deciderFichier, envoyerFichier, telechargerSource, validerLot,
   type DossierPaie, type FichierHistorique, type OptionFichier, type ProblemeFichier, type StatutHistorique,
 } from '../../api/saisie'
 import { dateCourte, MOIS, moisMin } from '../../lib/format'
@@ -59,6 +59,8 @@ export function useImportPaie(choisirMois: (p: Periode) => void) {
   const [imp, setImp] = useState<Import | null>(null)
   const [avis, setAvis] = useState<Avis | null>(null)
   const [occupe, setOccupe] = useState(false)
+  /** Mois dont la publication attend confirmation (question sous la ligne Paie). */
+  const [pubQ, setPubQ] = useState<Periode | null>(null)
   const entree = useRef<HTMLInputElement>(null)
   const cible = useRef<Periode | null>(null)
 
@@ -165,6 +167,18 @@ export function useImportPaie(choisirMois: (p: Periode) => void) {
     })
   }
 
+  /** « Publier la paie » : question de confirmation sous la ligne Paie, puis publication du fichier en contrôle
+      (le serveur refuse tant qu'il reste une anomalie bloquante). */
+  const demanderPublication = (periode: Periode) => { setAvis(null); setPubQ(periode) }
+  const renoncerPublication = () => setPubQ(null)
+  function publier(f: FichierHistorique, periode: Periode) {
+    if (!f.lot_id) return
+    const id = f.lot_id
+    setPubQ(null)
+    void agir(periode, () => validerLot(id, []), () =>
+      setAvis({ periode, info: true, texte: `Paie ${de(moisMin(periode.mois))} ${periode.annee} publiée : elle est visible par tous les utilisateurs, et l’e-mail « Données disponibles » est parti aux abonnés.` }))
+  }
+
   const fermer = () => { setImp(null); setAvis(null) }
 
   /** Champ de fichier caché : un seul pour la page. */
@@ -173,7 +187,10 @@ export function useImportPaie(choisirMois: (p: Periode) => void) {
       onChange={(e) => { const f = e.target.files?.[0]; if (f && cible.current) void envoyer(f, cible.current) }} />
   )
 
-  return { imp, avis, occupe, champ, envoyer, choisir, lireComme, remplacer, garder, annulerImport, decider, fermer }
+  return {
+    imp, avis, occupe, pubQ, champ, envoyer, choisir, lireComme, remplacer, garder, annulerImport, decider, fermer,
+    demanderPublication, renoncerPublication, publier,
+  }
 }
 
 /** Fichier glissé n'importe où sur la page : voile d'indication, puis envoi pour le mois affiché. `occupe` (lecture,

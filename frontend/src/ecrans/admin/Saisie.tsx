@@ -31,6 +31,7 @@ const ETAT: Record<EtatMois, Statut> = {
 const A_VENIR: Statut = ['À venir']
 const A_REGLER: Statut = ['À régler']
 const EN_ATTENTE: Statut = ['En attente']
+const A_PUBLIER: Statut = ['À publier']
 /** Paie reçue (intégrée ou en cours de contrôle) : le mois n'est plus « à venir ». */
 const PAIE_RECUE: EtatCase[] = ['ok', 'enc', 'ko', 'conf']
 
@@ -65,7 +66,8 @@ function resume(f: FichierHistorique): ReactNode {
   return (
     <>
       {pluriel(f.nb_lignes, 'salarié')}
-      {f.nb_bloquants > 0 && <> · <span className="t-err">{pluriel(f.nb_bloquants, 'anomalie')} à corriger</span></>}
+      {f.nb_bloquants > 0 ? <> · <span className="t-err">{pluriel(f.nb_bloquants, 'anomalie')} à corriger</span></>
+        : f.nb_avert > 0 ? ' · plus rien ne bloque' : ' · aucune anomalie'}
       {f.nb_avert > 0 && <> · {pluriel(f.nb_avert, 'point')} à vérifier</>}
     </>
   )
@@ -76,6 +78,8 @@ interface ContexteImport {
   occupe: boolean
   historique: FichierHistorique[]
   ip: ReturnType<typeof useImportPaie>
+  /** Mois dont la publication attend confirmation. */
+  pubQ: Periode | null
   /** Compte connecté : « importé par vous ». */
   moi: number | undefined
 }
@@ -163,10 +167,27 @@ function lignePaie(e: EtatCase, venir: boolean, p: Periode, c: ContexteImport): 
   if (courant?.statut === 'en_attente') {
     const manuel = courant.origine === 'manuel'
     const origine = manuel ? (courant.nom_origine !== courant.fichier ? ` (importé : « ${courant.nom_origine} »)` : '') : ` reçu par le dossier de paie${recu(courant)}`
+    // Maquette E.saisie : plus de bloquant → « À publier » ; sans aucun point, pas de bouton de contrôle.
+    const aPublier = courant.nb_bloquants === 0
+    const sansAno = aPublier && courant.nb_avert === 0
+    const controle = sansAno ? null : aPublier
+      ? <LienDoux sens="vt-aller" to={vers} className="btn compact">Revoir le contrôle</LienDoux>
+      : controler
+    const enQuestion = c.pubQ?.annee === p.annee && c.pubQ?.mois === p.mois
     return {
-      ...base, statut: ['En attente'], aFaire: true,
-      detail: <>{courant.fichier}{origine} · {resume(courant)}{manuel && integre ? '. Remplacera le fichier actuel une fois contrôlé' : ''}.</>,
-      boutons: <>{controler} {manuel ? B('Annuler cet import', () => ip.annulerImport(courant, p), false, occupe) : remplacerFichier}</>,
+      ...base, statut: [aPublier ? 'À publier' : 'En attente'], aFaire: true,
+      detail: <>{courant.fichier}{origine} · {resume(courant)}{aPublier && !sansAno ? ' · contrôlé' : ''}{manuel && integre ? '. Remplacera le fichier actuel une fois publié' : ''}.</>,
+      boutons: (
+        <>
+          {aPublier && <>{B('Publier la paie', () => ip.demanderPublication(p), true, occupe)} </>}
+          {controle && <>{controle} </>}
+          {manuel ? B('Annuler cet import', () => ip.annulerImport(courant, p), false, occupe) : remplacerFichier}
+        </>
+      ),
+      question: aPublier && enQuestion ? {
+        texte: `Publier la paie ${de(moisMin(p.mois))} ${p.annee} ? Elle devient visible par tous les utilisateurs, et un e-mail part aux abonnés des notifications.`,
+        boutons: <>{B('Publier la paie', () => ip.publier(courant, p), true, occupe)}{B('Pas maintenant', ip.renoncerPublication, false, occupe)}</>,
+      } : undefined,
     }
   }
   if (courant?.statut === 'non_lu') {
@@ -265,7 +286,7 @@ export default function Saisie() {
     useLignePilotage(PILOTAGE[2], annee, mois, venir),
     useLignePilotage(PILOTAGE[3], annee, mois, venir),
   ]
-  const paie = lignePaie(msyn?.paie ?? 'vide', venir, periode, { imp: impDe(periode), occupe: ip.occupe, historique, ip, moi })
+  const paie = lignePaie(msyn?.paie ?? 'vide', venir, periode, { imp: impDe(periode), occupe: ip.occupe, historique, ip, pubQ: ip.pubQ, moi })
   const lignes: [string, Ligne[]][] = [
     ['Paie', [paie]],
     ['Pilotage', pilotage.map((p) => p.ligne)],
@@ -279,11 +300,13 @@ export default function Saisie() {
   // Une question ou un avis apparaît : le focus va sur son premier bouton (maquette, focusPaie()).
   const zone = useRef<HTMLDivElement>(null)
   const etape = ip.imp?.etape
+  // Paie publiée : l'avis n'a pas de bouton, le focus va sur celui de la ligne Paie (maquette, après « oui »).
   useEffect(() => {
     if (etape === 'lecture') return
     const b = zone.current?.querySelector<HTMLElement>('.question-paie .btn:not(:disabled), .avis-paie .btn:not(:disabled)')
+      ?? (ip.avis?.info ? zone.current?.querySelector<HTMLElement>('.t-donnees-mois tbody tr:nth-child(2) .btn') : null)
     b?.focus({ preventScroll: true })
-  }, [etape, ip.avis])
+  }, [etape, ip.avis, ip.pubQ])
 
   const annees = [...new Set([...(structure.data?.filtres.annees ?? []), annee])].sort()
   // Frise : flèches gauche / droite, Début / Fin (maquette, « Ce qui change »), le focus suit le mois choisi.
@@ -333,10 +356,13 @@ export default function Saisie() {
                 const m = don?.mois.find((x) => x.mois === i + 1)
                 const p = { annee, mois: i + 1 }
                 const x = impDe(p)
-                // Maquette mot() : question en cours → « À régler » ; fichier lu qui attend son contrôle → « En attente ».
+                // Maquette mot() : question en cours → « À régler » ; fichier lu sans bloquant → « À publier » ;
+                // fichier lu qui attend son contrôle → « En attente ».
+                const fc = fichierCourant(historique, p)
                 const [t, g] = (x && x.etape !== 'lecture') || aRegler(historique, p) ? A_REGLER
-                  : ['en_attente', 'non_lu'].includes(fichierCourant(historique, p)?.statut ?? '') ? EN_ATTENTE
-                    : venirDe(m, i + 1) ? A_VENIR : ETAT[m?.etat ?? 'aucune']
+                  : fc?.statut === 'en_attente' && fc.nb_bloquants === 0 ? A_PUBLIER
+                    : ['en_attente', 'non_lu'].includes(fc?.statut ?? '') ? EN_ATTENTE
+                      : venirDe(m, i + 1) ? A_VENIR : ETAT[m?.etat ?? 'aucune']
                 return (
                   <div role="listitem" key={court}>
                     <button type="button" aria-current={i + 1 === mois ? 'date' : undefined} onClick={() => choisirMois(i + 1)}

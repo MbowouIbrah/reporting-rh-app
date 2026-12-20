@@ -206,7 +206,7 @@ test('remplacer un fichier intégré : rien n’est annulé, l’actuel reste pu
   fireEvent.click(await screen.findByRole('button', { name: 'Remplacer' }))
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Garder l’actuel' })).not.toBeInTheDocument())
   expect(appels.some((a) => a.url.includes('/annuler'))).toBe(false)
-  expect(screen.getByText('Paie du mois').closest('tr')).toHaveTextContent('Remplacera le fichier actuel une fois contrôlé')
+  expect(screen.getByText('Paie du mois').closest('tr')).toHaveTextContent('Remplacera le fichier actuel une fois publié')
 })
 
 test('deux fichiers en contrôle : question dès le chargement, remplacer abandonne l’ancien', async () => {
@@ -282,4 +282,61 @@ test('filtre Année : puce de la barre de filtres, le choix recharge l’année'
   fireEvent.click(await screen.findByRole('radio', { name: '2025' }))
   await waitFor(() => expect(appels.some((a) => a.url.includes('/admin/synthese') && a.url.includes('2025'))).toBe(true))
   expect(screen.queryByRole('radio', { name: '2025' })).not.toBeInTheDocument()
+})
+
+test('plus rien ne bloque : « À publier », confirmation, publication du fichier en contrôle', async () => {
+  historique = [entree({ nb_bloquants: 0 }), HISTORIQUE[1]]
+  const appels = monter(<Saisie />, ['saisie:write', 'import:write'], (a) => {
+    if (a.url.includes('/imports/3/valider')) { historique = [{ ...historique[0], statut: 'integre' }, HISTORIQUE[1]]; return { id: 3 } }
+    return servir(a)
+  }, '/admin/saisie')
+  const ligne = () => screen.getByText('Paie du mois').closest('tr')!
+  const publier = await screen.findByRole('button', { name: 'Publier la paie' })
+  expect(publier).toHaveClass('principal')
+  expect(screen.getByRole('button', { name: 'Novembre 2026 : À publier' })).toBeInTheDocument()
+  expect(ligne()).toHaveTextContent('BrutFinal1126.csv reçu par le dossier de paie le 4 déc. 2026 · 412 salariés · plus rien ne bloque · 5 points à vérifier · contrôlé.')
+  expect(within(ligne()).getByText('À publier')).toHaveClass('att')
+  const revoir = within(ligne()).getByRole('link', { name: 'Revoir le contrôle' })
+  expect(revoir).not.toHaveClass('principal')
+  expect(revoir).toHaveAttribute('href', '/admin/saisie/paie?annee=2026&mois=11')
+  // « Pas maintenant » : rien n'est envoyé.
+  fireEvent.click(publier)
+  const question = await screen.findByRole('alert')
+  expect(question).toHaveTextContent('Publier la paie de novembre 2026 ? Elle devient visible par tous les utilisateurs, et un e-mail part aux abonnés des notifications.')
+  expect(within(question).getByRole('button', { name: 'Publier la paie' })).toHaveFocus()
+  fireEvent.click(within(question).getByRole('button', { name: 'Pas maintenant' }))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(appels.some((a) => a.url.includes('/valider'))).toBe(false)
+  // Confirmation : publication, la ligne passe « Intégrée ».
+  fireEvent.click(screen.getByRole('button', { name: 'Publier la paie' }))
+  fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Publier la paie' }))
+  expect(await screen.findByText('Paie de novembre 2026 publiée : elle est visible par tous les utilisateurs, et l’e-mail « Données disponibles » est parti aux abonnés.')).toBeInTheDocument()
+  const envoi = appels.find((a) => a.url.includes('/imports/3/valider'))!
+  expect(envoi.method).toBe('POST')
+  expect(envoi.body).toEqual({ garder: [] })
+  await waitFor(() => expect(within(ligne()).getByText('Intégrée')).toBeInTheDocument())
+  expect(screen.queryByRole('button', { name: 'Publier la paie' })).not.toBeInTheDocument()
+  await waitFor(() => expect(within(ligne()).getByRole('button', { name: 'Remplacer le fichier' })).toHaveFocus())
+})
+
+test('aucune anomalie : « Publier la paie » sans bouton de contrôle ; refus du serveur affiché', async () => {
+  historique = [entree({ nb_bloquants: 0, nb_avert: 0 }), HISTORIQUE[1]]
+  monter(<Saisie />, ['saisie:write', 'import:write'], (a) => {
+    if (a.url.includes('/imports/3/valider')) return refus409('Lot au statut « rejete » : validation impossible')
+    return servir(a)
+  }, '/admin/saisie')
+  const ligne = () => screen.getByText('Paie du mois').closest('tr')!
+  await screen.findByRole('button', { name: 'Publier la paie' })
+  expect(ligne()).toHaveTextContent('412 salariés · aucune anomalie.')
+  expect(within(ligne()).queryByRole('link', { name: /contrôle/ })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Publier la paie' }))
+  fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Publier la paie' }))
+  expect(await screen.findByText('Lot au statut « rejete » : validation impossible')).toBeInTheDocument()
+  expect(screen.getByText('Paie du mois').closest('tr')).toHaveTextContent('À publier')
+})
+
+test('anomalies à corriger : pas de « Publier la paie »', async () => {
+  monter(<Saisie />, ['saisie:write', 'import:write'], servir, '/admin/saisie')
+  await screen.findByRole('link', { name: 'Contrôler la paie' })
+  expect(screen.queryByRole('button', { name: 'Publier la paie' })).not.toBeInTheDocument()
 })
