@@ -2,6 +2,11 @@
 .bande-ctrl a { cursor: pointer; }
 .bande-ctrl a[aria-current] { box-shadow: inset 0 -3px 0 var(--navy); }
 .bande.bande-ctrl .b-val { font-size: var(--fs-sm); }
+/* Six cartes sans barre de défilement : colonnes à la largeur de leur nom tant qu'il y a la place ;
+   sinon les plus longues passent leur nom sur deux lignes (choix utilisateur du 20/12). */
+.bande.bande-ctrl { grid-template-columns: repeat(var(--nb, 6), auto); }
+.bande.bande-ctrl .b-nom { white-space: normal; }
+.bande.bande-ctrl a { justify-content: space-between; } /* état de chaque groupe sur la même ligne */
 .ctrl-aide { margin: -4px 0 12px; color: var(--muted); }
 .ctrl-liste { list-style: none; margin: 0; padding: 0; border: 1px solid var(--rule); background: var(--paper); }
 .ctrl-pt + .ctrl-pt { border-top: 1px solid var(--rule); }
