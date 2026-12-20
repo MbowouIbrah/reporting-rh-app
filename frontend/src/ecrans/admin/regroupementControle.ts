@@ -33,7 +33,11 @@ export interface PointControle {
 
 /** Une ligne du tableau des corrections automatiques. */
 export interface CorrectionAuto {
+  /** Clé de la nature (serveur `cle`), unique dans le tableau. */
+  id: string
   nature: string
+  /** Valeurs corrigées d'office (serveur `CODES_AUTO`) : « Refuser » les fait passer en G1 ; colonnes renommées ou ignorées : non. */
+  refusable: boolean
   exemple: string
   lignes: number
   anomalies: AnomalieLot[]
@@ -48,6 +52,12 @@ export interface GroupeAffiche {
 }
 
 const ABSENTS = ['ABSENT', 'OUBLI_SIGNALE']
+/** Corrections automatiques refusables (serveur `service.CODES_AUTO`). */
+const CODES_REFUSABLES = ['NORMALISE', 'TEXTE_CONVERTI', 'SANS_MONTANT']
+
+/** Clés envoyées pour refuser une correction automatique : « !ligne|colonne » par cellule (serveur `_controler`). */
+export const clesRefus = (c: CorrectionAuto) =>
+  [...new Set(c.anomalies.map((a) => `!${a.ligne ?? ''}|${a.colonne ?? ''}`))]
 
 function point(cle: string, anos: AnomalieLot[]): PointControle {
   const a = anos[0]
@@ -83,7 +93,9 @@ export function groupesDuControle(anomalies: AnomalieLot[]): GroupeAffiche[] {
     const siens = tous.filter((t) => t.anos[0].groupe === g.id)
     if (g.id === 'auto') {
       const auto = siens.map(({ anos }) => ({
+        id: anos[0].cle,
         nature: anos[0].nature ?? anos[0].message,
+        refusable: anos.every((x) => CODES_REFUSABLES.includes(x.code)),
         exemple: anos[0].message,
         lignes: new Set(anos.map((x) => x.ligne).filter((n) => n != null)).size,
         anomalies: anos,

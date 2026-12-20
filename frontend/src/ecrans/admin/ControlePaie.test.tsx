@@ -142,3 +142,45 @@ test('montant illisible : signalé en quittant le champ, pas pendant la frappe',
   expect(screen.queryByText(/Montant illisible/)).not.toBeInTheDocument()
   expect(screen.getByText(/sera 412 000 FCFA dans ce fichier/)).toBeInTheDocument()
 })
+
+test('« Refuser » une correction automatique : ses cellules envoyées en refus, ligne refusée avec « Annuler »', async () => {
+  const DEVISE = ano({ groupe: 'auto', code: 'TEXTE_CONVERTI', ligne: 4, colonne: 'Prime', nature: 'Devise retirée',
+    cle: 'TEXTE_CONVERTI|Devise retirée', message: '« 15 000 FCFA » lu 15000' })
+  const ENTETE = ano({ groupe: 'auto', code: 'ENTETE_ALIAS', ligne: 1, colonne: 'Matr', nature: 'Colonnes renommées',
+    cle: 'ENTETE_ALIAS|Colonnes renommées', message: 'Renommée « MATRICULE ».' })
+  points = [DEVISE, ENTETE]
+  const appels = monter(<ControlePaie />, ['import:write'], servir, CHEMIN)
+  fireEvent.click(await screen.findByRole('link', { name: /Corrections automatiques appliquées/ }))
+  const bouton = await screen.findByRole('button', { name: 'Refuser : Devise retirée' })
+  expect(screen.getByText('Colonnes renommées')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Refuser : Colonnes renommées' })).not.toBeInTheDocument()
+  decisions = [regle(DEVISE, [21])]
+  fireEvent.click(bouton)
+  await screen.findByText('Correction refusée (« Devise retirée ») : 1 ligne à corriger dans « Données manquantes ou illisibles ».', { selector: '.ctrl-fait span' })
+  expect(appels.find((a) => a.method === 'POST')!.body).toMatchObject({ ignores: ['!4|Prime'] })
+  annulations = [revient(DEVISE)]
+  fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
+  expect(await screen.findByRole('button', { name: 'Refuser : Devise retirée' })).toBeInTheDocument()
+  expect(annulesDans(appels)).toEqual([21])
+  expect(screen.queryByText(/Correction refusée/, { selector: '.ctrl-fait span' })).not.toBeInTheDocument()
+})
+
+test('« Refuser » en échec : message du serveur, la correction reste au tableau', async () => {
+  const DEVISE = ano({ groupe: 'auto', code: 'TEXTE_CONVERTI', ligne: 4, colonne: 'Prime', nature: 'Devise retirée', cle: 'TEXTE_CONVERTI|Devise retirée' })
+  points = [DEVISE]
+  monter(<ControlePaie />, ['import:write'], servir, CHEMIN)
+  fireEvent.click(await screen.findByRole('link', { name: /Corrections automatiques appliquées/ }))
+  const bouton = await screen.findByRole('button', { name: 'Refuser : Devise retirée' })
+  decisions = [() => erreurApi(409, 'Le fichier a changé entre-temps.')]
+  fireEvent.click(bouton)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Le fichier a changé entre-temps.')
+  expect(screen.getByRole('button', { name: 'Refuser : Devise retirée' })).toBeEnabled()
+})
+
+test('consultation seule : pas de « Refuser »', async () => {
+  points = [ano({ groupe: 'auto', code: 'NORMALISE', ligne: 4, colonne: 'Site', nature: 'Valeurs de liste réécrites', cle: 'NORMALISE|V' })]
+  monter(<ControlePaie />, [], servir, CHEMIN)
+  fireEvent.click(await screen.findByRole('link', { name: /Corrections automatiques appliquées/ }))
+  expect(await screen.findByText('Valeurs de liste réécrites')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Refuser/ })).not.toBeInTheDocument()
+})

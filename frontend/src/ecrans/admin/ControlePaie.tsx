@@ -12,7 +12,9 @@ import { moisMin } from '../../lib/format'
 import LienDoux from '../../v2/LienDoux'
 import Progressif from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
-import { groupeInitial, groupesDuControle, libLignes, ordrePoints, pl, type GroupeAffiche, type PointControle } from './regroupementControle'
+import {
+  clesRefus, groupeInitial, groupesDuControle, libLignes, ordrePoints, pl, type CorrectionAuto, type GroupeAffiche, type PointControle,
+} from './regroupementControle'
 import { pret, RETENU, reponsesDuPoint, type Listes, type Reponse } from './reponsesControle'
 import { de, fichierCourant } from './importPaie'
 import { EnteteAdmin } from './liste'
@@ -22,7 +24,8 @@ import './controle.css'
 /* « Contrôler la paie » (étape 9a-3, maquette refonte-interface E.controle l.2724) : état de la paie en haut, bande des
    six groupes, une ligne par point (un seul ouvert), extrait des lignes du fichier. Seules les anomalies bloquent ;
    un point en aval d'un point non réglé de la même ligne ou du même salarié est grisé (étude anomalies-paie §5).
-   Tranche (b) : réponses des groupes 3 à 5 (cartes de choix, « Appliquer », ligne réglée avec « Annuler »). */
+   Tranche (b) : réponses des groupes 3 à 5 (cartes de choix, « Appliquer », ligne réglée avec « Annuler »).
+   Tranche (d) : « Refuser » une nature de correction automatique, ses cellules passent dans le groupe 1. */
 
 /** Colonnes de l'extrait (maquette COLS_P) : colonne du fichier → valeur lue. */
 const COLONNES: { col: string; lib: string; lu: (l: LigneLot) => string | null | undefined; n?: boolean }[] = [
@@ -275,10 +278,13 @@ export default function ControlePaie() {
   const chargement = useChargement(hist.isFetching && !hist.data || q.isFetching && !q.data, !!q.data)
 
   const pts = G.flatMap((x) => x.points)
-  // Un point réglé qui revient dans la liste du serveur (annulé ailleurs) redevient à régler.
-  const faits = Object.values(faitsTous).filter((f) => !pts.some((p) => p.id === f.point.id))
+  const natures = G.flatMap((x) => x.auto)
+  // Un point réglé (ou une correction refusée) qui revient dans la liste du serveur (annulé ailleurs) redevient à régler.
+  const faits = Object.values(faitsTous).filter((f) => !pts.some((p) => p.id === f.point.id) && !natures.some((c) => c.id === f.point.id))
   const faitsDe = (id: string) => faits.filter((f) => f.point.groupe === id)
-  const n = { bloq: pts.filter((p) => p.bloq).length, verif: pts.filter((p) => !p.bloq).length, total: pts.length + faits.length, faits: faits.length }
+  // Les corrections refusées ne comptent pas parmi les points réglés : leurs cellules reviennent en points du groupe 1.
+  const reglesPts = faits.filter((f) => f.point.groupe !== 'auto').length
+  const n = { bloq: pts.filter((p) => p.bloq).length, verif: pts.filter((p) => !p.bloq).length, total: pts.length + reglesPts, faits: reglesPts }
   const retourVers = `/admin/saisie?annee=${annee}&mois=${mois}`
   const nomMois = moisMin(mois)
 
@@ -337,6 +343,33 @@ export default function ControlePaie() {
       const cible = document.querySelector<HTMLElement>(suivant ? `[data-pt="${CSS.escape(suivant)}"]` : '.ctrl-suite .cs-aller')
       cible?.focus({ preventScroll: true })
       cible?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    } finally {
+      setOccupe(null)
+    }
+  }
+  /** « Refuser » une nature de correction automatique : ses cellules passent en « Données manquantes ou illisibles »
+      (CORRECTION_REFUSEE, à saisir) ; la ligne refusée reste au tableau, avec « Annuler ». */
+  const refuser = async (c: CorrectionAuto) => {
+    if (!lot || occupe) return
+    const l = lot, id = c.id
+    setOccupe(id)
+    setErreurs((e) => sans(e, id))
+    try {
+      let ordres: number[]
+      try {
+        ordres = (await appliquerDecisions(l, { lignes: {}, ajouts: [], retirees: [], ignores: clesRefus(c) })).ordres
+      } catch (e) {
+        await qc.invalidateQueries({ queryKey: ['saisie'] })
+        if (vue.current.lot === l) setErreurs((x) => ({ ...x, [id]: message(e, 'Le refus n’a pas pu être enregistré.') }))
+        return
+      }
+      await qc.invalidateQueries({ queryKey: ['saisie'] })
+      if (vue.current.lot !== l) return
+      const point: PointControle = {
+        id, groupe: 'auto', bloq: false, phrase: c.nature, lignes: [], colonne: null, absent: false, attente: null, anomalies: c.anomalies,
+      }
+      const texte = `Correction refusée (« ${c.nature} ») : ${pl(c.lignes, 'ligne')} à corriger dans « Données manquantes ou illisibles ».`
+      doux(() => setFaits((f) => ({ ...f, [id]: { texte, point, lot: l, ordres } })))
     } finally {
       setOccupe(null)
     }
@@ -420,17 +453,40 @@ export default function ControlePaie() {
   const totalG = g.points.length + regles.length
   const compte = g.id === 'auto' || !totalG ? null
     : g.points.length ? <small>{g.points.length} à régler sur {totalG}</small> : <small className="t-ok">✓ Tout est réglé</small>
+  const erreurAuto = g.auto.map((c) => erreurs[c.id]).find(Boolean)
   const corps = g.id === 'auto' ? (
-    g.auto.length ? (
-      <div className="defile">
-        <table className="dense t-admin">
-          <thead><tr><th>Correction</th><th>Exemple</th><th className="n">Lignes</th></tr></thead>
-          <tbody>
-            {g.auto.map((c) => <tr key={c.nature}><td>{c.nature}</td><td className="t-neutre">{c.exemple}</td><td className="n">{c.lignes}</td></tr>)}
-          </tbody>
-        </table>
-      </div>
-    ) : <p className="t-neutre ctrl-vide">Aucune correction automatique dans ce fichier.</p>
+    <>
+      {g.auto.length ? (
+        <div className="defile">
+          <table className="dense t-admin">
+            <thead><tr><th>Correction</th><th>Exemple</th><th className="n">Lignes</th><th className="act"><span className="sr-only">Action</span></th></tr></thead>
+            <tbody>
+              {g.auto.map((c) => (
+                <tr key={c.id}>
+                  <td>{c.nature}</td><td className="t-neutre">{c.exemple}</td><td className="n">{c.lignes}</td>
+                  <td className="act">
+                    {!lecture && c.refusable && (
+                      <button type="button" className="btn compact" data-refuser={c.id} aria-label={`Refuser : ${c.nature}`}
+                        disabled={occupe !== null} onClick={() => void refuser(c)}>
+                        {occupe === c.id ? 'Refus…' : 'Refuser'}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : !regles.length && <p className="t-neutre ctrl-vide">Aucune correction automatique dans ce fichier.</p>}
+      {erreurAuto && <p className="t-err ctrl-attente" role="alert">{erreurAuto}</p>}
+      {regles.length > 0 && (
+        <ul className="ctrl-liste">
+          {regles.map((f) => (
+            <PointRegle key={f.point.id} f={f} lecture={lecture} occupe={occupe === f.point.id} bloque={occupe !== null} annuler={() => void annuler(f)} />
+          ))}
+        </ul>
+      )}
+    </>
   ) : !totalG ? (
     <p className="t-neutre ctrl-vide">Rien à signaler dans ce groupe.</p>
   ) : (

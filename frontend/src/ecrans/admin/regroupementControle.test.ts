@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AnomalieLot } from '../../api/saisie'
-import { groupeInitial, groupesDuControle, libLignes } from './regroupementControle'
+import { clesRefus, groupeInitial, groupesDuControle, libLignes } from './regroupementControle'
 
 const ano = (x: Partial<AnomalieLot>): AnomalieLot => ({
   ligne: null, colonne: null, code: 'X', gravite: 'avertissement', valeur: null, message: 'm', groupe: 'erreurs',
@@ -47,6 +47,21 @@ describe('groupesDuControle', () => {
     ])
     expect(G[5].points).toEqual([])
     expect(G[5].auto).toEqual([expect.objectContaining({ nature: 'Espaces retirés', exemple: '« emp 1 » lu EMP1', lignes: 2 })])
+  })
+})
+
+describe('corrections automatiques refusables', () => {
+  it('valeurs corrigées d’office refusables, clés « !ligne|colonne » sans doublon ; colonnes renommées non refusables', () => {
+    const G = groupesDuControle([
+      ano({ ligne: 3, colonne: 'Prime', code: 'TEXTE_CONVERTI', groupe: 'auto', nature: 'Devise retirée', cle: 'TEXTE_CONVERTI|Devise retirée' }),
+      ano({ ligne: 3, colonne: 'Prime', code: 'TEXTE_CONVERTI', groupe: 'auto', nature: 'Devise retirée', cle: 'TEXTE_CONVERTI|Devise retirée' }),
+      ano({ ligne: 7, colonne: 'Brut Réel', code: 'TEXTE_CONVERTI', groupe: 'auto', nature: 'Devise retirée', cle: 'TEXTE_CONVERTI|Devise retirée' }),
+      ano({ ligne: 1, colonne: 'Matr', code: 'ENTETE_ALIAS', groupe: 'auto', nature: 'Colonnes renommées', cle: 'ENTETE_ALIAS|Colonnes renommées' }),
+    ])
+    const [devise, entete] = G[5].auto
+    expect(devise).toMatchObject({ id: 'TEXTE_CONVERTI|Devise retirée', refusable: true })
+    expect(clesRefus(devise)).toEqual(['!3|Prime', '!7|Brut Réel'])
+    expect(entete.refusable).toBe(false)
   })
 })
 
