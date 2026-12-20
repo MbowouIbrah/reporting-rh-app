@@ -63,6 +63,16 @@ describe('corrections automatiques refusables', () => {
     expect(clesRefus(devise)).toEqual(['!3|Prime', '!7|Brut Réel'])
     expect(entete.refusable).toBe(false)
   })
+  it('tirets lus comme vides refusables ; colonnes ignorées non refusables', () => {
+    const G = groupesDuControle([
+      ano({ ligne: 5, colonne: 'Bonus', code: 'SANS_MONTANT', groupe: 'auto', nature: 'Tirets lus comme vides', cle: 'SANS_MONTANT|Tirets lus comme vides' }),
+      ano({ ligne: 1, colonne: 'Commentaire', code: 'ENTETE_INCONNU', groupe: 'auto', nature: 'Colonnes ignorées', cle: 'ENTETE_INCONNU|Colonnes ignorées' }),
+    ])
+    const [tirets, ignorees] = G[5].auto
+    expect(tirets).toMatchObject({ nature: 'Tirets lus comme vides', refusable: true })
+    expect(clesRefus(tirets)).toEqual(['!5|Bonus'])
+    expect(ignorees).toMatchObject({ nature: 'Colonnes ignorées', refusable: false })
+  })
 })
 
 describe('groupeInitial', () => {

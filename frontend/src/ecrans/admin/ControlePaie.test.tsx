@@ -186,3 +186,20 @@ test('consultation seule : pas de « Refuser »', async () => {
   expect(await screen.findByText('Valeurs de liste réécrites')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Refuser/ })).not.toBeInTheDocument()
 })
+
+test('point en attente d’un point en amont : grisé, pas ouvert d’office, ouvert sans réponse possible', async () => {
+  const attend = { ...A, attente: 'Réglez d’abord : Données manquantes ou illisibles (ligne 6)' }
+  points = [attend, B]
+  monter(<ControlePaie />, ['import:write'], servir, CHEMIN)
+  // Le premier point libre (Bella Rose) s'ouvre à l'arrivée, pas celui qui attend.
+  expect(await screen.findByRole('button', { name: /Bella Rose/ })).toHaveAttribute('aria-expanded', 'true')
+  const eto = screen.getByRole('button', { name: /Eto Marc/ })
+  expect(eto).toHaveAttribute('aria-expanded', 'false')
+  expect(eto).toHaveTextContent('en attente')
+  fireEvent.click(eto)
+  expect(eto).toHaveAttribute('aria-expanded', 'true')
+  const li = eto.closest('li')!
+  expect(within(li).getByText(attend.attente)).toHaveClass('ctrl-attente')
+  expect(within(li).queryByRole('radio')).not.toBeInTheDocument()
+  expect(within(li).queryByRole('button', { name: 'Appliquer' })).not.toBeInTheDocument()
+})

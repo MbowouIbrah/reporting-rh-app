@@ -384,3 +384,56 @@ describe('identification des salariés (G2)', () => {
     expect(rep(p, 'mat').decisions(' EMP31 ').lignes).toEqual({ 5: { MATRICULE: 'EMP31' } })
   })
 })
+
+describe('codes sans cas propre jusqu’ici', () => {
+  const B = { groupe: 'erreurs' as const, gravite: 'bloquant' as const }
+  it('ligne de total : toutes les lignes de total retirées en une réponse', () => {
+    const p = point([{ ...B, code: 'LIGNE_TOTAL', ligne: 140 }, { ...B, code: 'LIGNE_TOTAL', ligne: 151 }])
+    const r = reponsesDuPoint(p, L)!
+    expect(r.map((x) => x.id)).toEqual(['ret'])
+    expect(r[0].decisions('').retirees).toEqual([140, 151])
+  })
+  it('année hors bornes : l’année des autres lignes sur toutes les lignes, ou retirer', () => {
+    const p = point([{ ...B, code: 'ANNEE_INVALIDE', ligne: 6, colonne: 'ANNÉE', valeur: '226', proposition: { corrections: [{ valeur: '2026', libelle: '2026' }] } }])
+    const r = reponsesDuPoint(p, L)!
+    expect(r.map((x) => x.id)).toEqual(['mettre', 'ret'])
+    expect(r[0].lib).toBe('Mettre 2026 sur la ligne 6')
+    expect(r[0].decisions('').lignes).toEqual({ 6: { 'ANNÉE': '2026' } })
+  })
+  it('montant hors bornes : saisie du montant, ou retirer', () => {
+    const p = point([{ ...B, code: 'MONTANT_HORS_BORNES', ligne: 9, colonne: 'Bonus', valeur: '1234567890123456' }])
+    expect(reponsesDuPoint(p, L)!.map((x) => x.id)).toEqual(['cor', 'ret'])
+    expect(pret(rep(p, 'cor'), '')).toBe(false)
+    expect(rep(p, 'cor').decisions(' 125 000 ').lignes).toEqual({ 9: { Bonus: '125 000' } })
+  })
+  it('nom vide (avertissement) : reprendre le nom enregistré, ou le laisser vide', () => {
+    const p = point([{ groupe: 'erreurs', code: 'VALEUR_MANQUANTE', ligne: 12, colonne: 'Noms', proposition: { corrections: [{ valeur: 'Abena Inès', libelle: '' }] } }])
+    const r = reponsesDuPoint(p, L)!
+    expect(r.map((x) => [x.id, x.lib])).toEqual([['prop', 'Reprendre le nom enregistré (Abena Inès)'], ['laisser', 'Laisser le nom vide']])
+    expect(r[0].decisions('').lignes).toEqual({ 12: { Noms: 'Abena Inès' } })
+    expect(r[1].decisions('').ignores).toEqual(['12|Noms'])
+  })
+  it('emploi vide (avertissement) : reprendre celui du mois précédent, liste des emplois, ou laisser vide', () => {
+    const p = point([{ groupe: 'erreurs', code: 'VALEUR_MANQUANTE', ligne: 14, colonne: 'Poste', proposition: { valeur: 'Vendeur', periode: 'octobre 2026' } }])
+    const r = reponsesDuPoint(p, L)!
+    expect(r.map((x) => x.id).slice(0, 3)).toEqual(['prop', 'choix', 'laisser'])
+    expect(r[0].lib).toBe('Reprendre l’emploi d’octobre 2026 (Vendeur)')
+    expect(r[1].champ!.type === 'liste' && r[1].champ!.options.map((o) => o.valeur)).toEqual(['Vendeur', 'Comptable'])
+  })
+  it('nom proche d’un salarié connu : reprendre son matricule, ou autre personne (retenu)', () => {
+    const p = point([{ groupe: 'identite', code: 'NOM_SIMILAIRE', ligne: 21, colonne: 'Noms', valeur: 'EMP099',
+      proposition: { lignes: [21], employe: { matricule: 'EMP009', nom: 'Awa Ngono' } } }])
+    const r = reponsesDuPoint(p, L)!
+    expect(r.map((x) => [x.id, x.portee])).toEqual([['meme', CE_FICHIER], ['autre', RETENU]])
+    expect(r[0].decisions('').lignes).toEqual({ 21: { MATRICULE: 'EMP009' } })
+    expect(r[1].lib).toBe('C’est une autre personne : l’ajouter comme nouveau salarié')
+    expect(r[1].decisions('').ignores).toEqual(['21|Noms'])
+  })
+  it('montant ×1000 sur toute une colonne : justes ou proposés, sans saisie unique', () => {
+    const M = { groupe: 'montants' as const, code: 'MONTANT_MILLIERS', colonne: 'Formation' }
+    const p = point([{ ...M, ligne: 3, proposition: { corrections: [{ valeur: '150', libelle: '' }] } },
+      { ...M, ligne: 4, proposition: { corrections: [{ valeur: '90.25', libelle: '' }] } }])
+    expect(reponsesDuPoint(p, L)!.map((x) => x.id)).toEqual(['juste', 'prop'])
+    expect(rep(p, 'prop').decisions('').lignes).toEqual({ 3: { Formation: '150' }, 4: { Formation: '90.25' } })
+  })
+})
