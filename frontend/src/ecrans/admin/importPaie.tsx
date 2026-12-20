@@ -199,6 +199,8 @@ export function useImportPaie(choisirMois: (p: Periode) => void) {
     if (!q || occupe) return
     const periode = { annee: q.annee, mois: q.mois }
     setPubQ(null)
+    // Mois fixé dans l'adresse : sans lui, la page suivrait le mois le plus urgent, qui change une fois celui-ci publié.
+    choisirMois(periode)
     void agir(periode, () => validerLot(q.lot, [], q.version ?? undefined), () =>
       setAvis({ periode, info: true, texte: `Paie ${de(moisMin(periode.mois))} ${periode.annee} publiée : elle est visible par tous les utilisateurs, et l’e-mail « Données disponibles » est parti aux abonnés.` }),
     (p, e) => setAvis({ periode: p, publication: true, texte: refusPublication(e) }))

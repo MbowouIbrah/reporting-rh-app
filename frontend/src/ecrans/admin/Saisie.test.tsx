@@ -287,8 +287,11 @@ test('filtre Année : puce de la barre de filtres, le choix recharge l’année'
 
 test('plus rien ne bloque : « À publier », confirmation, publication du fichier en contrôle', async () => {
   historique = [entree({ nb_bloquants: 0, version: 4 }), HISTORIQUE[1]]
+  let publie = false
   const appels = monter(<Saisie />, ['saisie:write', 'import:write'], (a) => {
-    if (a.url.includes('/imports/3/valider')) { historique = [{ ...historique[0], statut: 'integre' }, HISTORIQUE[1]]; return { id: 3 } }
+    if (a.url.includes('/imports/3/valider')) { historique = [{ ...historique[0], statut: 'integre' }, HISTORIQUE[1]]; publie = true; return { id: 3 } }
+    // Une fois novembre publié, le mois le plus urgent devient octobre : la page doit rester sur novembre.
+    if (publie && a.url.includes('/admin/synthese')) return { ...synthese, donnees: { ...synthese.donnees, mois_urgent: 10 } }
     return servir(a)
   }, '/admin/saisie')
   const ligne = () => screen.getByText('Paie du mois').closest('tr')!
@@ -323,6 +326,8 @@ test('plus rien ne bloque : « À publier », confirmation, publication du fichi
   expect(envoi.body).toEqual({ garder: [], version: 4 })
   expect(appels.filter((a) => a.url.includes('/valider'))).toHaveLength(1)
   await waitFor(() => expect(within(ligne()).getByText('Intégrée')).toBeInTheDocument())
+  expect(screen.getByRole('heading', { name: /^Données du mois : novembre 2026/ })).toBeInTheDocument()
+  expect(screen.getByText(/^Paie de novembre 2026 publiée/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Publier la paie' })).not.toBeInTheDocument()
   await waitFor(() => expect(within(ligne()).getByRole('button', { name: 'Remplacer le fichier' })).toHaveFocus())
 })
