@@ -38,6 +38,7 @@ from app.imports.regles import (
     interpretations,
     nombre,
     norm,
+    propositions_deduites,
     somme_brut,
     texte,
     valider,
@@ -1115,6 +1116,11 @@ def propositions(db: Session, lot_id: int, anos) -> dict[int, dict]:
                     StagingLigne.lot_id == lot_id, StagingLigne.annee == r.annee,
                     StagingLigne.mois == r.mois, func.lower(StagingLigne.matricule) == r.matricule.casefold())
                 prop["lignes"] = sorted(db.scalars(q))
+                # Lignes identiques (même contenu, cellule par cellule) : garder la première, retirer les autres.
+                contenus = list(db.scalars(select(StagingLigne.donnees).where(
+                    StagingLigne.lot_id == lot_id, StagingLigne.num_ligne.in_(prop["lignes"]))))
+                if len(contenus) > 1 and all(x == contenus[0] for x in contenus):
+                    prop |= {"identiques": True, "retirer": prop["lignes"][1:]}
             elif a.code == "VALEUR_MANQUANTE" and a.colonne == "Noms":
                 # Nom vide d'un matricule connu : le nom enregistré est la correction quasi sûre.
                 nom = db.scalar(select(Salarie.nom).where(Salarie.matricule_norm == r.matricule.casefold()))
@@ -1141,6 +1147,13 @@ def propositions(db: Session, lot_id: int, anos) -> dict[int, dict]:
                 prop["incomplet"] = e["absents"] * 100 > SEUIL_FICHIER_INCOMPLET * e["effectif"]
                 if e.get("incertain"):
                     prop["incertain"] = True
+        if not prop.get("corrections") and (deduites := propositions_deduites(a.code, a.colonne, a.valeur)):
+            if a.code == "MATRICULE_ESPACE" and (s := db.scalar(select(Salarie).where(
+                    Salarie.matricule_norm == deduites[0]["valeur"].casefold()))) is not None:
+                # Matricule connu du registre : sa graphie fait foi.
+                deduites = [{"valeur": s.matricule, "libelle": f"Matricule sans espace, connu ({s.matricule} · {s.nom})",
+                             "sur": True}]
+            prop["corrections"] = deduites
         if prop:
             out[a.id] = prop
     return out

@@ -1034,3 +1034,60 @@ def en_attente(points: list[tuple[int | None, str | None, str]], matricule_de: d
         rg, n = min(avant, key=lambda x: (x[0], x[1] is None, x[1] or 0))
         out.append(f"Réglez d’abord : {GROUPES[rg][1]}" + ("" if n is None else f" (ligne {n})"))
     return out
+
+
+# Propositions déduites de la seule valeur du point (étude anomalies paie §6).
+SEUIL_MOT_PROCHE = 0.75  # mois, civilité : mots courts, une lettre en trop ou en moins
+CONFUSIONS_CHIFFRES = str.maketrans({"l": "1", "I": "1", "O": "0", "o": "0", "S": "5"})
+CIVILITES_LONGUES = {"monsieur": "M.", "madame": "Mme", "mademoiselle": "Mlle", "homme": "M.", "femme": "Mme",
+                     "mme": "Mme", "mlle": "Mlle"}
+
+
+def _mot_proche(t: str, candidats: dict[str, str]) -> str | None:
+    """Candidat le plus ressemblant à `t` (clé normalisée -> valeur rendue), seulement s'il est seul en tête."""
+    scores = sorted(((similarite(t, k), v) for k, v in candidats.items()), reverse=True)
+    if not scores or scores[0][0] < SEUIL_MOT_PROCHE:
+        return None
+    if len(scores) > 1 and scores[1][0] == scores[0][0] and scores[1][1] != scores[0][1]:
+        return None  # deux lectures aussi probables : rien n'est proposé
+    return scores[0][1]
+
+
+def propositions_deduites(code: str, colonne: str | None, valeur) -> list[dict]:
+    """Corrections {valeur, libelle} qu'on peut tirer de la valeur seule ; liste vide sinon."""
+    t = texte(valeur) if valeur is not None else None
+    if not t:
+        return []
+    if code == "MATRICULE_ESPACE":
+        sans = re.sub(r"\s", "", t)
+        return [{"valeur": sans, "libelle": f"Matricule sans espace ({sans})"}] if sans else []
+    if code == "NON_NUMERIQUE" and isinstance(valeur, str):
+        lu = t.translate(CONFUSIONS_CHIFFRES)
+        r = nombre(lu) if lu != t else None
+        return [{"valeur": str(r[0]), "libelle": f"Lire {fr(r[0])}"}] if r else []
+    if code == "REFERENTIEL_INCONNU" and colonne == "MOIS":
+        m = _mot_proche(t, {norm(x): x for x in MOIS})
+        return [{"valeur": m, "libelle": m}] if m else []
+    if code == "CIVILITE_INCONNUE":
+        c = _mot_proche(norm(t).replace(".", ""), CIVILITES_LONGUES)
+        return [{"valeur": c, "libelle": c}] if c else []
+    if code == "DATE_INVALIDE":
+        s = RE_HEURE.sub("", t)
+        if (m := RE_DATE_JMA.match(s)) is not None:
+            a, x, y = int(m[3]), int(m[1]), int(m[2])  # x/y : jour/mois tels que saisis
+        elif (m := RE_DATE_AMJ.match(s)) is not None:
+            a, y, x = int(m[1]), int(m[2]), int(m[3])
+        else:
+            return []
+        try:
+            d = date(a, x, y)  # mois = x, jour = y : jour et mois inversés
+        except ValueError:
+            return []
+        v = d.strftime("%d/%m/%Y")
+        return [{"valeur": v, "libelle": f"Jour et mois inversés ({v})"}]
+    if code == "MONTANT_NEGATIF":
+        r = nombre(t) or next(((d, True) for d, _ in interpretations(t)), None)
+        if r is None or r[0] >= 0:
+            return []
+        return [{"valeur": str(-r[0]), "libelle": f"Valeur positive ({fr(-r[0])})"}]
+    return []
