@@ -908,3 +908,129 @@ def _mouvements(cles, par_matricule, by_num, refs: Refs, anos, add, cibles: set[
                 msg += " Des lignes illisibles du fichier le concernent peut-être : corrigez-les avant de confirmer."
             add(None, matricule, "ABSENT", AVERT, mois, msg)
     return effectifs
+
+
+# Groupes de « Contrôler la paie », dans l'ordre de correction (étude anomalies de la paie, §4-§5).
+GROUPES = (
+    ("erreurs", "Données manquantes ou illisibles"),
+    ("identite", "Identification des salariés"),
+    ("referentiels", "Valeurs inconnues de l’application"),
+    ("mouvements", "Mouvements du personnel"),
+    ("montants", "Contrôles de cohérence des montants"),
+    ("auto", "Corrections automatiques appliquées"),
+)
+NOM_GROUPE = dict(GROUPES)
+RANG_GROUPE = {g: i for i, (g, _) in enumerate(GROUPES)}
+_CODES_GROUPE = {
+    "erreurs": ("ENTETE_DOUBLON", "COLONNE_EN_DOUBLE", "LIGNES_IGNOREES", "LIGNE_TOTAL", "ANNEE_INVALIDE",
+                "VALEUR_MANQUANTE", "PERIODE_ISOLEE", "MATRICULE_ESPACE", "TEXTE_TROP_LONG", "SEPARATEUR_AMBIGU",
+                "NON_NUMERIQUE", "MONTANT_HORS_BORNES", "ABSENCES_HORS_BORNES", "CORRECTION_REFUSEE",
+                "LIAISON_EXTERNE", "DATE_INVALIDE", "DATE_INCOHERENTE", "CIVILITE_INCONNUE"),
+    "identite": ("DOUBLON", "MATRICULE_DOUTEUX", "NOM_SIMILAIRE", "NOM_PROCHE", "NOM_INCOHERENT",
+                 "MATRICULE_NUMERIQUE"),
+    "referentiels": ("REFERENTIEL_INCONNU", "POSTE_SANS_ACTIVITE", "POSTE_NOUVEAU"),
+    "mouvements": ("ABSENT", "OUBLI_SIGNALE", "ENTREE", "MUTATION"),
+    "montants": ("MONTANT_X10", "MONTANT_DIV10", "MONTANT_MILLIERS", "BRUT_REEL_ECART", "MONTANT_NEGATIF",
+                 "LIGNE_SANS_MONTANT"),
+    "auto": ("TEXTE_CONVERTI", "NORMALISE", "SANS_MONTANT", "ENTETE_ALIAS", "ENTETE_INCONNU"),
+}
+CODE_GROUPE = {c: g for g, codes in _CODES_GROUPE.items() for c in codes}
+# Points qui portent sur tout le fichier : tant qu'ils restent, tout point en aval attend.
+CODES_FICHIER = ("ENTETE_DOUBLON", "COLONNE_EN_DOUBLE", "LIGNES_IGNOREES")
+# Toujours regroupés en un seul point, quelles que soient les lignes.
+_UN_POINT = ("LIGNE_TOTAL", "MATRICULE_ESPACE", "LIAISON_EXTERNE", "MATRICULE_NUMERIQUE", "BRUT_REEL_ECART",
+             "LIGNE_SANS_MONTANT", "ENTREE", "ABSENT")
+# Regroupés par colonne (même valeur à remettre, même facteur, même signe).
+_PAR_COLONNE = ("ANNEE_INVALIDE", "ENTETE_DOUBLON", "COLONNE_EN_DOUBLE", "MONTANT_NEGATIF", "MONTANT_X10",
+                "MONTANT_DIV10", "MONTANT_MILLIERS")
+# Regroupés par colonne et valeur écrite.
+_PAR_VALEUR = ("REFERENTIEL_INCONNU", "CIVILITE_INCONNUE", "NON_NUMERIQUE", "DATE_INVALIDE", "PERIODE_ISOLEE",
+               "POSTE_NOUVEAU", "POSTE_SANS_ACTIVITE")
+RE_MUTATION = re.compile(r"passe de « (.*?) »")
+
+
+def groupe_de(code: str, colonne: str | None) -> str:
+    """Groupe d'un point ; un mois illisible est une donnée illisible, pas une valeur inconnue."""
+    if code == "REFERENTIEL_INCONNU" and colonne == "MOIS":
+        return "erreurs"
+    return CODE_GROUPE.get(code, "erreurs")
+
+
+def nature_de(code: str, colonne: str | None, message: str | None) -> str | None:
+    """Nature d'une correction automatique (une ligne du tableau par nature) ; None pour les autres points."""
+    msg = message or ""
+    if code == "TEXTE_CONVERTI":
+        if colonne == "ANNÉE":
+            return "Année écrite en texte"
+        return "Devise retirée" if "n'est pas gardé" in msg else "Montants écrits en texte"
+    if code == "NORMALISE":
+        if colonne == "MATRICULE":
+            return "Espaces retirés" if msg.startswith("Espaces") else "Matricules réécrits"
+        return "Valeurs de liste réécrites"
+    return {"SANS_MONTANT": "Tirets lus comme vides", "ENTETE_ALIAS": "Colonnes renommées",
+            "ENTETE_INCONNU": "Colonnes ignorées"}.get(code)
+
+
+def cle_de(ligne: int | None, colonne: str | None, code: str, valeur: str | None, message: str | None) -> str:
+    """Clé de regroupement : les points de même clé se règlent par une seule réponse (étude §4)."""
+    if groupe_de(code, colonne) == "auto":
+        return f"{code}|{nature_de(code, colonne, message)}"
+    if code in _UN_POINT:
+        return code
+    if code in _PAR_COLONNE or (code == "VALEUR_MANQUANTE" and colonne != "MATRICULE"):
+        return f"{code}|{colonne}"
+    if code in _PAR_VALEUR:
+        return f"{code}|{colonne}|{norm(valeur or '')}"
+    if code == "SEPARATEUR_AMBIGU":
+        return f"{code}|{'point' if '.' in (valeur or '') else 'virgule'}"
+    if code == "MUTATION":
+        m = RE_MUTATION.search(message or "")
+        if m:
+            return f"{code}|{colonne}|{norm(m[1])}|{norm(valeur or '')}"
+    return f"{code}|{'' if ligne is None else ligne}|{colonne or ''}"
+
+
+def en_attente(points: list[tuple[int | None, str | None, str]], matricule_de: dict[int, str]) -> list[str | None]:
+    """Pour chaque point (ligne, colonne, code) : « Réglez d'abord : <groupe> (ligne N) » quand sa ligne, son
+    salarié ou le fichier a encore un point d'un groupe en amont ; None sinon. Les corrections automatiques ne
+    font jamais attendre. `matricule_de` : ligne -> matricule (casse ignorée) ; un absent a son matricule en
+    colonne."""
+    INFO = RANG_GROUPE["auto"]
+    rangs = [RANG_GROUPE[groupe_de(c, col)] for _, col, c in points]
+
+    def salarie(ligne, colonne, code):
+        if ligne is None:
+            return colonne.casefold() if code in ("ABSENT", "OUBLI_SIGNALE") and colonne else None
+        m = matricule_de.get(ligne)
+        return m.casefold() if m else None
+
+    par_ligne: dict[int, tuple[int, int]] = {}
+    par_salarie: dict[str, tuple[int, int | None]] = {}
+    fichier: tuple[int, int | None] | None = None
+    identite: tuple[int, int | None] | None = None  # amont d'un absent : matricules illisibles ou à identifier
+    for (ligne, col, code), r in zip(points, rangs, strict=True):
+        if r == INFO:
+            continue
+        if code in CODES_FICHIER:
+            fichier = min(fichier or (r, None), (r, None), key=lambda x: x[0])
+            continue
+        if ligne is not None and (ligne not in par_ligne or r < par_ligne[ligne][0]):
+            par_ligne[ligne] = (r, ligne)
+        s = salarie(ligne, col, code)
+        if s and (s not in par_salarie or r < par_salarie[s][0]):
+            par_salarie[s] = (r, ligne)
+        if (r == 0 and col == "MATRICULE") or r == RANG_GROUPE["identite"]:
+            identite = min(identite or (r, ligne), (r, ligne), key=lambda x: x[0])
+    out: list[str | None] = []
+    for (ligne, col, code), r in zip(points, rangs, strict=True):
+        amont = [fichier, par_ligne.get(ligne) if ligne is not None else None,
+                 par_salarie.get(salarie(ligne, col, code) or "")]
+        if code in ("ABSENT", "OUBLI_SIGNALE"):
+            amont.append(identite)
+        avant = [a for a in amont if a and a[0] < r and r != INFO]
+        if not avant:
+            out.append(None)
+            continue
+        rg, n = min(avant, key=lambda x: (x[0], x[1] is None, x[1] or 0))
+        out.append(f"Réglez d’abord : {GROUPES[rg][1]}" + ("" if n is None else f" (ligne {n})"))
+    return out

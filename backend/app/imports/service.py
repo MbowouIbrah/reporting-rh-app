@@ -581,7 +581,7 @@ def _relancer(db: Session, lot: LotImport, refs: Refs | None = None) -> None:
     _ecrire(db, lot, lignes, anos, stats)
 
 
-CODES_AUTO = ("NORMALISE", "TEXTE_CONVERTI")  # valeurs corrigées d'office, refusables
+CODES_AUTO = ("NORMALISE", "TEXTE_CONVERTI", "SANS_MONTANT")  # valeurs corrigées d'office, refusables
 
 
 def _controler(feuille: Feuille, refs: Refs, ignores, mouvements: bool = False):

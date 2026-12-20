@@ -16,7 +16,7 @@ from app.db.session import get_db
 from app.exports.formules import neutraliser
 from app.imports import coffre, dossier, garde, historique, service
 from app.imports.lecture import MAX_OCTETS
-from app.imports.regles import BLOQUANT
+from app.imports.regles import BLOQUANT, cle_de, en_attente, groupe_de, nature_de
 from app.models.donnees import Salarie
 from app.models.imports import FichierSource, ImportAnomalie, LotImport, StagingLigne
 from app.security.deps import current_principal
@@ -191,6 +191,14 @@ def anomalies(
     enregistres = {s.matricule_norm: {"matricule": s.matricule, "nom": s.nom} for s in db.scalars(
         select(Salarie).where(Salarie.matricule_norm.in_(absents)))} if absents else {}
     prop = service.propositions(db, lot_id, anos)
+    # Point en aval dont la ligne, le salarié ou le fichier a encore un point en amont :
+    # calculé sur tout le lot, pas seulement sur la page.
+    tous = db.execute(select(ImportAnomalie.id, ImportAnomalie.num_ligne, ImportAnomalie.colonne,
+                             ImportAnomalie.code).where(ImportAnomalie.lot_id == lot_id)).all()
+    mats = dict(db.execute(select(StagingLigne.num_ligne, StagingLigne.matricule).where(
+        StagingLigne.lot_id == lot_id, StagingLigne.matricule.is_not(None))).all())
+    attente = dict(zip((t.id for t in tous), en_attente(
+        [(t.num_ligne, t.colonne, t.code) for t in tous], mats), strict=True))
 
     def employe(a):
         if a.num_ligne is None and a.colonne and a.colonne.casefold() in enregistres:
@@ -200,7 +208,10 @@ def anomalies(
     lignes = [
         {"ligne": a.num_ligne, "colonne": a.colonne, "code": a.code, "gravite": a.gravite,
          "valeur": a.valeur, "message": a.message, **employe(a),
-         "proposition": prop.get(a.id)}
+         "proposition": prop.get(a.id), "groupe": groupe_de(a.code, a.colonne),
+         "nature": nature_de(a.code, a.colonne, a.message),
+         "cle": cle_de(a.num_ligne, a.colonne, a.code, a.valeur, a.message),
+         "attente": attente.get(a.id)}
         for a in anos
     ]
     # Noms des salariés : droit d'import, ou consultation avec les noms (comme les originaux).
