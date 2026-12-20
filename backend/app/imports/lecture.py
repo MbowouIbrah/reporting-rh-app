@@ -48,6 +48,8 @@ class Feuille:
     departements: dict[str, str] = field(default_factory=dict)
     # Avis sur le fichier entier, non bloquants : (code, message) ; repris à chaque relance des contrôles.
     avis: list[tuple[str, str]] = field(default_factory=list)
+    # Lignes remplies après l'arrêt de lecture (la 1re est `ligne_ignoree`) : intégrées sur décision.
+    suite: list[tuple[int, tuple]] = field(default_factory=list)
 
 
 # Valeurs d'erreur d'Excel (codes du fichier, et leur version française collée en texte).
@@ -155,12 +157,13 @@ def _lire_donnees(wb, wbf, reconnues: set[str] | None) -> Feuille:
             continue
         vides = 0
         lignes.append((num, tuple(row)))
-    ignoree = None
-    if vides >= MAX_LIGNES_VIDES:  # données plus bas : signalées, jamais perdues en silence
+    suite = []
+    if vides >= MAX_LIGNES_VIDES:  # données plus bas : signalées, jamais perdues en silence, intégrables
         for k, row in enumerate(it, start=num + 1):
             if k > num + MAX_LIGNES_APRES:
                 break
             if not ligne_vide(row, utiles):
-                ignoree = k
-                break
-    return Feuille(entete_ligne, entete, lignes, ignoree, {n: formules[n] for n, _ in lignes if n in formules})
+                suite.append((k, tuple(row)))
+    lues = lignes + suite
+    return Feuille(entete_ligne, entete, lignes, suite[0][0] if suite else None,
+                   {n: formules[n] for n, _ in lues if n in formules}, suite=suite)

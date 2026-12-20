@@ -247,6 +247,7 @@ class DecisionsIn(BaseModel):
     retirees: list[int] = []
     ignores: list[str] = []  # "ligne|colonne" : avertissement accepté, cellule laissée vide
     alias: list[dict] = []  # {dimension, valeur, cible} : valeur rattachée à une connue
+    integrer: bool = False  # lignes après les lignes vides (LIGNES_IGNOREES) ajoutées au lot
     simuler: bool = False
 
 
@@ -258,7 +259,7 @@ def decisions(lot_id: int, corps: DecisionsIn, p: Principal = Depends(current_pr
     _lot(db, lot_id)
     r = service.appliquer_decisions(db, p.user_id, lot_id, corps.lignes, corps.ajouts,
                                     corps.retirees, corps.ignores, corps.simuler,
-                                    corps.alias)
+                                    corps.alias, corps.integrer)
     return {"anomalies": r} if corps.simuler else service.lot_dict(service.publier_si_auto(db, r))
 
 

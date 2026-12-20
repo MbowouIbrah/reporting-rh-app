@@ -506,7 +506,7 @@ def valider(feuille: Feuille, refs: Refs, mouvements: bool = False,
     if feuille.ligne_ignoree:
         add(feuille.ligne_ignoree, None, "LIGNES_IGNOREES", BLOQUANT, None,
             f"Données après {MAX_LIGNES_VIDES} lignes vides consécutives : elles ne seraient pas "
-            "importées. Supprimer les lignes vides au-dessus.")
+            "importées. Les intégrer, ou les ignorer pour ce fichier.")
     # L'activité est facultative : absente ou vide, elle vient du poste (voir plus bas).
     requis = [a for a in ATTRIBUTS if a != "Activité"] + [r for r, _ in refs.rubriques]
     manquants = [e for e in requis if e not in cols]

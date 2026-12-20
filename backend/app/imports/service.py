@@ -257,7 +257,7 @@ def _feuille_de(etat: dict) -> Feuille:
         formules.setdefault(n, {})[j] = t
     return Feuille(etat["entete_ligne"], etat["entetes"], [(n, tuple(r)) for n, r in etat["lignes"]],
                    etat["ligne_ignoree"], formules, etat.get("departements", {}),
-                   [tuple(a) for a in etat.get("avis", [])])
+                   [tuple(a) for a in etat.get("avis", [])], [(n, tuple(r)) for n, r in etat.get("suite", [])])
 
 
 def analyser(db: Session, user_id: int | None, nom: str, contenu: bytes, reprise: str | None = None,
@@ -445,7 +445,8 @@ def _feuille_json(f: Feuille) -> dict:
             "lignes": [[n, [v(x) for x in row]] for n, row in f.lignes], "ligne_ignoree": f.ligne_ignoree,
             "formules": [[n, j, t] for n, fs in f.formules.items() for j, t in fs.items()],
             **({"departements": f.departements} if f.departements else {}),
-            **({"avis": [list(a) for a in f.avis]} if f.avis else {})}
+            **({"avis": [list(a) for a in f.avis]} if f.avis else {}),
+            **({"suite": [[n, [v(x) for x in row]] for n, row in f.suite]} if f.suite else {})}
 
 
 def _ecrire(db: Session, lot: LotImport, lignes, anos, stats) -> None:
@@ -602,19 +603,24 @@ def _controler(feuille: Feuille, refs: Refs, ignores, mouvements: bool = False):
         elif a.gravite != BLOQUANT and a.code in CODES_AUTO and f"!{c}" in ign:
             a = replace(a, code="CORRECTION_REFUSEE", gravite=BLOQUANT,
                         message=f"Correction automatique refusée ({a.message}) : saisir la bonne valeur.")
-        elif a.gravite != BLOQUANT and c in ign:
-            continue
+        elif (a.gravite != BLOQUANT or a.code == "LIGNES_IGNOREES") and c in ign:
+            continue  # lignes après les lignes vides : « les ignorer » laisse ces lignes hors de l'import
         out.append(a)
     return lignes, out, stats
 
 
 def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dict[int, dict[str, str | None]],
                         ajouts: list[dict], retirees: list[int], ignores: list[str], simuler: bool,
-                        alias: list[dict] | None = None):
-    """Toutes les décisions de l'écran en une fois : valeurs ajoutées aux listes, lignes retirées, cellules
-    corrigées, cellules ignorées. Simulation : renvoie les points restants sans rien écrire."""
+                        alias: list[dict] | None = None, integrer: bool = False):
+    """Toutes les décisions de l'écran en une fois : lignes après les lignes vides intégrées (`integrer`),
+    valeurs ajoutées aux listes, lignes retirées, cellules corrigées, cellules ignorées. Simulation : renvoie
+    les points restants sans rien écrire."""
     lot = _lot_modifiable(db, lot_id)
     feuille = _feuille_de(lot.feuille)
+    if integrer:
+        if not feuille.suite:
+            raise HTTPException(409, "Aucune ligne à intégrer après les lignes vides.")
+        feuille.lignes = feuille.lignes + feuille.suite
     tout = {d: dict(v) for d, v in lot.feuille.get("ajouts", {}).items()}
     refs = _refs_du_lot(db, lot, montants_passes=False)  # listes seulement, pour vérifier les ajouts
     retenus = []
@@ -641,7 +647,9 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
     texte_libre = (set(ATTRIBUTS) - {"ANNÉE"}) | {REFERENCE_COLONNE, CIVILITE_COLONNE, NAISSANCE_COLONNE,
                                                     EMBAUCHE_COLONNE}
     presents = {n for n, _ in feuille.lignes}
-    traces, modifs = [], [("ajout", {"dimension": a["dimension"], "valeur": (v := (a.get("valeur") or "").strip()),
+    integrees = [n for n, _ in feuille.suite] if integrer else []
+    traces, modifs = [], [("lignes_integrees", {"lignes": integrees})] if integrer else []
+    modifs += [("ajout", {"dimension": a["dimension"], "valeur": (v := (a.get("valeur") or "").strip()),
                                      "extra": tout[a["dimension"]][v]}) for a in retenus]
     for num, valeurs in corrections.items():
         if num not in presents:
@@ -696,6 +704,8 @@ def appliquer_decisions(db: Session, user_id: int, lot_id: int, corrections: dic
                        {"dimension": dim, "valeur": valeur, "cible": cible.libelle}))
     if ignores:
         traces.append(("import_ignore", None, {"cellules": ignores}))
+    if integrees:
+        traces.append(("import_lignes_integrees", None, {"lignes": integrees}))
     for action, avant, apres in traces:
         audit.record(db, user_id, action, "lot_import", lot.id, avant, apres)
     db.commit()
@@ -1071,6 +1081,10 @@ def propositions(db: Session, lot_id: int, anos) -> dict[int, dict]:
                 prop["corrections"] = periodes[a.colonne]
         if a.code == "LIGNE_TOTAL":
             prop["lignes"] = [a.num_ligne]
+        if a.code == "LIGNES_IGNOREES":
+            # « Les intégrer » : numéros des lignes remplies trouvées après les lignes vides.
+            if suite := [n for n, _ in (db.get(LotImport, lot_id).feuille or {}).get("suite", [])]:
+                prop["integrer"] = suite
         if a.code == "PERIODE_ISOLEE":
             if a.colonne not in periodes:
                 periodes[a.colonne] = _periode_du_fichier(db, lot_id, a.colonne)

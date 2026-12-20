@@ -8,7 +8,7 @@ import copy
 
 # Ce qui change le résultat et que l'utilisateur peut annuler ; c'est aussi ce que compte
 # « N modifications enregistrées ».
-ANNULABLES = ("correction", "ligne_retiree", "ignore", "ajout")
+ANNULABLES = ("correction", "ligne_retiree", "ignore", "ajout", "lignes_integrees")
 # Traces sans effet sur la feuille : rattachement (écrit tout de suite dans les listes),
 # décision sur un fichier non lu.
 TYPES = ("lecture", *ANNULABLES, "mois_confirme", "rattachement", "decision_fichier", "annulation")
@@ -31,10 +31,16 @@ def rejouer(version0: dict, modifs) -> dict:
     ignores = set(version0.get("ignores") or [])
     mois = bool(version0.get("mois_confirme"))
     hors = annulees(modifs)
+    suite = {n: list(r) for n, r in f.pop("suite", None) or []}
+    integrees = False
     for o, t, d, _a in sorted(modifs, key=lambda m: m[0]):
         if o in hors:
             continue
-        if t == "correction":
+        if t == "lignes_integrees":  # lignes trouvées après les lignes vides, ajoutées à la suite
+            ordre += [n for n in suite if n not in lignes]
+            lignes.update(suite)
+            suite, integrees = {}, True
+        elif t == "correction":
             n = d["ligne"]
             row = lignes[n]
             for _col, (j, v) in d["cellules"].items():
@@ -52,6 +58,10 @@ def rejouer(version0: dict, modifs) -> dict:
         elif t == "mois_confirme":
             mois = True
     f["lignes"] = [[n, lignes[n]] for n in ordre if n not in set(retirees)]
+    if suite:
+        f["suite"] = [[n, r] for n, r in suite.items()]
+    elif integrees:
+        f["ligne_ignoree"] = None
     if ajouts:
         f["ajouts"] = ajouts
     if retirees:
@@ -65,6 +75,7 @@ def rejouer(version0: dict, modifs) -> dict:
 
 # Libellés affichés (volet « Modifications du fichier », feuille « Modifications » du rapport).
 ACTIONS = {"lecture": "Fichier lu", "correction": "Valeur corrigée", "ligne_retiree": "Ligne retirée",
+           "lignes_integrees": "Lignes intégrées",
            "ignore": "Points ignorés", "ajout": "Valeur ajoutée à une liste", "rattachement": "Valeur rattachée",
            "mois_confirme": "Mois confirmé", "decision_fichier": "Décision sur le fichier",
            "annulation": "Annulation"}
@@ -108,6 +119,10 @@ def morceaux(type_: str, d: dict, annule: int | None = None, type_annule: str | 
     if type_ == "ligne_retiree":
         vals = [str(v) for k, v in (d.get("avant") or {}).items() if k != "ligne" and v not in (None, "")][:3]
         return [(f"Ligne {d.get('ligne')}", None)] + ([(" · ", None), (" · ".join(vals), "origine")] if vals else [])
+    if type_ == "lignes_integrees":
+        ns = d.get("lignes") or []
+        return [(f"{len(ns)} ligne{'s' if len(ns) > 1 else ''}"
+                 + (f" (lignes {ns[0]} à {ns[-1]})" if len(ns) > 1 else f" (ligne {ns[0]})" if ns else ""), None)]
     if type_ == "ignore":
         points = []
         for k in d.get("cellules") or []:
