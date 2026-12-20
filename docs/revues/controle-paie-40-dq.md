@@ -15,11 +15,11 @@ Passe 1 : auditeur, verdict non conforme. Corrections : 40-dr.
 | 17 | `reponsesControle.ts` | Unité absente | « FCFA » dans les résultats et le libellé « Prendre … FCFA » (maquette l.2657) | corrigé |
 | m1 | `reponsesControle.ts` l.5, l.152 | Renvoi de section faux | « étude §3 » → §4 (grep « étude §3 » : 0) | corrigé |
 | m2 | `docs/DECISIONS.md` | Règle sans trace | portée « Bloque la publication… » et annulation par `ordres` notées le 20/12 | corrigé |
-| m3 | `ControlePaie.tsx` | Retour forcé au groupe | après l'attente, `setChoix` et le focus seulement si le groupe affiché n'a pas changé (`vue.current.g`) | corrigé |
+| m3 | `ControlePaie.tsx` | Retour forcé au groupe | après l'attente, `setChoix` et le focus seulement si le groupe affiché n'a pas été changé par l'utilisateur (`vue.current.choix`) | corrigé |
 | m4 | `reponsesControle.ts` l.82 | Libellé incomplet | « Créer cet emploi, dans l’activité » | corrigé |
 | m5 | `reponsesControle.ts` l.93 | Colonne codée en dur | `{ [a.colonne ?? 'Poste']: v }` | corrigé |
 | m6 | `ControlePaie.tsx` listes | État sans affichage (listes illisibles) | `listesKo` : « Liste illisible pour l’instant » ; liste vide : « ajoutez-la dans Paramétrage » | corrigé |
-| 12-14, 20 | — | — | texte non repris dans la passation (« revoir après le bloquant 1 ») | à revoir à la contre-revue |
+| 12-14, 20 | — | — | texte d'origine perdu ; relecture de 3d8d5c0 en passe 2 | remplacé par R1 à R4 |
 
 Différés (hors plan, PASSATION.md) : absents par salarié et « Tout confirmer », points réglés persistants après rechargement, extrait sans « Voir toutes les colonnes », montants bruts de l'extrait.
 
