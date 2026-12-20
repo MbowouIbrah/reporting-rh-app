@@ -22,3 +22,19 @@ Passe 1 : auditeur, verdict non conforme. Corrections : 40-dr.
 | 12-14, 20 | — | — | texte non repris dans la passation (« revoir après le bloquant 1 ») | à revoir à la contre-revue |
 
 Différés (hors plan, PASSATION.md) : absents par salarié et « Tout confirmer », points réglés persistants après rechargement, extrait sans « Voir toutes les colonnes », montants bruts de l'extrait.
+
+## Passe 2 (contre-revue de db8b040) : conforme avec réserves
+Lignes 1 à m6 : closes (vérifiées). Écarts nouveaux, à corriger en 40-ds :
+
+| N° | Lieu | Classe | Correction | Statut |
+|---|---|---|---|---|
+| N1 (important) | `ControlePaie.tsx` annuler, branche succès | État périmé | vider aussi `erreurs[id]` et `aDefaire[id]` | à faire |
+| N2 | `ControlePaie.tsx` appliquer, début | N° du journal perdus | concaténer `aDefaire[p.id].ordres` (même lot) aux nouveaux `ordres` | à faire |
+| N3 | `reponsesControle.ts` l.39 / `regles.texte` | Normalisation différente front/serveur | envoyer le montant avec espaces insécables ramenées à une espace (ou les traiter dans `regles.texte`) | à faire |
+| N4 | `ControlePaie.tsx` l.124 | Chargement affiché comme vide | listes en chargement : « Chargement de la liste… » | à faire |
+| N5 | `ControlePaie.tsx` defaire | Réussite sans retour | « Réponse défaite. » en `role="status"` | à faire |
+| N6 | `ControlePaie.tsx` l.130 | Erreur pendant la frappe | erreur au blur ou au clic, libellé citant point et signe | à faire |
+| R1 (important) | `reponsesControle.ts` Type Contrat | Réponse prévue absente | `contrats` dans `Listes` + `rattacher(p, 'type_contrat', …)` (étude §4 G3) | à faire |
+| R2 (important) | `reponsesControle.ts` OUBLI_SIGNALE | Réponse prévue absente | « Déposer le fichier complet » vers « Renseigner des données » (étude §4 l.101) | à faire |
+| R3 (important) | `ControlePaie.tsx` | Tests manquants | test de composant (API simulée) : appliquer, échec, relecture ratée, Annuler partiel, Défaire, changement de lot, N1 | à faire |
+| R4 | `reponsesControle.ts` `montants` | Point impossible à clore | `accepter(p.anomalies)` | à faire |
