@@ -303,6 +303,14 @@ export default function Saisie() {
   const etape = ip.imp?.etape
   // Avis sans bouton (paie publiée) ou question retirée (« Pas maintenant ») : le focus va sur le premier bouton de
   // la ligne Paie (maquette, focusPaie()).
+  // Question devenue sans objet (autre fichier, bloquant revenu, journal modifié) : retirée, pas seulement cachée,
+  // pour qu'elle ne revienne pas seule avec une version périmée ; le focus suit comme après « Pas maintenant ».
+  const pq = ip.pubQ
+  const qFichier = pq ? fichierCourant(historique, pq) : undefined
+  const qPerimee = !!pq && !!hist.data && !(qFichier?.lot_id === pq.lot && qFichier.statut === 'en_attente'
+    && qFichier.nb_bloquants === 0 && (pq.version == null || qFichier.version === pq.version))
+  const renoncer = ip.renoncerPublication
+  useEffect(() => { if (qPerimee) renoncer() }, [qPerimee, renoncer])
   const questionAvant = useRef(ip.pubQ)
   useEffect(() => {
     const retiree = !!questionAvant.current && !ip.pubQ

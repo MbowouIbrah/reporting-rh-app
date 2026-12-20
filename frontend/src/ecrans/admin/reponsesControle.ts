@@ -10,13 +10,15 @@ export const RETENU = 'Retenu pour les prochains mois'
 export const CE_FICHIER = 'Pour ce fichier seulement'
 
 export interface Option { valeur: string; lib: string }
-export interface Forme { re: RegExp; message: string }
+/** `valide` : contrôle en plus de la forme (date qui existe au calendrier). */
+export interface Forme { re: RegExp; message: string; valide?: (v: string) => boolean }
 
 /** Formes lues par le serveur : année à 4 chiffres, date jj/mm/aaaa (`regles.RE_DATE_JMA`), jours de 0 à 31
     (`regles.ABSENCES_MAX`, demi-journées comprises). */
 export const ANNEE: Forme = { re: /^\d{4}$/, message: 'Année à 4 chiffres (ex. 2026).' }
-export const DATE: Forme = { re: /^(0?[1-9]|[12]\d|3[01])[/-](0?[1-9]|1[0-2])[/-]\d{4}$/, message: 'Date au format jj/mm/aaaa (ex. 05/03/2024).' }
-export const JOURS: Forme = { re: /^(?:(?:[12]?\d|30)(?:[.,]\d+)?|31(?:[.,]0+)?)$/, message: 'Nombre de jours de 0 à 31.' }
+export const DATE: Forme = { re: /^(0?[1-9]|[12]\d|3[01])[/-](0?[1-9]|1[0-2])[/-]\d{4}$/, message: 'Date au format jj/mm/aaaa (ex. 05/03/2024).',
+  valide: (v) => { const [j, m, a] = v.split(/[/-]/).map(Number); const d = new Date(a, m - 1, j); return d.getFullYear() === a && d.getMonth() === m - 1 && d.getDate() === j } }
+export const JOURS: Forme = { re: /^(?:(?:[0-2]?\d|30)(?:[.,]\d+)?|31(?:[.,]0+)?)$/, message: 'Nombre de jours de 0 à 31.' }
 
 export interface Reponse {
   id: string
@@ -52,10 +54,12 @@ const RE_MONTANT = /^-?\d{1,3}(?: ?\d{3})*(?:[.,]\d+)?$|^-?\d+(?:[.,]\d+)?$/
 export const montantNet = (v: string) => v.replace(/[\u00a0\u202f]/g, ' ').trim()
 export const montantSaisiValide = (v: string) => RE_MONTANT.test(montantNet(v))
 
+const formeTenue = (f: Forme, v: string) => f.re.test(v) && (!f.valide || f.valide(v))
+
 /** Réponse prête à appliquer : valeur de la liste proposée, ou montant lisible, quand la carte a un champ. */
 export const pret = (r: Reponse | undefined, v: string) => !!r && (!r.champ
   || (r.champ.type === 'liste' ? r.champ.options.some((o) => o.valeur === v)
-    : r.champ.forme ? r.champ.forme.re.test(r.champ.texte ? v.trim() : montantNet(v))
+    : r.champ.forme ? formeTenue(r.champ.forme, r.champ.texte ? v.trim() : montantNet(v))
       : r.champ.texte ? v.trim() !== '' && v.trim().length <= r.champ.texte : montantSaisiValide(v)))
 
 const vide = (): Decisions => ({ lignes: {}, ajouts: [], retirees: [], ignores: [], alias: [] })

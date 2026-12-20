@@ -325,10 +325,14 @@ describe('données manquantes ou illisibles (G1)', () => {
   it('date incohérente : forme jj/mm/aaaa exigée', () => {
     const r = rep(point([{ groupe: 'erreurs', code: 'DATE_INCOHERENTE', ligne: 11, colonne: "Date d'entrée", valeur: '01/01/2090' }]), 'cor')
     expect([pret(r, '2024-03-05'), pret(r, '32/01/2024'), pret(r, '05/13/2024'), pret(r, '05/03/2024')]).toEqual([false, false, false, true])
+    // Date absente du calendrier : refusée comme le serveur (`lire_date`) ; 29 février d'une année bissextile admis.
+    expect([pret(r, '31/02/2024'), pret(r, '29/02/2023'), pret(r, '29/02/2024')]).toEqual([false, false, true])
   })
   it('absences hors bornes : jours de 0 à 31', () => {
     const r = rep(point([{ ...B, code: 'ABSENCES_HORS_BORNES', ligne: 7, colonne: 'Absences', valeur: '45' }]), 'cor')
     expect(['-1', '32', '31,5', '0', '12,5', '31'].map((v) => pret(r, v))).toEqual([false, false, false, true, true, true])
+    // Zéros en tête lus par le serveur.
+    expect(['05', '00', '030', '30,5'].map((v) => pret(r, v))).toEqual([true, true, false, true])
   })
   it('texte au lieu d’un nombre sur plusieurs cellules : lecture proposée ou même montant partout', () => {
     const p = point([{ ...B, code: 'NON_NUMERIQUE', ligne: 2, colonne: 'Prime', valeur: 'néant', proposition: { corrections: [{ valeur: '0', libelle: '' }] } },

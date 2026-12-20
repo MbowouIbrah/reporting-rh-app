@@ -37,9 +37,12 @@ export interface PublicationDemandee extends Periode { lot: number; version: num
 export function refusPublication(e: unknown): string {
   const debut = 'La paie n’a pas pu être publiée : '
   if (!(e instanceof ApiError)) return `${debut}le serveur n’a pas répondu. Réessayez.`
-  if (e.status !== 409) return `${debut}${e.message}`
+  if (e.status === 403) return `${debut}vous n’avez pas le droit de publier la paie.`
+  if (e.status === 404) return `${debut}ce fichier n’existe plus ; la ligne Paie montre l’état actuel du mois.`
+  if (e.status !== 409) return `${debut}le serveur a refusé la demande. Réessayez.`
   if (e.message.startsWith('Le fichier a été modifié')) return `${debut}le fichier a été modifié entre-temps. Revoyez le contrôle avant de publier.`
   if (e.message === 'Fichier déjà importé') return `${debut}ce fichier est déjà publié.`
+  if (e.message === 'Lot vide') return `${debut}le fichier ne contient aucune ligne de paie.`
   return `${debut}le fichier a changé d’état entre-temps ; la ligne Paie montre son état actuel.`
 }
 

@@ -371,6 +371,34 @@ test('autre fichier arrivé pendant la question : la question est retirée, rien
   focusManager.setFocused(undefined)
 })
 
+test('bloquant revenu pendant la question : la question est retirée et ne revient pas seule', async () => {
+  historique = [entree({ nb_bloquants: 0, version: 4 }), HISTORIQUE[1]]
+  const appels = monter(<Saisie />, ['saisie:write', 'import:write'], servir, '/admin/saisie')
+  const ligne = () => screen.getByText('Paie du mois').closest('tr')!
+  fireEvent.click(await screen.findByRole('button', { name: 'Publier la paie' }))
+  await screen.findByRole('alert')
+  const relire = async (e: Partial<FichierHistorique>, texte: string) => {
+    historique = [entree(e), HISTORIQUE[1]]
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+    await waitFor(() => expect(ligne()).toHaveTextContent(texte))
+  }
+  // Un autre administrateur annule un choix : un bloquant revient, puis il est réglé de nouveau (version 6).
+  await relire({ nb_bloquants: 1, version: 5 }, 'En attente')
+  await relire({ nb_bloquants: 0, version: 6 }, 'À publier')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(appels.some((a) => a.url.includes('/valider'))).toBe(false)
+  focusManager.setFocused(undefined)
+})
+
+test('fichier vide : refus du serveur expliqué', async () => {
+  historique = [entree({ nb_bloquants: 0 }), HISTORIQUE[1]]
+  monter(<Saisie />, ['saisie:write', 'import:write'], (a) => a.url.includes('/imports/3/valider') ? refus409('Lot vide') : servir(a), '/admin/saisie')
+  fireEvent.click(await screen.findByRole('button', { name: 'Publier la paie' }))
+  fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Publier la paie' }))
+  expect(await screen.findByText('La paie n’a pas pu être publiée : le fichier ne contient aucune ligne de paie.')).toBeInTheDocument()
+})
+
 test('anomalies à corriger : pas de « Publier la paie »', async () => {
   monter(<Saisie />, ['saisie:write', 'import:write'], servir, '/admin/saisie')
   await screen.findByRole('link', { name: 'Contrôler la paie' })

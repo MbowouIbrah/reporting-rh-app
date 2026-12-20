@@ -20,3 +20,17 @@ Vérifié sans écart : clés de refus `!ligne|colonne` = clé serveur `_control
 | m4 | mineur | `ControlePaie.tsx` l.350-376 `refuser` | Focus perdu | Après « Refuser », la ligne et son bouton sortent du tableau (nature absente de `g.auto`) ; le focus tombe sur `body`. | Focus sur « Annuler » de la ligne refusée (ou le titre du groupe). | corrigé (40-dw) : focus sur « Annuler » de la ligne refusée ; testé |
 | m5 | mineur | `Saisie.tsx` l.212, `importPaie.tsx` l.179 | Texte écarté de la maquette | « un e-mail part aux abonnés des notifications » / « est parti aux abonnés » ; la maquette (l.2523, l.2770) donne le nombre (« aux 9 abonnés »). | Nombre d'abonnés servi par le serveur et affiché, ou écart noté dans DECISIONS. | différé : DECISIONS 20/12 et backlog B-034 |
 | m6 | mineur | `Saisie.tsx` l.307 | Sélecteur fragile | Focus après publication par position (`tbody tr:nth-child(2)`), dépendant de la ligne de groupe « Paie » en tête ; repris de la maquette mais casse si l'ordre des lignes change. | Repère stable (`data-ligne="paie"`). | corrigé (40-dw) : repère `data-ligne="paie"` |
+
+## Passe 2 : contre-revue de 40-dw (`git diff 2afd12e..f2905a7`)
+
+Auditeur, verdict conforme avec réserves : les 13 écarts sont clos ou différés avec trace. `startsWith('Le fichier a été modifié')` tient (texte de `service.py` l.1657) ; `JOURS` accepte 30,5, ce qui est juste (le serveur borne à 0 ≤ q ≤ 31, décimales admises) ; `version` est la même fonction que celle de `valider_lot`. Cinq nouveaux écarts mineurs :
+
+| N° | Gravité | Lieu | Constat | Statut |
+|---|---|---|---|---|
+| p1 | mineur | `Saisie.tsx` `enQuestion`, `importPaie.tsx` `pubQ` | Question cachée sans être retirée (bloquant revenu, autre fichier) : elle revient seule, avec une version périmée. | corrigé (40-dx) : question retirée dès que le fichier vu n'est plus celui du mois, n'est plus « À publier » ou que sa version a changé ; testé |
+| p2 | mineur | `Saisie.tsx` effet de focus | Question retirée par un changement de fichier : focus perdu. | corrigé (40-dx) : le retrait passe par `pubQ` à null, le focus revient sur la ligne Paie |
+| p3 | mineur | `reponsesControle.ts` `JOURS`, `DATE` | `JOURS` refusait « 05 » ; `DATE` acceptait 31/02/2024. | corrigé (40-dx) : zéro en tête admis ; date contrôlée au calendrier (`Forme.valide`) ; testé |
+| p4 | mineur | `reponsesControle.ts` CORRECTION_REFUSEE | Colonne de jours : champ « nombre » sans borne 0-31. | différé : l'écran ne connaît pas l'unité de la colonne (absente de l'API) ; le serveur revérifie (ABSENCES_HORS_BORNES, bloquant) |
+| p5 | mineur | `importPaie.tsx` `refusPublication` | « Lot vide » montré comme un changement d'état ; détail brut hors 409. | corrigé (40-dx) : « Lot vide », 403, 404 et autres refus en clair ; testé (« Lot vide ») |
+
+Plafond de 2 passes atteint.
