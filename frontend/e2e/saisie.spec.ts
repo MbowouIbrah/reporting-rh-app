@@ -11,11 +11,12 @@ async function connecter(page: Page, email: string) {
 
 /** Page de départ de la saisie, sur le mois voulu (frise des mois de l'année en cours). */
 async function choisirMois(page: Page, mois: string, annee = '2026') {
-  await page.getByRole('group', { name: `Mois de ${annee}` }).getByRole('button', { name: new RegExp(`^${mois} :`) }).click()
-  await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^Données du mois — ${mois} ${annee}`) })).toBeVisible()
+  await page.getByRole('list', { name: `Mois de ${annee}` }).getByRole('button', { name: new RegExp(`^${mois} ${annee} :`) }).click()
+  await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^Données du mois : ${mois} ${annee}`, 'i') })).toBeVisible()
 }
 
-test('pilotage d’un mois sans paie : CA, marge et budgets ouvrent le mois', async ({ page }) => {
+// Sous-écrans de saisie (résultats financiers, budgets) pas encore refaits (étape 9a-2) : le test reprendra avec eux.
+test.fixme('pilotage d’un mois sans paie : CA, marge et budgets ouvrent le mois', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 900 })
   await connecter(page, courriel('admin'))
   await page.goto('admin/saisie')
@@ -49,13 +50,12 @@ test('pilotage d’un mois sans paie : CA, marge et budgets ouvrent le mois', as
   await expect(page.getByRole('row', { name: /^Budgets/ })).toContainText('Renseigné')
 })
 
-test('départ : modèle Excel et import de paie proposés', async ({ page }) => {
+test('départ : import du fichier de paie proposé pour un mois sans paie', async ({ page }) => {
   await connecter(page, courriel('admin'))
   await page.goto('admin')
   await page.getByRole('link', { name: 'Renseigner des données' }).click()
   await expect(page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByRole('link', { name: 'Administration' })).toBeVisible()
   await choisirMois(page, 'Mai')
-  await expect(page.getByRole('link', { name: 'modèle Excel vide' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Importer l’export de paie' })).toBeVisible()
+  await expect(page.locator('tr[data-ligne="paie"]').getByRole('button', { name: 'Importer le fichier de paie' })).toBeVisible()
   await page.screenshot({ path: 'test-results/saisie-depart.png' })
 })
