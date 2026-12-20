@@ -10,6 +10,13 @@ export const RETENU = 'Retenu pour les prochains mois'
 export const CE_FICHIER = 'Pour ce fichier seulement'
 
 export interface Option { valeur: string; lib: string }
+export interface Forme { re: RegExp; message: string }
+
+/** Formes lues par le serveur : année à 4 chiffres, date jj/mm/aaaa (`regles.RE_DATE_JMA`), jours de 0 à 31
+    (`regles.ABSENCES_MAX`, demi-journées comprises). */
+export const ANNEE: Forme = { re: /^\d{4}$/, message: 'Année à 4 chiffres (ex. 2026).' }
+export const DATE: Forme = { re: /^(0?[1-9]|[12]\d|3[01])[/-](0?[1-9]|1[0-2])[/-]\d{4}$/, message: 'Date au format jj/mm/aaaa (ex. 05/03/2024).' }
+export const JOURS: Forme = { re: /^(?:(?:[12]?\d|30)(?:[.,]\d+)?|31(?:[.,]0+)?)$/, message: 'Nombre de jours de 0 à 31.' }
 
 export interface Reponse {
   id: string
@@ -18,8 +25,10 @@ export interface Reponse {
   /** Portée affichée au pied de la carte ('' : aucune). */
   portee: string
   /** Liste de valeurs (choix obligatoire) ou montant à saisir. */
-  /** `texte` : saisie libre (matricule, nom, date) d'au plus ce nombre de caractères ; sinon un montant. */
-  champ?: { type: 'liste'; options: Option[]; defaut?: string } | { type: 'saisie'; placeholder: string; texte?: number }
+  /** `texte` : saisie libre (matricule, nom, date) d'au plus ce nombre de caractères ; sinon un montant.
+      `forme` : forme exigée (année, date, jours), avec le message affiché quand elle n'est pas tenue. */
+  champ?: { type: 'liste'; options: Option[]; defaut?: string }
+    | { type: 'saisie'; placeholder: string; texte?: number; forme?: Forme }
   /** Ce qui sera fait, en clair (« Résultat : … »), selon la valeur choisie. */
   fait: (v: string) => string
   decisions: (v: string) => Decisions
@@ -46,7 +55,8 @@ export const montantSaisiValide = (v: string) => RE_MONTANT.test(montantNet(v))
 /** Réponse prête à appliquer : valeur de la liste proposée, ou montant lisible, quand la carte a un champ. */
 export const pret = (r: Reponse | undefined, v: string) => !!r && (!r.champ
   || (r.champ.type === 'liste' ? r.champ.options.some((o) => o.valeur === v)
-    : r.champ.texte ? v.trim() !== '' && v.trim().length <= r.champ.texte : montantSaisiValide(v)))
+    : r.champ.forme ? r.champ.forme.re.test(r.champ.texte ? v.trim() : montantNet(v))
+      : r.champ.texte ? v.trim() !== '' && v.trim().length <= r.champ.texte : montantSaisiValide(v)))
 
 const vide = (): Decisions => ({ lignes: {}, ajouts: [], retirees: [], ignores: [], alias: [] })
 const options = (vals: string[], sauf?: string) => vals.filter((v) => v !== sauf).map((v) => ({ valeur: v, lib: v }))
@@ -253,7 +263,8 @@ function parCellule(anos: AnomalieLot[], f: (a: AnomalieLot) => string | null | 
   return out
 }
 const surLignes = (p: PointControle) => (p.lignes.length > 1 ? `les ${p.lignes.length} lignes` : `la ligne ${p.lignes[0]}`)
-const saisieTexte = (placeholder: string, max: number) => ({ type: 'saisie' as const, placeholder, texte: max })
+const saisieTexte = (placeholder: string, max: number, forme?: Forme) =>
+  ({ type: 'saisie' as const, placeholder, texte: max, ...(forme ? { forme } : {}) })
 /** Première lecture proposée par le serveur pour chaque anomalie ; null si l'une n'en a pas. */
 const premieres = (anos: AnomalieLot[]) =>
   anos.every((x) => x.proposition?.corrections?.length) ? anos.map((x) => x.proposition!.corrections![0].valeur) : null
@@ -338,7 +349,7 @@ function erreurs(p: PointControle, L: Listes): Reponse[] | null {
           : col === 'MOIS'
             ? mettre(p, col, 'Mettre le mois', { type: 'liste', options: corr.length > 1 ? lus : MOIS.map((m) => ({ valeur: m, lib: m })), defaut: corr[0]?.valeur })
             : corr.length ? mettre(p, col, 'Mettre l’année', { type: 'liste', options: lus, defaut: corr[0].valeur })
-              : mettre(p, col, 'Saisir l’année :', saisieTexte('Année (ex. 2026)', 4))
+              : mettre(p, col, 'Saisir l’année :', saisieTexte('Année (ex. 2026)', 4, ANNEE))
         return [r, ...ret]
       }
       if (a.code !== 'VALEUR_MANQUANTE') return null
@@ -404,16 +415,23 @@ function erreurs(p: PointControle, L: Listes): Reponse[] | null {
     case 'MONTANT_HORS_BORNES':
       return [...saisir(p, 'Le corriger :', { type: 'saisie', placeholder: 'Nouveau montant (FCFA)' }), ...ret]
     case 'ABSENCES_HORS_BORNES':
-      return [...saisir(p, 'Le corriger :', { type: 'saisie', placeholder: 'Jours (0 à 31)' }), ...ret]
-    case 'CORRECTION_REFUSEE':
-      return [...saisir(p, 'Saisir la bonne valeur :', saisieTexte('Bonne valeur', col === 'MATRICULE' ? MAX_MATRICULE : MAX_TEXTE)), ...ret]
+      return [...saisir(p, 'Le corriger :', { type: 'saisie', placeholder: 'Jours (0 à 31)', forme: JOURS }), ...ret]
+    case 'CORRECTION_REFUSEE': {
+      // Champ selon la correction refusée (message d'origine repris par le serveur) : un nom ou une liste réécrits
+      // (NORMALISE) se saisissent en texte, l'année en 4 chiffres, sinon c'est un nombre (TEXTE_CONVERTI, SANS_MONTANT).
+      const texte = /Écrit «|Espaces en trop/.test(a.message)
+      const champ = col === 'ANNÉE' ? saisieTexte('Année (ex. 2026)', 4, ANNEE)
+        : col === 'MATRICULE' ? saisieTexte('Matricule', MAX_MATRICULE)
+          : texte ? saisieTexte('Bonne valeur', MAX_TEXTE) : { type: 'saisie' as const, placeholder: 'Bonne valeur (nombre)' }
+      return [...saisir(p, 'Saisir la bonne valeur :', champ), ...ret]
+    }
     case 'LIAISON_EXTERNE':
       return laisser(p, 'Les valeurs lues sont à jour', n > 1 ? `Les ${n} valeurs venues d’un autre classeur sont confirmées.` : 'La valeur venue d’un autre classeur est confirmée.')
     case 'DATE_INVALIDE':
       return [...lire(p, `Corriger en ${corr[0]?.valeur ?? ''}`, `Corriger en ${corr[0]?.valeur ?? ''} sur les ${n} cellules`),
         ...laisser(p, 'Laisser la date vide', n > 1 ? `Les ${n} dates restent vides.` : 'La date reste vide.')]
     case 'DATE_INCOHERENTE':
-      return [...saisir(p, 'La corriger :', saisieTexte('jj/mm/aaaa', 10)),
+      return [...saisir(p, 'La corriger :', saisieTexte('jj/mm/aaaa', 10, DATE)),
         ...laisser(p, 'Laisser la date vide', 'La date reste vide.')]
     case 'CIVILITE_INCONNUE':
       return [...lire(p, `Lire « ${corr[0]?.valeur ?? ''} »`, `Lire « ${corr[0]?.valeur ?? ''} » sur les ${n} lignes`),

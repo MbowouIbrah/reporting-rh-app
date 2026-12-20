@@ -12,7 +12,7 @@ import Puce from '../../v2/filtres/Puce'
 import Progressif, { Val } from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
 import {
-  aRegler, auteurDe, de, doublon, EtatDossier, fichierCourant, HistoriquePaie, useDepot, useImportPaie, type Import, type Periode,
+  aRegler, auteurDe, de, doublon, EtatDossier, fichierCourant, HistoriquePaie, useDepot, useImportPaie, type Import, type Periode, type PublicationDemandee,
 } from './importPaie'
 import { EnteteAdmin } from './liste'
 import './admin.css'
@@ -78,8 +78,8 @@ interface ContexteImport {
   occupe: boolean
   historique: FichierHistorique[]
   ip: ReturnType<typeof useImportPaie>
-  /** Mois dont la publication attend confirmation. */
-  pubQ: Periode | null
+  /** Fichier dont la publication attend confirmation. */
+  pubQ: PublicationDemandee | null
   /** Compte connecté : « importé par vous ». */
   moi: number | undefined
 }
@@ -173,20 +173,21 @@ function lignePaie(e: EtatCase, venir: boolean, p: Periode, c: ContexteImport): 
     const controle = sansAno ? null : aPublier
       ? <LienDoux sens="vt-aller" to={vers} className="btn compact">Revoir le contrôle</LienDoux>
       : controler
-    const enQuestion = c.pubQ?.annee === p.annee && c.pubQ?.mois === p.mois
+    // La question ne vaut que pour le fichier vu : un autre fichier arrivé entre-temps la retire.
+    const enQuestion = c.pubQ?.lot === courant.lot_id
     return {
       ...base, statut: [aPublier ? 'À publier' : 'En attente'], aFaire: true,
       detail: <>{courant.fichier}{origine} · {resume(courant)}{aPublier && !sansAno ? ' · contrôlé' : ''}{manuel && integre ? '. Remplacera le fichier actuel une fois publié' : ''}.</>,
       boutons: (
         <>
-          {aPublier && <>{B('Publier la paie', () => ip.demanderPublication(p), true, occupe)} </>}
+          {aPublier && <>{B('Publier la paie', () => ip.demanderPublication(courant, p), true, occupe)} </>}
           {controle && <>{controle} </>}
           {manuel ? B('Annuler cet import', () => ip.annulerImport(courant, p), false, occupe) : remplacerFichier}
         </>
       ),
       question: aPublier && enQuestion ? {
         texte: `Publier la paie ${de(moisMin(p.mois))} ${p.annee} ? Elle devient visible par tous les utilisateurs, et un e-mail part aux abonnés des notifications.`,
-        boutons: <>{B('Publier la paie', () => ip.publier(courant, p), true, occupe)}{B('Pas maintenant', ip.renoncerPublication, false, occupe)}</>,
+        boutons: <>{B('Publier la paie', ip.publier, true, occupe)}{B('Pas maintenant', ip.renoncerPublication, false, occupe)}</>,
       } : undefined,
     }
   }
@@ -300,11 +301,15 @@ export default function Saisie() {
   // Une question ou un avis apparaît : le focus va sur son premier bouton (maquette, focusPaie()).
   const zone = useRef<HTMLDivElement>(null)
   const etape = ip.imp?.etape
-  // Paie publiée : l'avis n'a pas de bouton, le focus va sur celui de la ligne Paie (maquette, après « oui »).
+  // Avis sans bouton (paie publiée) ou question retirée (« Pas maintenant ») : le focus va sur le premier bouton de
+  // la ligne Paie (maquette, focusPaie()).
+  const questionAvant = useRef(ip.pubQ)
   useEffect(() => {
+    const retiree = !!questionAvant.current && !ip.pubQ
+    questionAvant.current = ip.pubQ
     if (etape === 'lecture') return
     const b = zone.current?.querySelector<HTMLElement>('.question-paie .btn:not(:disabled), .avis-paie .btn:not(:disabled)')
-      ?? (ip.avis?.info ? zone.current?.querySelector<HTMLElement>('.t-donnees-mois tbody tr:nth-child(2) .btn') : null)
+      ?? (ip.avis?.info || ip.avis?.publication || retiree ? zone.current?.querySelector<HTMLElement>('tr[data-ligne="paie"] .btn:not(:disabled)') : null)
     b?.focus({ preventScroll: true })
   }, [etape, ip.avis, ip.pubQ])
 
@@ -388,7 +393,7 @@ export default function Saisie() {
                       Recommencer ({reprise.modifications > 1 ? `${reprise.modifications} modifications perdues` : 'modification perdue'})
                     </button>
                   </>
-                ) : !avis.info && importer ? (
+                ) : !avis.info && !avis.publication && importer ? (
                   <button type="button" className="btn compact" onClick={() => ip.choisir(periode)}>Choisir un autre fichier</button>
                 ) : null}
               </p>
@@ -402,7 +407,7 @@ export default function Saisie() {
                   {lignes.map(([groupe, ls]) => [
                     <tr className="groupe" key={groupe}><td colSpan={4}>{groupe}</td></tr>,
                     ...ls.flatMap((l, i) => [
-                      <tr key={l.cle}>
+                      <tr key={l.cle} data-ligne={l.cle}>
                         <td>{l.lib}</td>
                         <td><Val ms={120 + i * 20}><Badge texte={l.statut[0]} genre={l.statut[1]} /></Val></td>
                         <td className="t-neutre"><Val ms={120 + i * 20}>{l.detail}</Val></td>

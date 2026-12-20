@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useActivites, useReferentiel, type ValeurRef } from '../../api/admin'
 import {
@@ -137,7 +137,8 @@ function Reponses({ p, rs, sel, occupe, bloque, listesKo, listesEnCours, vers, c
           </p>
         ))}
         {illisible && vu && (
-          <p className="t-err" role="alert">{champ?.type === 'saisie' && champ.texte ? `${champ.texte} caractères au plus.`
+          <p className="t-err" role="alert">{champ?.type === 'saisie' && champ.forme ? champ.forme.message
+            : champ?.type === 'saisie' && champ.texte ? `${champ.texte} caractères au plus.`
             : 'Montant illisible : chiffres seulement, signe moins devant si besoin, virgule ou point pour les décimales.'}</p>
         )}
         <p className={`ctrl-apercu${ok ? ' pret' : ''}`} aria-live="polite">
@@ -275,6 +276,14 @@ export default function ControlePaie() {
   // ouvert un autre entre-temps. Le groupe d'arrivée se recalcule quand un point disparaît : on compare le choix.
   const vue = useRef({ lot, choix: choix.g })
   useLayoutEffect(() => { vue.current = { lot, choix: choix.g } })
+  // Après « Refuser », la ligne quitte le tableau : le focus va sur « Annuler » de la ligne refusée, une fois actif.
+  const focusRefus = useRef<string | null>(null)
+  useEffect(() => {
+    const id = focusRefus.current
+    if (!id || occupe) return
+    const b = document.querySelector<HTMLButtonElement>(`[data-annuler-pt="${CSS.escape(id)}"]`)
+    if (b && !b.disabled) { b.focus({ preventScroll: true }); focusRefus.current = null }
+  }, [faitsTous, occupe])
   const chargement = useChargement(hist.isFetching && !hist.data || q.isFetching && !q.data, !!q.data)
 
   const pts = G.flatMap((x) => x.points)
@@ -369,6 +378,7 @@ export default function ControlePaie() {
         id, groupe: 'auto', bloq: false, phrase: c.nature, lignes: [], colonne: null, absent: false, attente: null, anomalies: c.anomalies,
       }
       const texte = `Correction refusée (« ${c.nature} ») : ${pl(c.lignes, 'ligne')} à corriger dans « Données manquantes ou illisibles ».`
+      focusRefus.current = id
       doux(() => setFaits((f) => ({ ...f, [id]: { texte, point, lot: l, ordres } })))
     } finally {
       setOccupe(null)

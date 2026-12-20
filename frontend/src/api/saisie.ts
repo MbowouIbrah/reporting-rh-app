@@ -270,6 +270,8 @@ export interface FichierHistorique {
   nb_avert: number
   /** Choix déjà faits sur un fichier en contrôle (perdus s'il est remplacé). */
   nb_modifications: number
+  /** Version du lot en contrôle (dernier n° du journal), renvoyée à la publication ; null sinon. */
+  version: number | null
   /** Problème du fichier entier (statut `a_regler`) : question posée à l'admin. */
   probleme: ProblemeFichier | null
 }

@@ -30,11 +30,26 @@ export type Import =
   | { etape: 'mois'; fichier: File; probleme: ProblemeFichier; periode: Periode }
   | ({ etape: 'remplacer' } & Remplacement)
 
+/** Fichier dont la publication est demandée : la question ne vaut que pour ce lot, à cette version. */
+export interface PublicationDemandee extends Periode { lot: number; version: number | null }
+
+/** Refus de la publication en clair : le serveur dit pourquoi, la ligne Paie relue montre l'état du fichier. */
+export function refusPublication(e: unknown): string {
+  const debut = 'La paie n’a pas pu être publiée : '
+  if (!(e instanceof ApiError)) return `${debut}le serveur n’a pas répondu. Réessayez.`
+  if (e.status !== 409) return `${debut}${e.message}`
+  if (e.message.startsWith('Le fichier a été modifié')) return `${debut}le fichier a été modifié entre-temps. Revoyez le contrôle avant de publier.`
+  if (e.message === 'Fichier déjà importé') return `${debut}ce fichier est déjà publié.`
+  return `${debut}le fichier a changé d’état entre-temps ; la ligne Paie montre son état actuel.`
+}
+
 export interface Avis {
   periode: Periode
   texte: string
   /** Information (réussite, annulation) ; sinon refus, avec « Choisir un autre fichier ». */
   info?: boolean
+  /** Refus de la publication : pas de « Choisir un autre fichier » (le fichier n'est pas en cause). */
+  publication?: boolean
   /** Vérification déjà en cours pour ce fichier avec des modifications : reprendre ou recommencer. */
   reprise?: { fichier: File; modifications: number }
 }
@@ -59,8 +74,8 @@ export function useImportPaie(choisirMois: (p: Periode) => void) {
   const [imp, setImp] = useState<Import | null>(null)
   const [avis, setAvis] = useState<Avis | null>(null)
   const [occupe, setOccupe] = useState(false)
-  /** Mois dont la publication attend confirmation (question sous la ligne Paie). */
-  const [pubQ, setPubQ] = useState<Periode | null>(null)
+  /** Publication qui attend confirmation (question sous la ligne Paie) : le fichier vu, et sa version. */
+  const [pubQ, setPubQ] = useState<PublicationDemandee | null>(null)
   const entree = useRef<HTMLInputElement>(null)
   const cible = useRef<Periode | null>(null)
 
@@ -109,7 +124,7 @@ export function useImportPaie(choisirMois: (p: Periode) => void) {
   }
 
   /** Une action qui appelle le serveur, puis relit tout. */
-  async function agir(periode: Periode, faire: () => Promise<unknown>, apres?: () => void) {
+  async function agir(periode: Periode, faire: () => Promise<unknown>, apres?: () => void, echec = refus) {
     setOccupe(true)
     setAvis(null)
     try {
@@ -119,7 +134,7 @@ export function useImportPaie(choisirMois: (p: Periode) => void) {
     } catch (e) {
       // Refus (fichier intégré entre-temps…) : les données sont relues, la question ne garde pas des boutons périmés.
       await relire().catch(() => undefined)
-      refus(periode, e)
+      echec(periode, e)
     } finally {
       setOccupe(false)
     }
@@ -169,14 +184,21 @@ export function useImportPaie(choisirMois: (p: Periode) => void) {
 
   /** « Publier la paie » : question de confirmation sous la ligne Paie, puis publication du fichier en contrôle
       (le serveur refuse tant qu'il reste une anomalie bloquante). */
-  const demanderPublication = (periode: Periode) => { setAvis(null); setPubQ(periode) }
-  const renoncerPublication = () => setPubQ(null)
-  function publier(f: FichierHistorique, periode: Periode) {
+  function demanderPublication(f: FichierHistorique, periode: Periode) {
     if (!f.lot_id) return
-    const id = f.lot_id
+    setAvis(null)
+    setPubQ({ ...periode, lot: f.lot_id, version: f.version })
+  }
+  const renoncerPublication = () => setPubQ(null)
+  /** Publie le fichier vu dans la question, à la version vue (refus 409 du serveur si le journal a bougé). */
+  function publier() {
+    const q = pubQ
+    if (!q || occupe) return
+    const periode = { annee: q.annee, mois: q.mois }
     setPubQ(null)
-    void agir(periode, () => validerLot(id, []), () =>
-      setAvis({ periode, info: true, texte: `Paie ${de(moisMin(periode.mois))} ${periode.annee} publiée : elle est visible par tous les utilisateurs, et l’e-mail « Données disponibles » est parti aux abonnés.` }))
+    void agir(periode, () => validerLot(q.lot, [], q.version ?? undefined), () =>
+      setAvis({ periode, info: true, texte: `Paie ${de(moisMin(periode.mois))} ${periode.annee} publiée : elle est visible par tous les utilisateurs, et l’e-mail « Données disponibles » est parti aux abonnés.` }),
+    (p, e) => setAvis({ periode: p, publication: true, texte: refusPublication(e) }))
   }
 
   const fermer = () => { setImp(null); setAvis(null) }

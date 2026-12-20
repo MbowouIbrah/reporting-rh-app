@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.imports import paie
-from app.imports.service import nb_modifications
+from app.imports.service import nb_modifications, version
 from app.models.auth import Utilisateur
 from app.models.imports import FichierSource, LotImport
 
@@ -76,6 +76,8 @@ def lister(db: Session) -> list[dict]:
             "annee": periode[0] if periode else None, "mois": periode[1] if periode else None,
             "statut": statut, "nb_lignes": x.nb_lignes, "nb_bloquants": x.nb_bloquants, "nb_avert": x.nb_avert,
             "nb_modifications": nb_modifications(db, x.id) if statut == "en_attente" else 0,
+            # version vue à l'écran, renvoyée à la publication (refus 409 si le journal a bougé depuis)
+            "version": version(db, x) if statut == "en_attente" else None,
             "probleme": (x.stats or {}).get("fichier")})
     for s in sources.values():
         if s.sha256 in lus or s.origine != "dossier" or not paie.est_csv(s.nom):
@@ -86,6 +88,6 @@ def lister(db: Session) -> list[dict]:
             "auteur_id": None, "auteur": None, "recu_le": s.recu_le.isoformat(),
             "annee": periode[0] if periode else None, "mois": periode[1] if periode else None,
             "statut": "non_lu", "nb_lignes": 0, "nb_bloquants": 0, "nb_avert": 0,
-            "nb_modifications": 0, "probleme": None})
+            "nb_modifications": 0, "version": None, "probleme": None})
     sortie.sort(key=lambda r: (r["recu_le"] or "", r["lot_id"] or 0), reverse=True)
     return sortie

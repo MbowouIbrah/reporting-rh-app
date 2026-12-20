@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { focusManager } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { MoisSynthese, Synthese } from '../../api/admin'
 import type { FichierHistorique } from '../../api/saisie'
@@ -30,7 +31,7 @@ const vue = (groupe: string) => {
 }
 const entree = (e: Partial<FichierHistorique>): FichierHistorique => ({
   source_id: 1, lot_id: 3, fichier: 'BrutFinal1126.csv', nom_origine: 'BrutFinal1126.csv', origine: 'dossier', auteur_id: null, auteur: null,
-  recu_le: '2026-12-04T10:00:00', annee: 2026, mois: 11, statut: 'en_attente', nb_lignes: 412, nb_bloquants: 2, nb_avert: 5, nb_modifications: 0, probleme: null, ...e,
+  recu_le: '2026-12-04T10:00:00', annee: 2026, mois: 11, statut: 'en_attente', nb_lignes: 412, nb_bloquants: 2, nb_avert: 5, nb_modifications: 0, version: 0, probleme: null, ...e,
 })
 let historique: FichierHistorique[] = []
 const HISTORIQUE = [
@@ -285,7 +286,7 @@ test('filtre Année : puce de la barre de filtres, le choix recharge l’année'
 })
 
 test('plus rien ne bloque : « À publier », confirmation, publication du fichier en contrôle', async () => {
-  historique = [entree({ nb_bloquants: 0 }), HISTORIQUE[1]]
+  historique = [entree({ nb_bloquants: 0, version: 4 }), HISTORIQUE[1]]
   const appels = monter(<Saisie />, ['saisie:write', 'import:write'], (a) => {
     if (a.url.includes('/imports/3/valider')) { historique = [{ ...historique[0], statut: 'integre' }, HISTORIQUE[1]]; return { id: 3 } }
     return servir(a)
@@ -306,20 +307,27 @@ test('plus rien ne bloque : « À publier », confirmation, publication du fichi
   expect(within(question).getByRole('button', { name: 'Publier la paie' })).toHaveFocus()
   fireEvent.click(within(question).getByRole('button', { name: 'Pas maintenant' }))
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  // Question retirée : le focus revient sur le premier bouton de la ligne Paie (maquette, focusPaie()).
+  await waitFor(() => expect(within(ligne()).getByRole('button', { name: 'Publier la paie' })).toHaveFocus())
   expect(appels.some((a) => a.url.includes('/valider'))).toBe(false)
   // Confirmation : publication, la ligne passe « Intégrée ».
   fireEvent.click(screen.getByRole('button', { name: 'Publier la paie' }))
-  fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Publier la paie' }))
+  // Double clic sur la confirmation : une seule publication.
+  const oui = within(await screen.findByRole('alert')).getByRole('button', { name: 'Publier la paie' })
+  fireEvent.click(oui)
+  fireEvent.click(oui)
   expect(await screen.findByText('Paie de novembre 2026 publiée : elle est visible par tous les utilisateurs, et l’e-mail « Données disponibles » est parti aux abonnés.')).toBeInTheDocument()
   const envoi = appels.find((a) => a.url.includes('/imports/3/valider'))!
   expect(envoi.method).toBe('POST')
-  expect(envoi.body).toEqual({ garder: [] })
+  // Version vue à l'écran : le serveur refuse (409) si le fichier a été modifié depuis.
+  expect(envoi.body).toEqual({ garder: [], version: 4 })
+  expect(appels.filter((a) => a.url.includes('/valider'))).toHaveLength(1)
   await waitFor(() => expect(within(ligne()).getByText('Intégrée')).toBeInTheDocument())
   expect(screen.queryByRole('button', { name: 'Publier la paie' })).not.toBeInTheDocument()
   await waitFor(() => expect(within(ligne()).getByRole('button', { name: 'Remplacer le fichier' })).toHaveFocus())
 })
 
-test('aucune anomalie : « Publier la paie » sans bouton de contrôle ; refus du serveur affiché', async () => {
+test('aucune anomalie : « Publier la paie » sans bouton de contrôle ; refus du serveur en clair, sans « Choisir un autre fichier »', async () => {
   historique = [entree({ nb_bloquants: 0, nb_avert: 0 }), HISTORIQUE[1]]
   monter(<Saisie />, ['saisie:write', 'import:write'], (a) => {
     if (a.url.includes('/imports/3/valider')) return refus409('Lot au statut « rejete » : validation impossible')
@@ -331,8 +339,36 @@ test('aucune anomalie : « Publier la paie » sans bouton de contrôle ; refus d
   expect(within(ligne()).queryByRole('link', { name: /contrôle/ })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Publier la paie' }))
   fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Publier la paie' }))
-  expect(await screen.findByText('Lot au statut « rejete » : validation impossible')).toBeInTheDocument()
-  expect(screen.getByText('Paie du mois').closest('tr')).toHaveTextContent('À publier')
+  expect(await screen.findByText('La paie n’a pas pu être publiée : le fichier a changé d’état entre-temps ; la ligne Paie montre son état actuel.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Choisir un autre fichier' })).not.toBeInTheDocument()
+  expect(ligne()).toHaveTextContent('À publier')
+  await waitFor(() => expect(within(ligne()).getByRole('button', { name: 'Publier la paie' })).toHaveFocus())
+})
+
+test('fichier modifié entre-temps : refus du serveur expliqué', async () => {
+  historique = [entree({ nb_bloquants: 0, version: 2 }), HISTORIQUE[1]]
+  monter(<Saisie />, ['saisie:write', 'import:write'], (a) => {
+    if (a.url.includes('/imports/3/valider')) return refus409('Le fichier a été modifié entre-temps : vérifier la nouvelle version avant de l’intégrer.')
+    return servir(a)
+  }, '/admin/saisie')
+  fireEvent.click(await screen.findByRole('button', { name: 'Publier la paie' }))
+  fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Publier la paie' }))
+  expect(await screen.findByText('La paie n’a pas pu être publiée : le fichier a été modifié entre-temps. Revoyez le contrôle avant de publier.')).toBeInTheDocument()
+})
+
+test('autre fichier arrivé pendant la question : la question est retirée, rien n’est publié', async () => {
+  historique = [entree({ nb_bloquants: 0 }), HISTORIQUE[1]]
+  const appels = monter(<Saisie />, ['saisie:write', 'import:write'], servir, '/admin/saisie')
+  fireEvent.click(await screen.findByRole('button', { name: 'Publier la paie' }))
+  await screen.findByRole('alert')
+  // Historique relu (dossier de paie) : un nouveau fichier du mois, lui aussi sans bloquant.
+  historique = [entree({ lot_id: 8, source_id: 8, fichier: 'BrutFinal1126b.csv', nb_bloquants: 0 }), { ...historique[0], statut: 'annule' }, HISTORIQUE[1]]
+  focusManager.setFocused(false)
+  focusManager.setFocused(true)
+  await waitFor(() => expect(screen.getByText('Paie du mois').closest('tr')).toHaveTextContent('BrutFinal1126b.csv'))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(appels.some((a) => a.url.includes('/valider'))).toBe(false)
+  focusManager.setFocused(undefined)
 })
 
 test('anomalies à corriger : pas de « Publier la paie »', async () => {

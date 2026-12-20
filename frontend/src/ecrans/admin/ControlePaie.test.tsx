@@ -11,7 +11,7 @@ const LOT = 5
 const CHEMIN = '/admin/saisie/paie?annee=2026&mois=12'
 const fichier: FichierHistorique = {
   source_id: 1, lot_id: LOT, fichier: 'BrutFinal1226.csv', nom_origine: 'BrutFinal1226.csv', origine: 'manuel', auteur_id: null, auteur: null,
-  recu_le: '2026-12-18T10:00:00', annee: 2026, mois: 12, statut: 'en_attente', nb_lignes: 40, nb_bloquants: 0, nb_avert: 2, nb_modifications: 0, probleme: null,
+  recu_le: '2026-12-18T10:00:00', annee: 2026, mois: 12, statut: 'en_attente', nb_lignes: 40, nb_bloquants: 0, nb_avert: 2, nb_modifications: 0, version: 0, probleme: null,
 }
 const ano = (x: Partial<AnomalieLot>): AnomalieLot => ({
   ligne: null, colonne: null, code: 'X', gravite: 'avertissement', valeur: null, message: 'm', groupe: 'montants',
@@ -158,6 +158,8 @@ test('« Refuser » une correction automatique : ses cellules envoyées en refus
   fireEvent.click(bouton)
   await screen.findByText('Correction refusée (« Devise retirée ») : 1 ligne à corriger dans « Données manquantes ou illisibles ».', { selector: '.ctrl-fait span' })
   expect(appels.find((a) => a.method === 'POST')!.body).toMatchObject({ ignores: ['!4|Prime'] })
+  // La ligne a quitté le tableau : le focus va sur « Annuler » de la ligne refusée.
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Annuler' })).toHaveFocus())
   annulations = [revient(DEVISE)]
   fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
   expect(await screen.findByRole('button', { name: 'Refuser : Devise retirée' })).toBeInTheDocument()

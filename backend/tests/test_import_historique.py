@@ -114,6 +114,7 @@ def test_fichier_en_controle_avec_ses_modifications(db, make_client):
     assert c.post(f"/api/v1/imports/{r.json()['id']}/decisions", json={"retirees": [3]}).status_code == 200
     [ligne] = c.get("/api/v1/imports/historique").json()
     assert ligne["nb_modifications"] == 1
+    assert ligne["version"] == 1  # n° de la dernière ligne du journal, renvoyé à la publication
 
 
 def test_annuler_si_en_controle_refuse_un_fichier_integre(db, make_client):

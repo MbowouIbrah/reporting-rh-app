@@ -284,10 +284,66 @@ describe('données manquantes ou illisibles (G1)', () => {
   it('en-tête en double : pas encore de réponse', () => {
     expect(reponsesDuPoint(point([{ ...B, code: 'ENTETE_DOUBLON', ligne: 1, colonne: 'Brut Réel' }]), L)).toBeNull()
   })
+  it('année vide sans valeur ailleurs : 4 chiffres exigés', () => {
+    const p = point([{ ...B, code: 'VALEUR_MANQUANTE', ligne: 4, colonne: 'ANNÉE' }])
+    const r = rep(p, 'choix')
+    expect([pret(r, 'abcd'), pret(r, '206'), pret(r, ' 2026 ')]).toEqual([false, false, true])
+    expect(r.decisions(' 2026 ').lignes).toEqual({ 4: { 'ANNÉE': '2026' } })
+  })
+  it('correction refusée : champ selon la correction (nombre, année, texte)', () => {
+    const montant = point([{ ...B, code: 'CORRECTION_REFUSEE', ligne: 8, colonne: 'Prime', valeur: '150 000 F',
+      message: 'Correction automatique refusée (« 150 000 F » lu 150 000) : saisir la bonne valeur.' }])
+    const r = rep(montant, 'cor')
+    expect([pret(r, 'cent'), pret(r, '150\u00a0000')]).toEqual([false, true])
+    expect(r.decisions('150\u00a0000').lignes).toEqual({ 8: { Prime: '150 000' } })
+    const annee = rep(point([{ ...B, code: 'CORRECTION_REFUSEE', ligne: 8, colonne: 'ANNÉE', message: 'Correction automatique refusée (Année saisie en texte, lue 2026.) : saisir la bonne valeur.' }]), 'cor')
+    expect([pret(annee, '20x6'), pret(annee, '2026')]).toEqual([false, true])
+    const nom = rep(point([{ ...B, code: 'CORRECTION_REFUSEE', ligne: 8, colonne: 'Site', message: 'Correction automatique refusée (Écrit « douala », repris comme « Douala ».) : saisir la bonne valeur.' }]), 'cor')
+    expect(nom.champ).toMatchObject({ type: 'saisie', texte: 200 })
+    expect(pret(nom, 'Kribi')).toBe(true)
+  })
+  it('texte trop long : le raccourcir (limite de la colonne), ou retirer', () => {
+    const p = point([{ ...B, code: 'TEXTE_TROP_LONG', ligne: 6, colonne: 'MATRICULE', valeur: 'X'.repeat(40) }])
+    expect(reponsesDuPoint(p, L)!.map((x) => x.id)).toEqual(['cor', 'ret'])
+    expect([pret(rep(p, 'cor'), 'X'.repeat(31)), pret(rep(p, 'cor'), 'EMP01')]).toEqual([false, true])
+  })
+  it('période isolée : corriger comme les autres lignes, ou la dire juste', () => {
+    const p = point([{ groupe: 'erreurs', code: 'PERIODE_ISOLEE', ligne: 3, colonne: 'MOIS', valeur: 'Octobre',
+      proposition: { corrections: [{ valeur: 'Novembre', libelle: '' }] } }])
+    expect(reponsesDuPoint(p, L)!.map((x) => x.lib)).toEqual(['Corriger en Novembre, comme les autres lignes', 'Le mois est juste'])
+    expect(rep(p, 'prop').decisions('').lignes).toEqual({ 3: { MOIS: 'Novembre' } })
+    expect(rep(p, 'laisser').decisions('').ignores).toEqual(['3|MOIS'])
+  })
+  it('liaison externe et civilité : valeurs confirmées ou lecture proposée', () => {
+    const lien = point([{ groupe: 'erreurs', code: 'LIAISON_EXTERNE', ligne: 2, colonne: 'Prime' }, { groupe: 'erreurs', code: 'LIAISON_EXTERNE', ligne: 5, colonne: 'Prime' }])
+    expect(reponsesDuPoint(lien, L)!.map((x) => [x.id, x.decisions('').ignores])).toEqual([['laisser', ['2|Prime', '5|Prime']]])
+    const civ = point([{ groupe: 'erreurs', code: 'CIVILITE_INCONNUE', ligne: 9, colonne: 'Civilité', valeur: 'Mr',
+      proposition: { corrections: [{ valeur: 'M.', libelle: '' }] } }])
+    expect(reponsesDuPoint(civ, L)!.map((x) => x.id)).toEqual(['prop', 'laisser'])
+    expect(rep(civ, 'prop').decisions('').lignes).toEqual({ 9: { 'Civilité': 'M.' } })
+  })
+  it('date incohérente : forme jj/mm/aaaa exigée', () => {
+    const r = rep(point([{ groupe: 'erreurs', code: 'DATE_INCOHERENTE', ligne: 11, colonne: "Date d'entrée", valeur: '01/01/2090' }]), 'cor')
+    expect([pret(r, '2024-03-05'), pret(r, '32/01/2024'), pret(r, '05/13/2024'), pret(r, '05/03/2024')]).toEqual([false, false, false, true])
+  })
+  it('absences hors bornes : jours de 0 à 31', () => {
+    const r = rep(point([{ ...B, code: 'ABSENCES_HORS_BORNES', ligne: 7, colonne: 'Absences', valeur: '45' }]), 'cor')
+    expect(['-1', '32', '31,5', '0', '12,5', '31'].map((v) => pret(r, v))).toEqual([false, false, false, true, true, true])
+  })
+  it('texte au lieu d’un nombre sur plusieurs cellules : lecture proposée ou même montant partout', () => {
+    const p = point([{ ...B, code: 'NON_NUMERIQUE', ligne: 2, colonne: 'Prime', valeur: 'néant', proposition: { corrections: [{ valeur: '0', libelle: '' }] } },
+      { ...B, code: 'NON_NUMERIQUE', ligne: 5, colonne: 'Prime', valeur: 'néant', proposition: { corrections: [{ valeur: '0', libelle: '' }] } }])
+    expect(reponsesDuPoint(p, L)!.map((x) => x.id)).toEqual(['prop', 'cor', 'ret'])
+    expect(rep(p, 'cor').decisions('1\u202f000').lignes).toEqual({ 2: { Prime: '1 000' }, 5: { Prime: '1 000' } })
+  })
 })
 
 describe('identification des salariés (G2)', () => {
   const I = { groupe: 'identite' as const }
+  it('matricule numérique : les valeurs sont justes (avertissement seulement)', () => {
+    const p = point([{ ...I, code: 'MATRICULE_NUMERIQUE', ligne: 4, colonne: 'MATRICULE', valeur: '1024' }])
+    expect(reponsesDuPoint(p, L)!.map((x) => [x.lib, x.decisions('').ignores])).toEqual([['Le matricule est juste', ['4|MATRICULE']]])
+  })
   it('doublon : garder une des lignes, les autres retirées', () => {
     const p = point([{ ...I, gravite: 'bloquant', code: 'DOUBLON', ligne: 12, colonne: 'MATRICULE', proposition: { lignes: [12, 30] } }])
     const r = reponsesDuPoint(p, L)!
