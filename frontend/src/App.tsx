@@ -22,6 +22,7 @@ import Services from './ecrans/admin/Services'
 import Sites from './ecrans/admin/Sites'
 import Donnees from './ecrans/admin/Donnees'
 import Saisie from './ecrans/admin/Saisie'
+import ControlePaie from './ecrans/admin/ControlePaie'
 import Graphes from './ecrans/graphes/Graphes'
 import Individuel from './ecrans/individuel/Individuel'
 import Coque from './v2/Coque'
@@ -73,8 +74,9 @@ export default function App() {
         <Route path="/admin" element={<Reserve perm={DROITS_ADMIN}><Admin /></Reserve>} />
         <Route path="/admin/donnees" element={<Reserve perm="saisie:read"><Donnees /></Reserve>} />
         <Route path="/admin/saisie" element={<Reserve perm="saisie:read"><Saisie /></Reserve>} />
-        {/* Sous-écrans de « Renseigner des données » : refaits aux étapes 9a-2 (saisie, budgets) et 9a-3 (paie). */}
-        {['donnees', 'budgets', 'paie'].map((s) => (
+        {/* Sous-écrans de « Renseigner des données » : refaits à l'étape 9a-2 (saisie, budgets). */}
+        <Route path="/admin/saisie/paie" element={<Reserve perm="import:read"><ControlePaie /></Reserve>} />
+        {['donnees', 'budgets'].map((s) => (
           <Route key={s} path={`/admin/saisie/${s}`} element={<Reserve perm="saisie:write"><PagePasFaite /></Reserve>} />
         ))}
         <Route path="/admin/employes" element={<Reserve perm="saisie:read"><Employes /></Reserve>} />

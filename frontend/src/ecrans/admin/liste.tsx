@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import Badge from '../../v2/Badge'
-import EnteteEcran from '../../v2/EnteteEcran'
+import EnteteEcran, { type Parent } from '../../v2/EnteteEcran'
 import ZoneDefilante from '../../v2/ZoneDefilante'
 import { ChargementCtx, Val } from '../../v2/Progressif'
 
@@ -10,11 +10,15 @@ import { ChargementCtx, Val } from '../../v2/Progressif'
 
 /** En-tête d'une sous-page d'Administration (maquette enteteAdmin() l.2258) : puce « ‹ Administration »,
  *  badge « Consultation seule » sans droit d'écriture (les actions disparaissent alors). */
-export function EnteteAdmin({ titre, sous, action, lecture, bas }: { titre: string; sous: ReactNode; action?: ReactNode; lecture: boolean; bas?: ReactNode }) {
+export function EnteteAdmin({ titre, sous, action, lecture, bas, parent }: {
+  titre: string; sous: ReactNode; action?: ReactNode; lecture: boolean; bas?: ReactNode
+  /** Sous-page d'une sous-page (ex. « Contrôler la paie » sous « Renseigner des données ») ; Administration par défaut. */
+  parent?: Parent
+}) {
   return (
     <EnteteEcran
       titre={<>{titre}{lecture && <> <Badge texte="Consultation seule" genre="neutre" className="lecture-seule" /></>}</>}
-      parent={{ vers: '/admin', libelle: 'Administration', transition: 'titre-admin' }}
+      parent={parent ?? { vers: '/admin', libelle: 'Administration', transition: 'titre-admin' }}
       sousTitre={sous}
       actions={lecture ? undefined : action}
       bas={bas}

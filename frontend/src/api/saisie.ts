@@ -99,6 +99,14 @@ export interface AnomalieLot {
   /** Employé de la ligne : nom du fichier, sinon celui déjà enregistré ; absents pour une ligne d'en-tête. */
   matricule?: string | null
   nom?: string | null
+  /** Groupe de l'écran « Contrôler la paie » (serveur, `regles.GROUPES`), dans l'ordre de traitement. */
+  groupe: GroupeControle
+  /** Correction automatique : nature (une ligne du tableau par nature) ; null pour les autres points. */
+  nature: string | null
+  /** Clé de regroupement : les points de même clé se règlent par une seule réponse. */
+  cle: string
+  /** « Réglez d'abord : <groupe> (ligne N) » quand un point en amont touche la même ligne ou le même salarié. */
+  attente: string | null
   /** Aide à la décision : lignes du doublon, valeur du dernier mois enregistré, liste où ajouter une valeur inconnue. */
   proposition?: {
     lignes?: number[]; valeur?: string; periode?: string; dimension?: string
@@ -125,8 +133,14 @@ export interface AnomalieLot {
     incomplet?: boolean
     /** Absent : des lignes illisibles du fichier le concernent peut-être, la sortie n'est pas recommandée. */
     incertain?: boolean
+    /** Lignes trouvées après les lignes vides : numéros à intégrer. */
+    integrer?: number[]
+    /** Doublon de lignes identiques : en garder une, retirer les autres (`retirer`). */
+    identiques?: boolean; retirer?: number[]
   } | null
 }
+
+export type GroupeControle = 'erreurs' | 'identite' | 'referentiels' | 'mouvements' | 'montants' | 'auto'
 
 /** Ligne du fichier telle que lue : une valeur refusée est absente. */
 export interface LigneLot {
@@ -283,7 +297,18 @@ export const analyserFichierDossier = (id: number, periode?: { annee: number; mo
 export const lireApercu = (id: number) => api<Apercu>(`/imports/${id}/apercu`)
 export const lireAnomalies = (id: number, gravite?: string) =>
   api<AnomalieLot[]>(`/imports/${id}/anomalies${qs({ gravite, limit: 1000 })}`)
+/** Points du contrôle d'un lot (écran « Contrôler la paie »). */
+export const useAnomaliesLot = (id: number | null | undefined) =>
+  useQuery({ queryKey: ['saisie', 'anomalies', id], queryFn: () => lireAnomalies(id!), enabled: !!id, retry: queryRetry })
 export const lireLigne = (id: number, num: number) => api<LigneLot>(`/imports/${id}/lignes/${num}`)
+/** Lignes du fichier montrées dans l'extrait d'un point. */
+export const useLignesLot = (id: number | null | undefined, nums: number[]) =>
+  useQuery({
+    queryKey: ['saisie', 'lignes', id, nums],
+    queryFn: () => Promise.all(nums.map((n) => lireLigne(id!, n))),
+    enabled: !!id && nums.length > 0,
+    retry: queryRetry,
+  })
 export const corrigerLigne = (id: number, num: number, valeurs: Record<string, string | null>) =>
   api<Lot>(`/imports/${id}/lignes/${num}`, { method: 'PUT', body: JSON.stringify({ valeurs }) })
 export const ajouterReferentiel = (id: number, dimension: string, valeur: string, type_site?: string, activite?: string) =>
