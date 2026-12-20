@@ -971,8 +971,12 @@ def nature_de(code: str, colonne: str | None, message: str | None) -> str | None
             "ENTETE_INCONNU": "Colonnes ignorées"}.get(code)
 
 
-def cle_de(ligne: int | None, colonne: str | None, code: str, valeur: str | None, message: str | None) -> str:
-    """Clé de regroupement : les points de même clé se règlent par une seule réponse (étude §4)."""
+def cle_de(ligne: int | None, colonne: str | None, code: str, valeur: str | None, message: str | None,
+           identiques: bool = False) -> str:
+    """Clé de regroupement : les points de même clé se règlent par une seule réponse (étude §4).
+    `identiques` : doublon dont les lignes sont identiques ; tous ces doublons forment un seul point."""
+    if code == "DOUBLON" and identiques:
+        return f"{code}|identiques"
     if groupe_de(code, colonne) == "auto":
         return f"{code}|{nature_de(code, colonne, message)}"
     if code in _UN_POINT:

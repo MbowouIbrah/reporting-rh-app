@@ -94,3 +94,13 @@ def test_api_doublon_different_sans_retrait_propose(make_client):
     lot = up(c, [ligne(), ligne(Poste="Autre")]).json()
     (p,) = points(c, lot, "DOUBLON")
     assert "retirer" not in p["proposition"]
+
+
+def test_api_doublons_identiques_en_un_seul_point(make_client):
+    c = make_client(ADMIN)
+    b = ligne(MATRICULE="EMP002", Noms="C D")
+    lot = up(c, [ligne(), b, ligne(), b, ligne(MATRICULE="EMP003", Noms="E F"),
+                 ligne(MATRICULE="EMP003", Noms="E F", Poste="Autre")]).json()
+    cles = {p["ligne"]: p["cle"] for p in points(c, lot, "DOUBLON")}
+    assert cles[2] == cles[3] == "DOUBLON|identiques"
+    assert cles[6] == "DOUBLON|6|MATRICULE"  # lignes différentes : un point par salarié et mois

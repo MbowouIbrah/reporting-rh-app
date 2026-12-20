@@ -210,7 +210,8 @@ def anomalies(
          "valeur": a.valeur, "message": a.message, **employe(a),
          "proposition": prop.get(a.id), "groupe": groupe_de(a.code, a.colonne),
          "nature": nature_de(a.code, a.colonne, a.message),
-         "cle": cle_de(a.num_ligne, a.colonne, a.code, a.valeur, a.message),
+         "cle": cle_de(a.num_ligne, a.colonne, a.code, a.valeur, a.message,
+                       bool((prop.get(a.id) or {}).get("identiques"))),
          "attente": attente.get(a.id)}
         for a in anos
     ]
