@@ -332,6 +332,32 @@ test('plus rien ne bloque : « À publier », confirmation, publication du fichi
   await waitFor(() => expect(within(ligne()).getByRole('button', { name: 'Remplacer le fichier' })).toHaveFocus())
 })
 
+test('publication : la frise montre l’état publié, même si l’état des mois était relu pendant la publication', async () => {
+  historique = [entree({ nb_bloquants: 0, version: 4 }), HISTORIQUE[1]]
+  let publie = false
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const apres = { ...synthese, donnees: { ...synthese.donnees, mois_urgent: 10, mois: synthese.donnees!.mois.map((m) => (m.mois === 11 ? { ...m, paie: 'ok' as const, etat: 'incomplet' as const } : m)) } }
+  monter(<Saisie />, ['saisie:write', 'import:write'], async (a) => {
+    if (a.url.includes('/imports/3/valider')) {
+      await pause(30)
+      historique = [{ ...historique[0], statut: 'integre' }, HISTORIQUE[1]]
+      publie = true
+      return { id: 3 }
+    }
+    if (a.url.includes('/admin/synthese')) {
+      // Lecture partie avant la fin de la publication : elle répond l'état d'avant, après la publication.
+      const etat = publie ? apres : synthese
+      if (!publie) await pause(80)
+      return etat
+    }
+    return servir(a)
+  }, '/admin/saisie')
+  fireEvent.click(await screen.findByRole('button', { name: 'Publier la paie' }))
+  fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Publier la paie' }))
+  expect(await screen.findByText(/^Paie de novembre 2026 publiée/)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Novembre 2026 : Incomplet' })).toHaveAttribute('aria-current', 'date')
+})
+
 test('aucune anomalie : « Publier la paie » sans bouton de contrôle ; refus du serveur en clair, sans « Choisir un autre fichier »', async () => {
   historique = [entree({ nb_bloquants: 0, nb_avert: 0 }), HISTORIQUE[1]]
   monter(<Saisie />, ['saisie:write', 'import:write'], (a) => {

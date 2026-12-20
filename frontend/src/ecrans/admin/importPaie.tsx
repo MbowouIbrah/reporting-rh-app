@@ -82,8 +82,13 @@ export function useImportPaie(choisirMois: (p: Periode) => void) {
   const entree = useRef<HTMLInputElement>(null)
   const cible = useRef<Periode | null>(null)
 
-  /** Relit l'historique, le dossier, les alertes et l'état des mois. */
-  const relire = () => Promise.all([qc.invalidateQueries({ queryKey: ['saisie'] }), qc.invalidateQueries({ queryKey: ['admin', 'synthese'] })])
+  /** Relit l'historique, le dossier, les alertes et l'état des mois. Une lecture partie pendant l'action (mois fixé
+      dans l'adresse à la publication) est abandonnée : sans données, elle serait reprise telle quelle, avec l'état d'avant. */
+  const relire = async () => {
+    const cles = [['saisie'], ['admin', 'synthese']]
+    await Promise.all(cles.map((queryKey) => qc.cancelQueries({ queryKey })))
+    await Promise.all(cles.map((queryKey) => qc.invalidateQueries({ queryKey })))
+  }
 
   const refus = (periode: Periode, e: unknown) =>
     setAvis({ periode, texte: e instanceof Error ? e.message : 'Envoi impossible. Réessayez.' })

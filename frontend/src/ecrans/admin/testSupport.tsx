@@ -28,7 +28,7 @@ export function monter(ui: ReactNode, perms: string[], repondre: (a: Appel) => u
       return new Response(JSON.stringify({ id: 1, email: courriel('admin'), fonction: '', permissions: avecLecture(perms) }))
     }
     appels.push(appel)
-    const r = repondre(appel)
+    const r = await repondre(appel)
     return r instanceof Response ? r : new Response(JSON.stringify(r ?? {}))
   })
   render(
