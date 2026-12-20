@@ -28,13 +28,14 @@ Lignes 1 à m6 : closes (vérifiées). Écarts nouveaux, à corriger en 40-ds :
 
 | N° | Lieu | Classe | Correction | Statut |
 |---|---|---|---|---|
-| N1 (important) | `ControlePaie.tsx` annuler, branche succès | État périmé | vider aussi `erreurs[id]` et `aDefaire[id]` | à faire |
-| N2 | `ControlePaie.tsx` appliquer, début | N° du journal perdus | concaténer `aDefaire[p.id].ordres` (même lot) aux nouveaux `ordres` | à faire |
-| N3 | `reponsesControle.ts` l.39 / `regles.texte` | Normalisation différente front/serveur | envoyer le montant avec espaces insécables ramenées à une espace (ou les traiter dans `regles.texte`) | à faire |
-| N4 | `ControlePaie.tsx` l.124 | Chargement affiché comme vide | listes en chargement : « Chargement de la liste… » | à faire |
-| N5 | `ControlePaie.tsx` defaire | Réussite sans retour | « Réponse défaite. » en `role="status"` | à faire |
-| N6 | `ControlePaie.tsx` l.130 | Erreur pendant la frappe | erreur au blur ou au clic, libellé citant point et signe | à faire |
-| R1 (important) | `reponsesControle.ts` Type Contrat | Réponse prévue absente | `contrats` dans `Listes` + `rattacher(p, 'type_contrat', …)` (étude §4 G3) | à faire |
-| R2 (important) | `reponsesControle.ts` OUBLI_SIGNALE | Réponse prévue absente | « Déposer le fichier complet » vers « Renseigner des données » (étude §4 l.101) | à faire |
-| R3 (important) | `ControlePaie.tsx` | Tests manquants | test de composant (API simulée) : appliquer, échec, relecture ratée, Annuler partiel, Défaire, changement de lot, N1 | à faire |
-| R4 | `reponsesControle.ts` `montants` | Point impossible à clore | `accepter(p.anomalies)` | à faire |
+| N1 (important) | `ControlePaie.tsx` annuler, branche succès | État périmé | `annuler` : `erreurs[id]` et `aDefaire[id]` vidés quand tout est défait ; test « Annuler interrompu » | corrigé (40-ds) |
+| N2 | `ControlePaie.tsx` appliquer, début | N° du journal perdus | `appliquer` : `aDefaire[p.id].ordres` (même lot) placés avant les nouveaux `ordres`, gardés si l'envoi échoue ; test « point resté à régler » | corrigé (40-ds) |
+| N3 | `reponsesControle.ts` l.39 / `regles.texte` | Normalisation différente front/serveur | `montantNet` (insécables → espace) pour la saisie envoyée et le résultat ; test « espaces insécables » | corrigé (40-ds) |
+| N4 | `ControlePaie.tsx` l.124 | Chargement affiché comme vide | `listesEnCours` : « Chargement de la liste… » (`role=status`) tant qu'une liste n'est pas lue | corrigé (40-ds) |
+| N5 | `ControlePaie.tsx` defaire | Réussite sans retour | « Réponse défaite. » en `role=status` sous le point ; test | corrigé (40-ds) |
+| N6 | `ControlePaie.tsx` l.130 | Erreur pendant la frappe | erreur au blur ou au clic sur « Appliquer » (actif si montant saisi) ; libellé « signe moins… virgule ou point » ; test | corrigé (40-ds) |
+| R1 (important) | `reponsesControle.ts` Type Contrat | Réponse prévue absente | `Listes.contrats` (`useReferentiel('type_contrat')`) + `rattacher(p, 'type_contrat', 'type de contrat', …)` ; test | corrigé (40-ds) |
+| R2 (important) | `reponsesControle.ts` OUBLI_SIGNALE | Réponse prévue absente | réponse `depot` « Déposer le fichier complet » (`ailleurs`) : lien vers « Renseigner des données », rien envoyé ; tests | corrigé (40-ds) |
+| R3 (important) | `ControlePaie.tsx` | Tests manquants | `ControlePaie.test.tsx` (7 cas : appliquer + Annuler, échec, point resté, relecture ratée, Annuler partiel, réponse ailleurs, montant illisible). Changement de lot pendant l'attente non couvert (route fixe dans le test) | corrigé (40-ds) |
+| R4 | `reponsesControle.ts` `montants` | Point impossible à clore | `juste` et `sans` acceptent `p.anomalies` (anomalies sans ligne comprises) ; test | corrigé (40-ds) |
+| N7 (trouvé en 40-ds) | `ControlePaie.tsx` `Progressif` | État sans affichage | relecture ratée : l'écran entier passait en erreur, le message du point jamais vu ; erreur pleine page seulement sans données lues ; test « relecture ratée » | corrigé (40-ds) |

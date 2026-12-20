@@ -8,7 +8,7 @@ const ano = (x: Partial<AnomalieLot>): AnomalieLot => ({
   ligne: null, colonne: null, code: 'X', gravite: 'avertissement', valeur: null, message: 'm', groupe: 'erreurs',
   nature: null, cle: 'X', attente: null, ...x,
 })
-const L: Listes = { sites: ['Douala', 'Yaoundé'], services: ['Commerce VN'], postes: ['Vendeur', 'Comptable'], activites: ['Front office', 'Back Office'] }
+const L: Listes = { sites: ['Douala', 'Yaoundé'], services: ['Commerce VN'], postes: ['Vendeur', 'Comptable'], activites: ['Front office', 'Back Office'], contrats: ['CDI', 'CDD'] }
 /** Le point unique formé par ces anomalies (même clé). */
 const point = (anos: Partial<AnomalieLot>[]): PointControle =>
   groupesDuControle(anos.map((a) => ano({ cle: 'K', ...a }))).flatMap((g) => g.points)[0]
@@ -143,7 +143,10 @@ describe('cas limites', () => {
 
   it('oubli signalé : confirmer finalement le départ (clé « |matricule »)', () => {
     const p = point([{ groupe: 'mouvements', code: 'OUBLI_SIGNALE', gravite: 'bloquant', colonne: 'EMP014', valeur: 'décembre 2026', nom: 'Fouda Paul' }])
-    expect(reponsesDuPoint(p, L)!.map((r) => [r.id, r.lib])).toEqual([['parti', 'Confirmer finalement son départ']])
+    expect(reponsesDuPoint(p, L)!.map((r) => [r.id, r.lib])).toEqual([['parti', 'Confirmer finalement son départ'], ['depot', 'Déposer le fichier complet']])
+    // R2 : la réponse se donne sur « Renseigner des données », rien n'est envoyé d'ici.
+    expect(rep(p, 'depot')).toMatchObject({ ailleurs: true, annulable: false })
+    expect(rep(p, 'depot').decisions('')).toEqual({ lignes: {}, ajouts: [], retirees: [], ignores: [], alias: [] })
     expect(rep(p, 'parti').decisions('').ignores).toEqual(['|EMP014'])
     expect(rep(p, 'parti').fait('')).toBe('Le départ de Fouda Paul sera enregistré en décembre 2026.')
   })
@@ -178,5 +181,31 @@ describe('cas limites', () => {
     for (const v of ['4l2 000', '412,', '1,2.3', '12 34']) expect(pret(cor, v)).toBe(false)
     expect(cor.fait('412 000')).toBe('Le montant « Brut Réel » de Zang Jules sera 412 000 FCFA dans ce fichier.')
     expect(rep(p, 'prop').decisions('').lignes).toEqual({ 23: { 'Brut Réel': '420000.123456789012345' } })
+  })
+
+  it('type de contrat inconnu : créer, même type que (liste des contrats), retirer', () => {
+    const p = point([{ groupe: 'referentiels', code: 'REFERENTIEL_INCONNU', gravite: 'bloquant', ligne: 9, colonne: 'Type Contrat', valeur: 'C.D.I',
+      proposition: { proche: 'CDI' } }])
+    expect(reponsesDuPoint(p, L)!.map((r) => r.id)).toEqual(['cre', 'rat', 'ret'])
+    const rat = rep(p, 'rat')
+    expect(rat.lib).toBe('C’est le même type de contrat que')
+    expect(rat.champ).toMatchObject({ defaut: 'CDI', options: [{ valeur: 'CDI', lib: 'CDI' }, { valeur: 'CDD', lib: 'CDD' }] })
+    expect(rat.decisions('CDI')).toMatchObject({ alias: [{ dimension: 'type_contrat', valeur: 'C.D.I', cible: 'CDI' }], lignes: { 9: { 'Type Contrat': 'CDI' } } })
+    expect(rat.fait('CDI')).toBe('« C.D.I » sera lu comme le type de contrat « CDI ».')
+  })
+
+  it('montant juste : les anomalies sans ligne du point sont acceptées aussi', () => {
+    const p = point([
+      { groupe: 'montants', code: 'BRUT_REEL_ECART', ligne: 4, colonne: 'Brut Réel' },
+      { groupe: 'montants', code: 'BRUT_REEL_ECART', ligne: null, colonne: 'Brut Réel' },
+    ])
+    expect(rep(p, 'juste').decisions('').ignores).toEqual(['4|Brut Réel', '|Brut Réel'])
+  })
+
+  it('montant saisi avec espaces insécables : envoyé avec des espaces simples', () => {
+    const p = point([{ groupe: 'montants', code: 'MONTANT_X10', ligne: 23, colonne: 'Brut Réel', proposition: { corrections: [{ valeur: '1', libelle: '' }] } }])
+    const cor = rep(p, 'cor')
+    for (const v of ['412 000', '412 000,5']) expect(pret(cor, v)).toBe(true)
+    expect(cor.decisions(' 412 000 ').lignes).toEqual({ 23: { 'Brut Réel': '412 000' } })
   })
 })

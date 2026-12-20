@@ -24,10 +24,12 @@ export interface Reponse {
   decisions: (v: string) => Decisions
   /** Défaisable par « Annuler » (un rattachement se défait dans Paramétrage). */
   annulable: boolean
+  /** Réponse qui se donne ailleurs : « Appliquer » devient un lien vers « Renseigner des données » (rien n'est envoyé). */
+  ailleurs?: boolean
 }
 
 /** Valeurs connues proposées dans les listes (libellés actifs). */
-export interface Listes { sites: string[]; services: string[]; postes: string[]; activites: string[] }
+export interface Listes { sites: string[]; services: string[]; postes: string[]; activites: string[]; contrats: string[] }
 
 export const TYPES_SITE: Option[] = [
   { valeur: 'agence', lib: 'Agence' }, { valeur: 'deporte', lib: 'Site déporté' }, { valeur: 'principal', lib: 'Siège / principal' },
@@ -36,7 +38,9 @@ export const TYPES_SITE: Option[] = [
 /** Montant tapé lu comme un nombre par le serveur (`regles.RE_NOMBRE`) : signe, milliers séparés par une espace,
     virgule ou point décimal, autant de décimales que voulu. Sinon il serait rangé comme du texte. */
 const RE_MONTANT = /^-?\d{1,3}(?: ?\d{3})*(?:[.,]\d+)?$|^-?\d+(?:[.,]\d+)?$/
-export const montantSaisiValide = (v: string) => RE_MONTANT.test(v.replace(/[\u00a0\u202f]/g, ' ').trim())
+/** Montant tel qu'envoy\u00e9 : espaces ins\u00e9cables (fine comprise) ramen\u00e9es \u00e0 une espace, comme le serveur les lit. */
+export const montantNet = (v: string) => v.replace(/[\u00a0\u202f]/g, ' ').trim()
+export const montantSaisiValide = (v: string) => RE_MONTANT.test(montantNet(v))
 
 /** Réponse prête à appliquer : valeur de la liste proposée, ou montant lisible, quand la carte a un champ. */
 export const pret = (r: Reponse | undefined, v: string) => !!r && (!r.champ
@@ -125,7 +129,7 @@ function inconnues(p: PointControle, L: Listes): Reponse[] | null {
     return [{
       id: 'cre', lib: 'Créer ce type de contrat', portee: RETENU,
       fait: () => `Le type de contrat « ${valeur} » sera créé.`, decisions: () => ajout('type_contrat'), annulable: true,
-    }, retirer(p)]
+    }, rattacher(p, 'type_contrat', 'type de contrat', L.contrats, prop?.proche), retirer(p)]
   }
   return null
 }
@@ -160,6 +164,11 @@ function mouvements(p: PointControle): Reponse[] | null {
       id: 'parti', lib: n > 1 ? `Confirmer finalement le départ des ${n} salariés` : 'Confirmer finalement son départ', portee: RETENU,
       fait: () => (n > 1 ? `Le départ des ${n} salariés sera enregistré en ${mois}.` : `Le départ de ${qui(a)} sera enregistré en ${mois}.`),
       decisions: () => accepter(anos), annulable: true,
+    }, {
+      // Le fichier complet se dépose sur « Renseigner des données » (étude §4 G4) : le point reste bloquant d'ici là.
+      id: 'depot', lib: 'Déposer le fichier complet', portee: 'Sur « Renseigner des données »',
+      fait: () => 'Le fichier complet remplacera celui-ci ; la paie reste bloquée d’ici là.',
+      decisions: () => vide(), annulable: false, ailleurs: true,
     }]
   }
   if (a.code === 'MUTATION') {
@@ -198,12 +207,13 @@ function montants(p: PointControle): Reponse[] | null {
   const juste = (lib1: string, libN: string, portee = ''): Reponse => ({
     id: 'juste', lib: n > 1 ? libN : lib1, portee,
     fait: () => (n > 1 ? `Les ${n} montants « ${col} » sont confirmés.` : `Le montant « ${col} » de ${qui(a)} est confirmé.`),
-    decisions: () => accepter(anos), annulable: true,
+    // Toutes les anomalies du point, celles sans ligne comprises : sinon le point resterait ouvert.
+    decisions: () => accepter(p.anomalies), annulable: true,
   })
   const saisie: Reponse[] = n !== 1 ? [] : [{
     id: 'cor', lib: 'Le corriger :', portee: CE_FICHIER, champ: { type: 'saisie', placeholder: 'Nouveau montant (FCFA)' },
-    fait: (v) => `Le montant « ${col} » de ${qui(a)} sera ${v.trim()} FCFA dans ce fichier.`,
-    decisions: (v) => ({ ...vide(), lignes: { [a.ligne!]: { [col]: v.trim() } } }), annulable: true,
+    fait: (v) => `Le montant « ${col} » de ${qui(a)} sera ${montantNet(v)} FCFA dans ce fichier.`,
+    decisions: (v) => ({ ...vide(), lignes: { [a.ligne!]: { [col]: montantNet(v) } } }), annulable: true,
   }]
   if (FACTEURS.includes(a.code)) {
     const lib1 = a.proposition?.corrections?.[0] ? `Prendre ${montantExact(a.proposition.corrections[0].valeur)} FCFA` : ''
@@ -220,7 +230,7 @@ function montants(p: PointControle): Reponse[] | null {
     return [{
       id: 'sans', lib: n > 1 ? `Ces ${n} salariés sont sans paie ce mois` : `${qui(a)} est sans paie ce mois`, portee: CE_FICHIER,
       fait: () => (n > 1 ? `Les ${n} lignes sans montant sont confirmées.` : `La ligne sans montant de ${qui(a)} est confirmée.`),
-      decisions: () => accepter(anos), annulable: true,
+      decisions: () => accepter(p.anomalies), annulable: true,
     }, retirer(p)]
   }
   return null

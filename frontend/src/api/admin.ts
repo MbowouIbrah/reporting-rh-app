@@ -19,7 +19,7 @@ export const useEnregistrerColonnes = () =>
   )
 
 // ---- listes de valeurs (sites et services) ----
-export type DimensionRef = 'site' | 'service' | 'poste' | 'departement'
+export type DimensionRef = 'site' | 'service' | 'poste' | 'departement' | 'type_contrat'
 export interface ValeurRef {
   id: number
   libelle: string
