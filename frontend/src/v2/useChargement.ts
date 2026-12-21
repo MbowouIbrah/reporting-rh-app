@@ -23,8 +23,9 @@ export interface Chargement {
  */
 export function useChargement(occupeReel: boolean, dejaCharge: boolean): Chargement {
   // Réponse arrivée pendant un changement d'écran animé : affichée à la fin de l'animation, pas au milieu.
-  const nav = useNavigationAnimee()
   const [etat, setEtat] = useState<EtatCharge>(occupeReel ? 'attente' : 'donnees')
+  // Écran chargé et rien attendu : l'animation ne change rien, donc pas d'abonnement (pas de rendu pendant la capture).
+  const nav = useNavigationAnimee(occupeReel || etat !== 'donnees')
   const [arrive, setArrive] = useState(false)
   const occupe = occupeReel || (nav && etat !== 'donnees')
   // Ajusté pendant le rendu : jamais un rendu de chiffres périmés avant les pavés.

@@ -101,13 +101,16 @@ export function apresNavigation(): Promise<void> {
   })
 }
 
-/** Vrai pendant un changement d'écran animé. */
-export function useNavigationAnimee(): boolean {
+/**
+ * Vrai pendant un changement d'écran animé. Avec `actif` faux, toujours faux et aucun nouveau rendu au début d'une
+ * animation : un écran lourd (Graphes) qui se redessine pendant la capture retarde le départ d'une seconde.
+ */
+export function useNavigationAnimee(actif = true): boolean {
   return useSyncExternalStore(
     (f) => {
       abonnes.add(f)
       return () => abonnes.delete(f)
     },
-    () => navEnCours > 0,
+    () => actif && navEnCours > 0,
   )
 }
