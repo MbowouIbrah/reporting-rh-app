@@ -544,7 +544,8 @@ export default function ControlePaie() {
     <>
       <EnteteAdmin titre={`Contrôler la paie : ${nomMois} ${annee}`} lecture={lecture}
         parent={{ vers: retourVers, libelle: 'Renseigner des données' }}
-        sous={courant && lot ? `${courant.fichier} · ${pl(courant.nb_lignes, 'salarié')} · ${n.faits} point${n.faits > 1 ? 's' : ''} réglé${n.faits > 1 ? 's' : ''} sur ${n.total}.` : ''} />
+        sous={chargement.attente ? <span className="attend" aria-hidden="true" style={chargement.etat === 'attente' ? { background: 'transparent' } : undefined} />
+          : courant && lot ? `${courant.fichier} · ${pl(courant.nb_lignes, 'salarié')} · ${n.faits} point${n.faits > 1 ? 's' : ''} réglé${n.faits > 1 ? 's' : ''} sur ${n.total}.` : ''} />
       <main className="page">
         {/* Relecture ratée après une réponse : les points déjà lus restent, le message du point le signale. */}
         <Progressif chargement={chargement} erreur={hist.isError && !hist.data || q.isError && !q.data}
@@ -556,7 +557,7 @@ export default function ControlePaie() {
             </p>
           ) : (
             <>
-              {!chargement.attente && etat}
+              {chargement.attente ? <p className="avis" aria-hidden="true" style={{ background: 'none', borderLeftColor: 'transparent' }}><span><span className="attend" /></span></p> : etat}
               <nav className="bande bande-ctrl" aria-label="Groupes à contrôler" style={{ '--nb': G.length } as CSSProperties}>
                 {G.map((x, i) => (
                   <a key={x.id} href="#" data-cg={x.id} aria-current={x.id === g.id ? 'page' : undefined} onClick={(e) => allerGroupe(e, x.id)}>

@@ -287,7 +287,7 @@ export const auteurDe = (f: FichierHistorique, moi: number | undefined) =>
   f.auteur_id != null && f.auteur_id === moi ? 'vous' : f.auteur ?? 'un administrateur'
 
 /** Volet « Historique des fichiers de paie » : chaque original reste téléchargeable, tel qu'il a été reçu. */
-export function HistoriquePaie({ fichiers, dossierActif }: { fichiers: FichierHistorique[]; dossierActif: boolean }) {
+export function HistoriquePaie({ fichiers, charge = true, dossierActif }: { fichiers: FichierHistorique[]; charge?: boolean; dossierActif: boolean }) {
   const [erreur, setErreur] = useState<string | null>(null)
   const moi = useMonId()
   const telecharger = (f: FichierHistorique) => {
@@ -296,7 +296,7 @@ export function HistoriquePaie({ fichiers, dossierActif }: { fichiers: FichierHi
   }
   return (
     <details className="volet-fichiers">
-      <summary>Historique des fichiers de paie ({fichiers.length})</summary>
+      <summary>Historique des fichiers de paie {charge ? `(${fichiers.length})` : <span className="attend" aria-hidden="true" />}</summary>
       <div>
         {erreur && <p className="avis" role="alert"><span>{erreur}</span></p>}
         {fichiers.length === 0 ? (

@@ -362,7 +362,9 @@ export default function Saisie() {
         <Progressif chargement={chargement} erreur={q.isError} onReessayer={() => void q.refetch()}>
           <div ref={zone}>
             <div className="barre-saisie">
-              <EtatDossier dossier={fichiers.data} importer={importer} />
+              {voirDossier && !fichiers.data && fichiers.isFetching
+                ? <span className="note" aria-hidden="true"><span className="attend" /></span>
+                : <EtatDossier dossier={fichiers.data} importer={importer} />}
             </div>
             <div className="frise" role="list" aria-label={`Mois de ${annee}`} onKeyDown={clavier}>
               {MOIS_COURTS.map((court, i) => {
@@ -438,7 +440,7 @@ export default function Saisie() {
               </table>
             </div>
             {importer && ip.champ}
-            {voirFichiers && <HistoriquePaie fichiers={historique} dossierActif={!!fichiers.data?.actif} />}
+            {voirFichiers && <HistoriquePaie fichiers={historique} charge={!!hist.data} dossierActif={!!fichiers.data?.actif} />}
           </div>
         </Progressif>
         {depot}
