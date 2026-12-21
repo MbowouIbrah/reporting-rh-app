@@ -23,6 +23,36 @@ const { chromium, request } = createRequire(pathToFileURL(resolve('package.json'
 
 const ARGS = process.argv.slice(2)
 const VISIBLE = !ARGS.includes('--sans-fenetre')
+// Masquage par défaut du nom et des logos de l'entreprise (écran vu en public) ; --avec-marque pour les garder.
+const ANONYME = !ARGS.includes('--avec-marque')
+
+/** Logos et fond remplacés par une image vide ; « CFAO » et domaines d'adresse remplacés à l'écran. */
+async function masquerMarque(contexte) {
+  const vide = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+  await contexte.route(/\/images\/(cfao_[^/]*\.png|fond\.webp)$/, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: vide }))
+  await contexte.addInitScript(() => {
+    const motif = /@[\w.-]*cfao[\w.-]*|cfao(\s+(mobility|academy))?/gi
+    const remplacer = (t) => t.replace(motif, (m) => (m.startsWith('@') ? '@entreprise.test' : 'Entreprise'))
+    const nettoyer = (racine) => {
+      const it = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT)
+      for (let n = it.nextNode(); n; n = it.nextNode()) {
+        if (/cfao/i.test(n.nodeValue)) n.nodeValue = remplacer(n.nodeValue)
+      }
+      for (const el of (racine.querySelectorAll ? racine.querySelectorAll('input, [alt], [title], [placeholder]') : [])) {
+        for (const a of ['alt', 'title', 'placeholder']) if (/cfao/i.test(el.getAttribute(a) || '')) el.setAttribute(a, remplacer(el.getAttribute(a)))
+        if (el.tagName === 'INPUT' && el.type !== 'password' && /cfao/i.test(el.value)) el.style.color = 'transparent'
+      }
+      if (/cfao/i.test(document.title)) document.title = remplacer(document.title)
+    }
+    const lancer = () => {
+      nettoyer(document.body)
+      new MutationObserver(() => nettoyer(document.body)).observe(document.body, { childList: true, subtree: true, characterData: true })
+      document.addEventListener('input', () => nettoyer(document.body), true)
+    }
+    if (document.body) lancer()
+    else document.addEventListener('DOMContentLoaded', lancer)
+  })
+}
 const FRONT = resolve('.')
 const RACINE = resolve('..')
 const BACKEND = resolve(RACINE, 'backend')
@@ -317,6 +347,12 @@ async function connexionNavigateur(page, admin) {
   const menu = page.getByRole('navigation', { name: 'Rapports' })
   await menu.waitFor({ timeout: 20000 })
   temps.push({ ecran: 'Connexion administrateur', ms: Date.now() - t0 })
+  // Première connexion : la visite guidée s'ouvre et couvre la page ; on la passe comme un utilisateur.
+  const passer = page.locator('#guide').getByRole('button', { name: /^(Plus tard|Passer)$/ }).first()
+  if (await passer.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
+    await passer.click()
+    await page.locator('#guide .guide-voile').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+  }
   cocher('Connexion de l’administrateur dans le navigateur', true)
 }
 
@@ -802,9 +838,13 @@ async function corps() {
 
   const navigateur = await chromium.launch({
     headless: !VISIBLE,
+    ...(VISIBLE ? { slowMo: 150, args: ['--window-position=0,0'] } : {}),
     ...(NAVIGATEURS.find(existsSync) ? { executablePath: process.env.E2E_CHROMIUM || NAVIGATEURS.find(existsSync) } : {}),
   })
-  const page = await (await navigateur.newContext({ viewport: { width: 1600, height: 950 }, locale: 'fr-FR' })).newPage()
+  const contexte = await navigateur.newContext({ viewport: { width: 1600, height: 950 }, locale: 'fr-FR' })
+  if (ANONYME) await masquerMarque(contexte)
+  const page = await contexte.newPage()
+  await page.bringToFront()
   page.setDefaultTimeout(20000)
   try {
     await connexionNavigateur(page, admin)
