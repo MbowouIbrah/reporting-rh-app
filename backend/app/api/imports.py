@@ -216,7 +216,31 @@ def anomalies(
         for a in anos
     ]
     # Noms des salariés : droit d'import, ou consultation avec les noms (comme les originaux).
-    return lignes if is_allowed(p, "import:write") else masquer_noms(p, lignes)
+    if is_allowed(p, "import:write") or is_allowed(p, "nominatif:read"):
+        return lignes
+    return masquer_noms(p, _sans_noms(lignes))
+
+
+# Points dont le message cite des noms de salariés (fichier ou annuaire).
+_MESSAGE_NOMINATIF = {"NOM_PROCHE": "Noms très proches pour un même matricule.",
+                      "NOM_INCOHERENT": "Noms différents pour un même matricule.",
+                      "MATRICULE_DOUTEUX": "Matricule inconnu, proche d'un salarié enregistré.",
+                      "NOM_SIMILAIRE": "Nouvel employé au nom très proche d'un salarié enregistré."}
+
+
+def _sans_noms(lignes: list[dict]) -> list[dict]:
+    """Consultation sans « Voir les noms » (avant `masquer_noms`, qui retire `nom`) : ni proposition
+    (elle peut citer un nom enregistré), ni valeur de la colonne des noms,
+    ni nom dans les messages."""
+    for x in lignes:
+        x["proposition"] = None
+        if (x["colonne"] or "").casefold() == "noms":
+            x["valeur"] = None
+        if x["code"] in _MESSAGE_NOMINATIF:
+            x["message"] = _MESSAGE_NOMINATIF[x["code"]]
+        elif x.get("nom") and x["message"]:  # entrée, absence, ligne sans montant : nom de la ligne
+            x["message"] = x["message"].replace(x["nom"], "(nom masqué)")
+    return lignes
 
 
 @router.get("/{lot_id}/lignes/{num}")

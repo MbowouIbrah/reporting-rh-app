@@ -157,13 +157,20 @@ def _lire_donnees(wb, wbf, reconnues: set[str] | None) -> Feuille:
             continue
         vides = 0
         lignes.append((num, tuple(row)))
-    suite = []
+    suite, trop = [], 0
     if vides >= MAX_LIGNES_VIDES:  # données plus bas : signalées, jamais perdues en silence, intégrables
         for k, row in enumerate(it, start=num + 1):
-            if k > num + MAX_LIGNES_APRES:
+            if ligne_vide(row, utiles):
+                continue
+            if k > num + MAX_LIGNES_APRES:  # au-delà : rien d'intégrable, le fichier est à reprendre
+                trop = k
                 break
-            if not ligne_vide(row, utiles):
-                suite.append((k, tuple(row)))
+            suite.append((k, tuple(row)))
     lues = lignes + suite
-    return Feuille(entete_ligne, entete, lignes, suite[0][0] if suite else None,
-                   {n: formules[n] for n, _ in lues if n in formules}, suite=suite)
+    f = Feuille(entete_ligne, entete, lignes, suite[0][0] if suite else (trop or None),
+                {n: formules[n] for n, _ in lues if n in formules}, suite=[] if trop else suite)
+    if trop:
+        f.avis.append(("SUITE_TROP_LONGUE", f"Données après {MAX_LIGNES_VIDES} lignes vides consécutives, sur plus "
+                                            f"de {MAX_LIGNES_APRES} lignes : trop pour les intégrer ici. Reprendre "
+                                            "le fichier (supprimer les lignes vides), ou les ignorer pour ce fichier."))
+    return f

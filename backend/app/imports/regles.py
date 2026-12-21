@@ -504,8 +504,9 @@ def valider(feuille: Feuille, refs: Refs, mouvements: bool = False,
         if (canon in rub_canon.values() or canon in COLONNES_TEXTE) and norm(canon) != n:
             add(feuille.entete_ligne, str(v), "ENTETE_ALIAS", AVERT, v, f"Renommée « {canon} ».")
     if feuille.ligne_ignoree:
+        trop = next((m for c, m in feuille.avis if c == "SUITE_TROP_LONGUE"), None)
         add(feuille.ligne_ignoree, None, "LIGNES_IGNOREES", BLOQUANT, None,
-            f"Données après {MAX_LIGNES_VIDES} lignes vides consécutives : elles ne seraient pas "
+            trop or f"Données après {MAX_LIGNES_VIDES} lignes vides consécutives : elles ne seraient pas "
             "importées. Les intégrer, ou les ignorer pour ce fichier.")
     # L'activité est facultative : absente ou vide, elle vient du poste (voir plus bas).
     requis = [a for a in ATTRIBUTS if a != "Activité"] + [r for r, _ in refs.rubriques]

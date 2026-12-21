@@ -70,3 +70,49 @@ def test_api_corriger_une_ligne_integree_dans_le_meme_envoi(make_client):
     r = c.post(f"{API}/imports/{lot['id']}/decisions",
                json={"integrer": True, "lignes": {str(APRES): {"Noms": "C Dupont"}}})
     assert r.status_code == 200, r.text
+
+
+def test_api_annuler_l_integration_refuse_si_ligne_integree_corrigee(make_client):
+    c = make_client(ADMIN)
+    lot = up(c, FICHIER).json()
+    assert c.post(f"{API}/imports/{lot['id']}/decisions", json={"integrer": True}).status_code == 200
+    r = c.post(f"{API}/imports/{lot['id']}/decisions", json={"lignes": {str(APRES): {"Noms": "C Dupont"}}})
+    assert r.status_code == 200, r.text
+    mods = c.get(f"{API}/imports/{lot['id']}/modifications").json()
+    (integ,) = [m for m in mods if m["type"] == "lignes_integrees"]
+    (corr,) = [m for m in mods if m["type"] == "correction"]
+    r = c.post(f"{API}/imports/{lot['id']}/modifications/{integ['ordre']}/annuler")
+    assert r.status_code == 409 and "corrections" in r.json()["detail"]
+    # La correction annulée d'abord, l'intégration s'annule.
+    assert c.post(f"{API}/imports/{lot['id']}/modifications/{corr['ordre']}/annuler").status_code == 200
+    assert c.post(f"{API}/imports/{lot['id']}/modifications/{integ['ordre']}/annuler").status_code == 200
+    assert points(c, lot, "LIGNES_IGNOREES")
+
+
+def test_lecture_trop_de_lignes_apres_le_trou_rien_d_integrable(monkeypatch):
+    import app.imports.lecture as lecture
+    monkeypatch.setattr(lecture, "MAX_LIGNES_APRES", 2)
+    f = lire(xlsx(FICHIER))  # 2e ligne remplie à APRES + 4, au-delà de la fenêtre
+    assert f.ligne_ignoree == APRES and f.suite == []
+    assert [c for c, _ in f.avis] == ["SUITE_TROP_LONGUE"]
+    # Tout au-delà de la fenêtre : le point reste, jamais de perte en silence.
+    f = lire(xlsx([ligne(), *VIDES, *VIDES[:5], ligne(MATRICULE="EMP002", Noms="C D")]))
+    assert f.ligne_ignoree == APRES + 5 and f.suite == []
+
+
+def test_api_consultation_sans_les_noms_ne_lit_aucun_nom(make_client, db):
+    from tests.conftest import PW, mot_de_passe_choisi
+    from tests.identites import courriel
+    admin = make_client(ADMIN)
+    lot = up(admin, [ligne(Noms="Jeanne Martin"), ligne(Noms="Paul Durand")]).json()
+    r = admin.post("/api/v1/users", json={"email": courriel("lect"), "nom": "lect", "password": PW,
+                                          "portee": {"tout": True}, "permissions": ["consultation"]})
+    assert r.status_code == 201
+    mot_de_passe_choisi(db, courriel("lect"))
+    pts = make_client(courriel("lect")).get(f"{API}/imports/{lot['id']}/anomalies").json()
+    assert pts, "le fichier doit produire des points"
+    texte = repr(pts)
+    assert "Martin" not in texte and "Durand" not in texte
+    assert all(x["proposition"] is None and x["nom"] is None for x in pts)
+    # L'administrateur garde tout.
+    assert "Martin" in repr(admin.get(f"{API}/imports/{lot['id']}/anomalies").json())

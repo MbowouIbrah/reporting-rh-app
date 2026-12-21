@@ -297,8 +297,16 @@ export const analyserFichierDossier = (id: number, periode?: { annee: number; mo
   api<Lot>(`/imports/recus/${id}${periode ? qs({ ...periode }) : ''}`, { method: 'POST' })
 
 export const lireApercu = (id: number) => api<Apercu>(`/imports/${id}/apercu`)
-export const lireAnomalies = (id: number, gravite?: string) =>
-  api<AnomalieLot[]>(`/imports/${id}/anomalies${qs({ gravite, limit: 1000 })}`)
+/** Tous les points du lot, page après page (1000 au plus par appel) : les compteurs de l'écran portent sur tout le lot. */
+export const lireAnomalies = async (id: number, gravite?: string) => {
+  const PAGE = 1000
+  const tous: AnomalieLot[] = []
+  for (let offset = 0; ; offset += PAGE) {
+    const page = await api<AnomalieLot[]>(`/imports/${id}/anomalies${qs({ gravite, offset: offset || undefined, limit: PAGE })}`)
+    tous.push(...page)
+    if (page.length < PAGE) return tous
+  }
+}
 /** Points du contrôle d'un lot (écran « Contrôler la paie »). */
 export const useAnomaliesLot = (id: number | null | undefined) =>
   useQuery({ queryKey: ['saisie', 'anomalies', id], queryFn: () => lireAnomalies(id!), enabled: !!id, retry: queryRetry })

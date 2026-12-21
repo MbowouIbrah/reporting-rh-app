@@ -857,6 +857,15 @@ def annuler_modification(db: Session, user_id: int, lot_id: int, ordre: int) -> 
                                else "."))
     if ordre in journal.annulees([(m.ordre, m.type, m.donnees, m.annule) for m in modifs]):
         raise HTTPException(409, "Modification déjà annulée")
+    if cible.type == "lignes_integrees":
+        # Les corrections faites ensuite sur ces lignes n'auraient plus de ligne où se rejouer.
+        hors = journal.annulees([(m.ordre, m.type, m.donnees, m.annule) for m in modifs])
+        v0 = next((m.donnees for m in modifs if m.type == "lecture"), {}) or {}
+        integrees = {n for n, _ in v0.get("suite") or []}
+        if any(m.type == "correction" and m.ordre > ordre and m.ordre not in hors
+               and m.donnees.get("ligne") in integrees for m in modifs):
+            raise HTTPException(409, "Des lignes intégrées ont été corrigées depuis : annulez d'abord ces "
+                                     "corrections.")
     noter(db, lot, user_id, "annulation", {"type": cible.type}, annule=ordre)
     _relancer(db, lot)
     audit.record(db, user_id, "import_modification_annulee", "lot_import", lot.id, None,
