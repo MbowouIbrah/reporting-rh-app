@@ -10,16 +10,19 @@ import { ChargementCtx, Val } from '../../v2/Progressif'
 
 /** En-tête d'une sous-page d'Administration (maquette enteteAdmin() l.2258) : puce « ‹ Administration »,
  *  badge « Consultation seule » sans droit d'écriture (les actions disparaissent alors). */
-export function EnteteAdmin({ titre, sous, action, lecture, bas, parent }: {
+export function EnteteAdmin({ titre, sous, action, lecture, bas, parent, transition }: {
   titre: string; sous: ReactNode; action?: ReactNode; lecture: boolean; bas?: ReactNode
   /** Sous-page d'une sous-page (ex. « Contrôler la paie » sous « Renseigner des données ») ; Administration par défaut. */
   parent?: Parent
+  /** Nom de transition du titre, repris par la puce de retour de ses sous-pages (comme titre-admin). */
+  transition?: string
 }) {
   return (
     <EnteteEcran
       titreOnglet={titre}
       titre={<>{titre}{lecture && <> <Badge texte="Consultation seule" genre="neutre" className="lecture-seule" /></>}</>}
       parent={parent ?? { vers: '/admin', libelle: 'Administration', transition: 'titre-admin' }}
+      transition={transition}
       sousTitre={sous}
       actions={lecture ? undefined : action}
       bas={bas}

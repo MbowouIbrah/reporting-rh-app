@@ -336,7 +336,7 @@ export default function Saisie() {
 
   return (
     <>
-      <EnteteAdmin titre="Renseigner des données" lecture={!ecrire}
+      <EnteteAdmin titre="Renseigner des données" lecture={!ecrire} transition="titre-saisie"
         sous="Choisissez un mois pour voir où en sont ses données et renseigner ce qui manque."
         bas={(
           // Même barre de filtres que les autres pages (puce et menu de FiltresV2) ; un seul filtre ici : l'année.
@@ -431,7 +431,7 @@ export default function Saisie() {
                       </tr>,
                       ...(l.question && importer ? [
                         <tr className="question-paie" key={`${l.cle}-question`}>
-                          <td colSpan={4}><div className="avis" role="alert"><span>{l.question.texte}</span>{l.question.boutons}</div></td>
+                          <td colSpan={4}><div className="avis arrive-bloc" role="alert"><span>{l.question.texte}</span>{l.question.boutons}</div></td>
                         </tr>,
                       ] : []),
                     ]),

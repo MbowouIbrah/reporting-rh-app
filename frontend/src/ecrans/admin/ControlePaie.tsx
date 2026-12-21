@@ -543,7 +543,7 @@ export default function ControlePaie() {
   return (
     <>
       <EnteteAdmin titre={`Contrôler la paie : ${nomMois} ${annee}`} lecture={lecture}
-        parent={{ vers: retourVers, libelle: 'Renseigner des données' }}
+        parent={{ vers: retourVers, libelle: 'Renseigner des données', transition: 'titre-saisie' }}
         sous={chargement.attente ? <span className="attend" aria-hidden="true" style={chargement.etat === 'attente' ? { background: 'transparent' } : undefined} />
           : courant && lot ? `${courant.fichier} · ${pl(courant.nb_lignes, 'salarié')} · ${n.faits} point${n.faits > 1 ? 's' : ''} réglé${n.faits > 1 ? 's' : ''} sur ${n.total}.` : ''} />
       <main className="page">
