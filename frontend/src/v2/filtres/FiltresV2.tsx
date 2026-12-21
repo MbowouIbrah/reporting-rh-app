@@ -221,7 +221,18 @@ export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, pa
         </>
       )}
     </>
-  ) : null
+  ) : (
+    // Période pas encore connue : les puces gardent leur place (pavé gris), comme les valeurs des écrans (<Val>).
+    <>
+      <PuceAttente libelle="Période" />
+      {!sansComparaison && (
+        <>
+          <span className="fz-fl" aria-hidden="true">↔</span>
+          <PuceAttente libelle="Comparer à" />
+        </>
+      )}
+    </>
+  )
 
   // « Filtres affichés » : choisit les filtres de données montrés ; un filtre qui porte une valeur reste visible.
   const choixAffiches = dispo.map(([d]) => d)
@@ -319,5 +330,17 @@ export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, pa
         {perimetre}
       </div>
     </>
+  )
+}
+
+/** Puce de période pendant l'attente : même cadre que la vraie puce, valeur en pavé gris, inactive. */
+function PuceAttente({ libelle }: { libelle: string }) {
+  return (
+    <div className="fz-puce" aria-hidden="true">
+      <button type="button" className="ch" disabled tabIndex={-1}>
+        <span>{libelle} :</span>
+        <b><span className="attend" /></b>
+      </button>
+    </div>
   )
 }

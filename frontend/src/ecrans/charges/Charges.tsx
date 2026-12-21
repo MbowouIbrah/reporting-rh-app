@@ -5,7 +5,7 @@ import CarteKpi from '../../v2/CarteKpi'
 import EnteteEcran from '../../v2/EnteteEcran'
 import FiltresV2 from '../../v2/filtres/FiltresV2'
 import { grilleKpi } from '../../v2/grilleKpi'
-import Progressif, { CONTEXTE_VT } from '../../v2/Progressif'
+import Progressif, { CONTEXTE_VT, Val } from '../../v2/Progressif'
 import { texteCharge } from '../../v2/useChargement'
 import { useCharges } from './useCharges'
 
@@ -22,7 +22,7 @@ export default function Charges() {
         titre="Répartition des charges"
         transition="titre-charges"
         actions={<button type="button" className="btn compact" onClick={() => window.print()} disabled={att}>Exporter en PDF</button>}
-        bas={f.filtres ? <FiltresV2 f={f} avecProfil pret={!att} /> : undefined}
+        bas={!f.vide && !f.erreur ? <FiltresV2 f={f} avecProfil pret={!att} /> : undefined}
       />
       <main className="page">
         <Progressif
@@ -34,7 +34,7 @@ export default function Charges() {
           <p className="contexte" style={CONTEXTE_VT}>
             {sel
               ? <>Chiffres de <b>{nomSel(sel.a)}</b> comparés à <b>{nomSel(sel.b)}</b>{lib && <>, {lib}</>}.</>
-              : <>Chiffres de <b>{lib}</b>, évolution par rapport à <b>{cmpLib}</b>.</>}
+              : <>Chiffres de <b><Val>{lib}</Val></b>, évolution par rapport à <b><Val>{cmpLib}</Val></b>.</>}
             {att && chargement.etat !== 'attente' && <span className={`charge-texte ${chargement.etat}`}>{texteCharge(chargement.etat)}</span>}
           </p>
           <div className="tuiles kpis" style={G.grille}>

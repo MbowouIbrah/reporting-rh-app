@@ -268,7 +268,7 @@ export default function Graphes() {
             <button ref={boutonExport} type="button" className="btn compact" data-exporter aria-pressed={!!coches} onClick={() => (coches ? quitterExport() : (setCoches([]), setExportEtat('')))}>Exporter</button>
           </>
         )}
-        bas={f.filtres ? <FiltresV2 f={f} salaries={f.garderSalaries(salaries)} avecProfil parAnnee pret={!att} /> : undefined}
+        bas={!f.vide && !f.erreur ? <FiltresV2 f={f} salaries={f.garderSalaries(salaries)} avecProfil parAnnee pret={!att} /> : undefined}
       />
       <main className="page graphes">
         <Progressif

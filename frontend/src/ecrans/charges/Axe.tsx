@@ -33,7 +33,7 @@ export default function Axe() {
   const charge = att && chargement.etat !== 'attente' ? <span className={`charge-texte ${chargement.etat}`}>{texteCharge(chargement.etat)}</span> : null
   const phrase = sel
     ? <>Chiffres de <b>{libA}</b> comparés à <b>{cmpLib}</b>{lib && <>, {lib}</>}.</>
-    : <>Chiffres de <b>{lib}</b>, évolution par rapport à <b>{cmpLib}</b>.</>
+    : <>Chiffres de <b><Val>{lib}</Val></b>, évolution par rapport à <b><Val>{cmpLib}</Val></b>.</>
 
   const copier = () => {
     navigator.clipboard?.writeText(window.location.href).then(() => setCopie(pathname + search), () => undefined)
@@ -66,7 +66,7 @@ export default function Axe() {
             <button type="button" className="btn compact" onClick={exporter} disabled={!d || att}>Exporter (Excel)</button>
           </>
         )}
-        bas={f.filtres ? <FiltresV2 f={f} avecProfil pret={!att} /> : undefined}
+        bas={!f.vide && !f.erreur ? <FiltresV2 f={f} avecProfil pret={!att} /> : undefined}
       />
       <main className="page">
         <Progressif

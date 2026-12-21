@@ -74,7 +74,7 @@ export default function Budget() {
 
   return (
     <>
-      <EnteteEcran titre="Budget réalisé" transition="titre-budget" bas={f.filtres ? <FiltresV2 f={f} avecProfil pret={!att} /> : undefined} />
+      <EnteteEcran titre="Budget réalisé" transition="titre-budget" bas={!f.vide && !f.erreur ? <FiltresV2 f={f} avecProfil pret={!att} /> : undefined} />
       <main className="page">
         <Progressif
           chargement={chargement}
@@ -85,7 +85,7 @@ export default function Budget() {
           <p className="contexte" style={CONTEXTE_VT}>
             {sel
               ? <>Chiffres de <b>{nomSel(sel.a)}</b> comparés à <b>{nomSel(sel.b)}</b>{lib && <>, {lib}</>}.</>
-              : <>Chiffres de <b>{lib}</b>, évolution par rapport à <b>{cmpLib}</b>.</>}
+              : <>Chiffres de <b><Val>{lib}</Val></b>, évolution par rapport à <b><Val>{cmpLib}</Val></b>.</>}
             {att && chargement.etat !== 'attente' && <span className={`charge-texte ${chargement.etat}`}>{texteCharge(chargement.etat)}</span>}
           </p>
           <div className="tuiles kpis" style={G.grille}>
