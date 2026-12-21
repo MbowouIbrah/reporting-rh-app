@@ -10,7 +10,7 @@ import { useAuth, usePeut } from '../../auth/AuthContext'
 import { doux } from '../../lib/doux'
 import { erreurMdp } from '../../lib/connexion'
 import { CATALOGUE, LECTURE, MODELES, actionsDe, estAdminActif, exigeTout, peutAccorder } from '../../lib/droits'
-import Progressif from '../../v2/Progressif'
+import Progressif, { Val } from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
 import ZoneDefilante from '../../v2/ZoneDefilante'
 import Badge from '../../v2/Badge'
@@ -434,10 +434,13 @@ export default function Utilisateurs() {
             <div className="recherche">
               <label className="sr-only" htmlFor="rech">Rechercher</label>
               <input id="rech" type="search" placeholder="Nom, adresse ou fonction" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
-              <span className="compte-lignes" aria-live="polite">{`${vues.length} utilisateur${vues.length > 1 ? 's' : ''}`}</span>
+              <span className="compte-lignes" aria-live="polite"><Val>{`${vues.length} utilisateur${vues.length > 1 ? 's' : ''}`}</Val></span>
             </div>
             <div className="comptes-duo">
-              {vues.length === 0 ? (
+              {!q.data ? (
+                // Liste attendue : cadre vide à sa place, pas de « aucun utilisateur » trompeur pendant le chargement.
+                <p className="comptes-vide" aria-hidden="true" />
+              ) : vues.length === 0 ? (
                 <p className="comptes-vide">Aucun utilisateur ne correspond à la recherche</p>
               ) : (
                 <section className="panneau-ancien comptes-liste" aria-label="Utilisateurs">

@@ -81,6 +81,12 @@
 .gm.sA .gm-zone.rc { flex: none; height: 240px; min-height: 240px; }
 .gm.rcF { padding: 18px 20px 14px; background: #fff; border: 1px solid #e6e8ee; border-radius: 0; } .gm.rcF.rcB { padding: 12px 14px 10px; }
 .gm.rcF .gm-rc { position: static; }
+/* Cadre d'attente aux mesures de la carte chargée (style A) : même hauteur, pas de saut à l'arrivée des chiffres. */
+.gm.g-attente { padding: 18px 20px 14px; }
+.gm.g-attente .gm-tete { min-height: 48px; }
+.gm.g-attente .gm-legende { margin: 10px 0 4px; }
+.gm.g-attente .gm-zone { flex: none; min-height: 240px; }
+.gm.g-attente .g-pied .btn { visibility: hidden; }
 /* Graphes (§17) */
 .grille-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .grille-g > .gm:last-child:nth-child(odd) { grid-column: 1 / -1; } /* carte seule sur sa ligne : toute la largeur, pas de vide à droite */

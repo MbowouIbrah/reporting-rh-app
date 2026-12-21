@@ -279,7 +279,7 @@ export default function Employes() {
         titre="Employés" lecture={lecture}
         sous="Fiches des employés : contrat, poste, site et service."
         action={<button ref={boutonNouveau} type="button" className="btn principal compact" onClick={() => ouvrir('nouveau')}>Nouvel employé</button>}
-        bas={d && <FiltresV2 f={filtres} salaries={d.noms} sansComparaison affiches={FILTRES_AFFICHES} pret={!chargement.attente} />}
+        bas={!q.isError && <FiltresV2 f={filtres} salaries={d?.noms} sansComparaison affiches={FILTRES_AFFICHES} pret={!chargement.attente} />}
       />
       <main className="page">
         <Progressif

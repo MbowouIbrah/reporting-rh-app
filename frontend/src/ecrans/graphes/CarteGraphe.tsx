@@ -424,13 +424,14 @@ const MOIS_X = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 
 /** Cadre d'une carte pendant le chargement (maquette, grapheMois() en attente) : titre, lecture, légende, graduations vides, mois. */
 export function CadreAttente({ titre, note, legende }: { titre: string; note: string; legende: [string, string, string][] }) {
   return (
-    <figure className="gm panneau" aria-label={`${titre} : ${note}`}>
+    <figure className="gm panneau g-attente" aria-label={`${titre} : ${note}`}>
       <figcaption className="gm-tete"><span><span className="gm-titre">{titre}</span><span className="gm-sous">{note}</span></span></figcaption>
       <div className="gm-legende">{legende.map(([nom, forme, c], k) => <span key={k} className={`gm-leg ${forme}`} style={{ ['--c' as string]: c }}>{nom}</span>)}</div>
       <div className="gm-zone">
         <div className="gm-plot">{[0, 1, 2, 3, 4].map((k) => <Fragment key={k}><span className="gm-gl" style={{ bottom: `${k * 25}%` }} /><span className="gm-y" style={{ bottom: `${k * 25}%` }} /></Fragment>)}</div>
         <div className="gm-x">{MOIS_X.map((m) => <span key={m}>{m}</span>)}</div>
       </div>
+      <div className="g-pied" aria-hidden="true"><span className="btn lien">Voir les données</span></div>
       <span className="sr-only gm-dire" aria-live="polite" />
     </figure>
   )

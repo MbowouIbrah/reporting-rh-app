@@ -318,7 +318,7 @@ export default function Donnees() {
         titre="Données" lecture={lecture}
         sous="Importer, saisir et corriger les chiffres de chaque mois."
         action={<LienDoux sens="vt-aller" to="/admin/saisie" className="btn principal compact">Renseigner des données</LienDoux>}
-        bas={st && <FiltresV2 f={filtres} salaries={st.filtres.salaries} sansComparaison affiches={FILTRES_AFFICHES} pret={!chargement.attente} />}
+        bas={!q.isError && !dp.isError && <FiltresV2 f={filtres} salaries={st?.filtres.salaries} sansComparaison affiches={FILTRES_AFFICHES} pret={!chargement.attente} />}
       />
       <main className="page">
         <Progressif
