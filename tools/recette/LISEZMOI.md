@@ -63,11 +63,8 @@ Sortie dans `C:/tmp/parcours-complet` : `rapport.md`, `rapport.json`, `captures/
 Sécurité : les e-mails ne peuvent viser que `ibmbowou-ext@cfao.com` (`MAIL_DESTINATAIRES_AUTORISES`) ; sans SMTP, aucun envoi.
 Passage réel sur le réseau CFAO : `PARCOURS_SMTP=1 SMTP_HOST=smtp.cfao.corp SMTP_PORT=25 SMTP_TLS=false SMTP_FROM=helpdeskcm@cfao.com node ../tools/recette/parcours-complet.mjs`.
 
-## Recette visuelle du contrôle de la paie
+## Fichier de paie chargé d'anomalies
 
 1. Base jusqu'en août 2026 : depuis `backend/`, `.venv/Scripts/python ../tools/recette/reinit.py --base recette-visuelle.db --fin 2026-08`.
 2. Fichiers : `.venv/Scripts/python -X utf8 ../tools/recette/fichier_anomalies.py <RECETTE_SORTIE>/genere --base recette-visuelle.db` (septembre avec des défauts dans les six groupes, `second/` : septembre propre renvoyé pendant le contrôle, `manifeste.json`).
-3. API sur cette base en mode dossier (`IMPORT_DIR=<RECETTE_SORTIE>/depot`) et front (port `RECETTE_WEB`, défaut 5183).
-4. Depuis `frontend/` : `node ../tools/recette/controle-visuel.mjs [--sans-fenetre]`. Le script dépose le fichier, résout chaque groupe par l'interface, redépose le fichier corrigé en cours de travail, intègre. Captures, journal et écarts dans `<RECETTE_SORTIE>/captures` (défaut : dossier temporaire du système, `rh-recette-visuelle`).
-
-Compte : ligne `admin` de `comptes.local.csv`, ou `RECETTE_EMAIL` et `RECETTE_MDP`.
+3. Déposer le fichier dans le dossier surveillé (`IMPORT_DIR`) puis contrôler la paie depuis l'interface.
