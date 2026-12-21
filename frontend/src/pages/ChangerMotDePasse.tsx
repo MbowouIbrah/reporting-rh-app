@@ -5,9 +5,11 @@ import { useAuth } from '../auth/AuthContext'
 import ChampMotDePasse from '../components/ChampMotDePasse'
 import PageConnexion from '../components/PageConnexion'
 import { MDP_MIN, erreurMdp, longueurMdp, cibleSure } from '../lib/connexion'
+import { useTitreOnglet } from '../lib/titreOnglet'
 
 /** Changement de mot de passe : imposé si le mot de passe est provisoire (le serveur bloque le reste), sinon volontaire. */
 export default function ChangerMotDePasse() {
+  useTitreOnglet('Changer mon mot de passe')
   const { me, loading, changerMotDePasse, logout } = useAuth()
   const navigate = useNavigate()
   const [sp] = useSearchParams()

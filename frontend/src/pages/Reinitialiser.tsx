@@ -5,8 +5,10 @@ import { reinitialiser } from '../api/rapports'
 import ChampMotDePasse from '../components/ChampMotDePasse'
 import PageConnexion from '../components/PageConnexion'
 import { MDP_MIN, erreurMdp, longueurMdp } from '../lib/connexion'
+import { useTitreOnglet } from '../lib/titreOnglet'
 
 export default function Reinitialiser() {
+  useTitreOnglet('Nouveau mot de passe')
   const { hash } = useLocation()
   const navigate = useNavigate()
   // Jeton dans le fragment (#), jamais envoyé au serveur ; lu une fois puis retiré de l'adresse.

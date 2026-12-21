@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
+import { useTitreOnglet } from '../lib/titreOnglet'
 import LienDoux from './LienDoux'
 
 /** Écran parent d'une sous-page : puce de retour « ‹ Parent ». */
@@ -11,6 +12,8 @@ export interface Parent {
 
 interface Props {
   titre: ReactNode
+  /** Titre de l'onglet quand `titre` n'est pas du texte simple (sinon `titre` lui-même). */
+  titreOnglet?: string
   /** Sous-page : puce de retour avant le titre (maquette, titreSousPage() l.1826). */
   parent?: Parent
   /** Nom de transition du titre, repris par la puce de retour de ses sous-pages. */
@@ -24,7 +27,8 @@ interface Props {
 const vt = (nom?: string): CSSProperties | undefined => (nom ? ({ viewTransitionName: nom } as CSSProperties) : undefined)
 
 /** En-tête de page unique (maquette, entete() l.1304, CSS l.118-137). */
-export default function EnteteEcran({ titre, parent, transition, sousTitre, actions, bas }: Props) {
+export default function EnteteEcran({ titre, titreOnglet, parent, transition, sousTitre, actions, bas }: Props) {
+  useTitreOnglet(titreOnglet ?? (typeof titre === 'string' ? titre : undefined), parent?.libelle)
   const h1 = <h1 style={vt(transition)}>{titre}</h1>
   return (
     <div className="entete">

@@ -17,6 +17,7 @@ export function EnteteAdmin({ titre, sous, action, lecture, bas, parent }: {
 }) {
   return (
     <EnteteEcran
+      titreOnglet={titre}
       titre={<>{titre}{lecture && <> <Badge texte="Consultation seule" genre="neutre" className="lecture-seule" /></>}</>}
       parent={parent ?? { vers: '/admin', libelle: 'Administration', transition: 'titre-admin' }}
       sousTitre={sous}
