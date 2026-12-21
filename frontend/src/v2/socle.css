@@ -414,6 +414,7 @@ table.dense td.unite { color: var(--muted); }
 /* Arrivée des valeurs : cascade dans le sens de lecture (cartes rang par rang, de gauche à droite, puis tableau ligne par ligne, de haut
    en bas). Chaque valeur : fondu + montée de 3 px, 240 ms ; décalage 30 ms par carte, 50 ms par ligne ; cascade complète < 700 ms. */
 .arrive { display: inline-block; animation: reveler var(--duree-moyenne) var(--courbe-entree) both; animation-delay: var(--d, 0ms); }
+.arrive-bloc { animation: reveler var(--duree-moyenne) var(--courbe-entree) both; animation-delay: var(--d, 0ms); }
 @keyframes reveler { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 .recharge { cursor: progress; } /* anciens chiffres gardés lisibles (WCAG 1.4.3) mais inactifs (inert) jusqu'à la réponse */
 @media (prefers-reduced-motion: reduce) {

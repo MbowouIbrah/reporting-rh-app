@@ -107,7 +107,6 @@ h2.section.g-sec { margin-top: 28px; } .graphes .contexte + h2.section.g-sec, .g
 .grille-g > .gm:last-child:nth-child(odd) .g-volet { position: static; width: auto; margin-top: 8px; padding: 0; border: 0; box-shadow: none; } /* carte pleine largeur : pas de colonne voisine */
 .mobile .g-volet, .mobile .g-volet.gauche { position: static; width: auto; margin-top: 8px; padding: 0; border: 0; box-shadow: none; }
 .g-vide-txt { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 320px; margin: 0; color: var(--muted); }
-.arrive-bloc { animation: reveler var(--duree-moyenne) var(--courbe-entree) both; animation-delay: var(--d, 0ms); }
 /* Cartes du banc (.rcF) */
 .rcF .carte { margin: 0; color: #1a1f3c; }
 .rcF .carte header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; min-height: 48px; }

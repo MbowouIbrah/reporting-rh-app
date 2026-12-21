@@ -10,7 +10,7 @@ import { usePeut } from '../../auth/AuthContext'
 import { doux } from '../../lib/doux'
 import { moisMin } from '../../lib/format'
 import LienDoux from '../../v2/LienDoux'
-import Progressif from '../../v2/Progressif'
+import Progressif, { Val } from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
 import {
   clesRefus, groupeInitial, groupesDuControle, libLignes, ordrePoints, pl, type CorrectionAuto, type GroupeAffiche, type PointControle,
@@ -556,18 +556,24 @@ export default function ControlePaie() {
             </p>
           ) : (
             <>
-              {etat}
+              {!chargement.attente && etat}
               <nav className="bande bande-ctrl" aria-label="Groupes à contrôler" style={{ '--nb': G.length } as CSSProperties}>
-                {G.map((x) => (
+                {G.map((x, i) => (
                   <a key={x.id} href="#" data-cg={x.id} aria-current={x.id === g.id ? 'page' : undefined} onClick={(e) => allerGroupe(e, x.id)}>
-                    <span className="b-nom">{x.nom}</span><span className="b-val"><ValeurGroupe g={x} regles={faitsDe(x.id).length} /></span>
+                    <span className="b-nom">{x.nom}</span><span className="b-val"><Val ms={i * 30}><ValeurGroupe g={x} regles={faitsDe(x.id).length} /></Val></span>
                   </a>
                 ))}
               </nav>
-              <h2 className="section">{g.nom} {compte}</h2>
+              <h2 className="section">{g.nom} {(chargement.attente || compte) && <Val ms={G.length * 30}>{compte}</Val>}</h2>
               <p className="ctrl-aide">{g.aide}</p>
-              {corps}
-              {fin}
+              {chargement.attente ? (
+                <div className="squelette" aria-hidden="true"><i className="haut" /><i className="haut" /><i /></div>
+              ) : (
+                <div className={chargement.arrive ? 'arrive-bloc' : undefined} style={{ '--d': `${G.length * 30 + 50}ms` } as CSSProperties}>
+                  {corps}
+                  {fin}
+                </div>
+              )}
             </>
           )}
         </Progressif>
